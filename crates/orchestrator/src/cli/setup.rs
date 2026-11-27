@@ -40,7 +40,7 @@ use crate::install::reconcile::{
 };
 use crate::install::record::InstallRecord;
 use crate::install::user_assets::{UserAssetReport, UserAssetState, UserAssets};
-use crate::install::{harness_ids, setup_state, version_directories};
+use crate::install::{harness_ids, setup_state};
 use crate::install::{
     HarnessAction, HarnessActionResult, HarnessRegistry, HarnessState, HarnessSummary,
 };
@@ -144,9 +144,7 @@ impl Said {
 
 /// Run installation or uninstallation across detected browsers and MCP clients.
 ///
-/// An install that wrote its registrations also removes the 1.x version directories from `bin`,
-/// with the programs running from them already stopped. A whole uninstall ends the running
-/// Ghostlight, and a real uninstall then prints its summary.
+/// A whole uninstall ends the running Ghostlight, and a real uninstall then prints its summary.
 pub fn run_setup(direction: Direction, options: &SetupOptions) -> anyhow::Result<()> {
     let mut said = Said::default();
     let result = run_setup_in(direction, options, &mut said);
@@ -163,9 +161,6 @@ fn run_setup_in(
     let collected = run_setup_steps(direction, options, said)?;
     let layout = Layout::current()?;
     if direction.installs() {
-        if !options.dry_run {
-            remove_version_directories(&layout, said);
-        }
         return Ok(());
     }
     let whole = stops_running(options);
@@ -827,9 +822,8 @@ fn installed_version(layout: &Layout) -> String {
 
 /// Stop what an older Ghostlight installation left running, so one install leaves nothing behind
 /// that `doctor` would name. The service that answers is spared unless it runs from the retired
-/// development directory or from a 1.x version directory, which an install removes, so that one
-/// is stopped too. A program that will not stop is said so, because the person has to close it,
-/// and does not fail the install.
+/// Stop leftover programs from earlier installations of this home. A program that will not stop
+/// is said so, because the person has to close it, and does not fail the install.
 fn stop_older_installation_programs(said: &mut Said) -> anyhow::Result<()> {
     let layout = Layout::current()?;
     let service_pid = crate::cli::client::status_at(layout.home())
@@ -838,20 +832,6 @@ fn stop_older_installation_programs(said: &mut Said) -> anyhow::Result<()> {
     let stop = stop_found_strays(&SystemProcessControl, &layout, service_pid);
     said.lines(stray_not_stopped_lines(&stop));
     Ok(())
-}
-
-/// Archive the audit log of each 1.x version directory in `layout`'s `bin` and remove the
-/// directory. A directory that cannot be removed is said so and does not fail the install: the
-/// next one tries again.
-fn remove_version_directories(layout: &Layout, said: &mut Said) {
-    let directories = version_directories::find(layout);
-    let archives = version_directories::archives(layout, &directories);
-    let retired = version_directories::retire(&directories, &archives);
-    for directory in &retired.kept {
-        said.problem(deployment_words::kept_entry(
-            &directory.display().to_string(),
-        ));
-    }
 }
 
 /// One line for each stray `stop` could not stop. The ones it stopped need no word.
@@ -1471,43 +1451,6 @@ mod tests {
                 select_install_browsers(&windows, &SetupOptions::default()).unwrap(),
                 None
             );
-        }
-        {
-            use std::fs;
-
-            use super::remove_version_directories;
-            use crate::install::layout::Layout;
-            use crate::scratch::Scratch;
-
-            let scratch = Scratch::new();
-            let layout = Layout::new(scratch.path());
-            let bin = layout.bin();
-            for name in ["v1.3.5", "v1.3.6", "vnext"] {
-                fs::create_dir_all(bin.join(name)).unwrap();
-                fs::write(bin.join(name).join("ghostlight-mcp-connector"), "image").unwrap();
-            }
-            fs::write(
-                bin.join("v1.3.5").join("audit.jsonl"),
-                b"log
-",
-            )
-            .unwrap();
-            fs::write(bin.join("v1.3.7"), "a file").unwrap();
-
-            remove_version_directories(&layout, &mut Said::default());
-
-            assert!(!bin.join("v1.3.5").exists());
-            assert!(!bin.join("v1.3.6").exists());
-            assert!(bin.join("vnext").join("ghostlight-mcp-connector").is_file());
-            assert!(bin.join("v1.3.7").is_file());
-            assert_eq!(
-                fs::read(layout.state().join("audit-v1.3.5.jsonl")).unwrap(),
-                b"log
-"
-            );
-
-            remove_version_directories(&layout, &mut Said::default());
-            assert!(bin.join("vnext").is_dir());
         }
         {
             use super::removal_lines;

@@ -1142,15 +1142,15 @@ mod tests {
             } else {
                 "ghostlight-relay"
             });
-            assert_eq!(
+            assert!(matches!(
                 command_registration_state(
                     legacy.to_string_lossy().as_ref(),
                     Some(&["--role", "agent"]),
                     &current,
                     cfg!(windows),
                 ),
-                RegistrationState::Updatable
-            );
+                RegistrationState::Foreign(Some(_))
+            ));
             assert!(matches!(
                 command_registration_state(
                     legacy.to_string_lossy().as_ref(),
@@ -1183,10 +1183,10 @@ mod tests {
                 .join(program_file_name(EDGE_COMMAND_NAME, true));
             let legacy = install_root.join("v0").join("ghostlight-relay.exe");
             let respelled = legacy.to_string_lossy().replace('\\', "/").to_uppercase();
-            assert_eq!(
+            assert!(matches!(
                 command_registration_state(&respelled, Some(&["--role", "agent"]), &current, true),
-                RegistrationState::Updatable
-            );
+                RegistrationState::Foreign(Some(_))
+            ));
         }
         {
             // A hand-written entry that runs the service image, which has no MCP stdio mode, is

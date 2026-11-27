@@ -160,22 +160,40 @@ impl Drop for Probe {
     }
 }
 
+fn quoted_executable(path: &std::path::Path) -> String {
+    let display = path.display().to_string();
+    if display.bytes().any(|byte| byte.is_ascii_whitespace()) {
+        format!("\"{display}\"")
+    } else {
+        display
+    }
+}
+
 /// The command that finishes the private registrations from a regular terminal.
 #[must_use]
 pub fn finishing_command(layout: &Layout) -> String {
-    format!("{} {FINISHING_SUBCOMMAND}", layout.edge().display())
+    format!(
+        "{} {FINISHING_SUBCOMMAND}",
+        quoted_executable(&layout.edge())
+    )
 }
 
 /// The command that checks the real registrations from a regular terminal.
 #[must_use]
 pub fn checking_command(layout: &Layout) -> String {
-    format!("{} {CHECKING_SUBCOMMAND}", layout.edge().display())
+    format!(
+        "{} {CHECKING_SUBCOMMAND}",
+        quoted_executable(&layout.edge())
+    )
 }
 
 /// The command that removes the real registrations from a regular terminal.
 #[must_use]
 pub fn removing_command(layout: &Layout) -> String {
-    format!("{} {REMOVING_SUBCOMMAND}", layout.edge().display())
+    format!(
+        "{} {REMOVING_SUBCOMMAND}",
+        quoted_executable(&layout.edge())
+    )
 }
 
 #[cfg(test)]
@@ -233,5 +251,8 @@ mod tests {
         assert!(file.is_file());
         drop(probe);
         assert!(!file.exists());
+
+        let spaced = Layout::new(local.join("with space"));
+        assert!(finishing_command(&spaced).starts_with('"'));
     }
 }

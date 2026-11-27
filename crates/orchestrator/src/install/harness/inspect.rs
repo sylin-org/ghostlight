@@ -260,31 +260,11 @@ pub(super) fn command_name(command: &str, expected: &str) -> bool {
 
 pub(super) fn command_owned(
     command: &str,
-    args: Option<&[&str]>,
-    edge: &Path,
-    windows: bool,
+    _args: Option<&[&str]>,
+    _edge: &Path,
+    _windows: bool,
 ) -> bool {
-    command_name(command, EDGE_COMMAND_NAME)
-        || command_name(command, RETIRED_MCP_CONNECTOR_NAME)
-        || legacy_relay_owned(command, args, edge, windows)
-}
-
-pub(super) fn legacy_relay_owned(
-    command: &str,
-    args: Option<&[&str]>,
-    edge: &Path,
-    windows: bool,
-) -> bool {
-    if !command_name(command, "ghostlight-relay") || args != Some(&["--role", "agent"]) {
-        return false;
-    }
-    let Some(actual_root) = Path::new(command).parent().and_then(Path::parent) else {
-        return false;
-    };
-    let Some(expected_root) = edge.parent().and_then(Path::parent) else {
-        return false;
-    };
-    paths::same_location_on(actual_root, expected_root, windows)
+    command_name(command, EDGE_COMMAND_NAME) || command_name(command, RETIRED_MCP_CONNECTOR_NAME)
 }
 
 pub(super) fn command_registration_state(

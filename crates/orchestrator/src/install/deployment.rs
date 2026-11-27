@@ -4,11 +4,7 @@
 //! `ghostlight-service` with this command (ADR-0197 Decisions 13 and 14, ADR-0199 Decision 19 and
 //! the development channel amendment). Under the install lock it:
 //!
-//! 1. checks the 2.0 break migration's destinations when a 1.x layout is found, so a conflict
-//!    changes nothing, then moves the 1.x policy, managed-policy and client-location files into
-//!    the home: no 1.x program holds them open, and the 2.0 service or client that the next
-//!    steps let start must find them in place;
-//! 2. reads `bin/install.json` and decides what to replace. A release refuses an older payload
+//! 1. reads `bin/install.json` and decides what to replace. A release refuses an older payload
 //!    and a development installation, does nothing for the same intact version with an intact
 //!    edge, rename-swaps the service image into `bin`, and replaces the edge only when the relay
 //!    revision changes, `bin` still holds the pre-edge layout, or the edge in `bin` is missing or
@@ -20,18 +16,13 @@
 //!    same for this executable's own package and records the release channel: the one way back
 //!    from a development installation, and the one allowed move down. The Ghostlight shell goes
 //!    beside the service image when the payload has one and `bin` holds another;
-//! 3. reconciles every registration to name `bin`, as soon as `bin` holds the executables and
+//! 2. reconciles every registration to name `bin`, as soon as `bin` holds the executables and
 //!    before anything old is stopped, so a browser or client that relaunches its host the moment
 //!    the old one stops starts the new one;
-//! 4. stops the 1.x images and looks again for a few rounds for any that respawned;
-//! 5. asks the running service to quit (a control `quit` for replacement) and waits for its
-//!    service lock to be free, and stops that exact image if it has not exited or is an earlier
-//!    development build that cannot be asked; stops what runs from the retired development
-//!    directory and removes that directory and its marker, which earlier development builds used;
-//!    archives the 1.x audit log, then removes the 1.x lifecycle files, the installation record
-//!    last; stops what runs from a 1.x `bin/v<version>` directory, archives the audit log it
-//!    holds into `state`, and removes it (see [`version_directories`]);
-//! 6. starts `bin/ghostlight-service serve` and writes `install.json` only once a service answers a
+//! 3. asks the running service to quit (a control `quit` for replacement) and waits for its
+//!    service lock to be free, stops any stray connector or replaced-service processes, and clears
+//!    any retired pre-edge connector files from `bin`;
+//! 4. starts `bin/ghostlight-service serve` and writes `install.json` only once a service answers a
 //!    control status with an instance other than the one that was replaced.
 //!
 //! There is no rollback: a service that does not start is reported, `install.json` stays as it
@@ -45,8 +36,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use anyhow::Context as _;
-use ghostlight_relay::home::{EDGE_EXECUTABLE_NAME, SERVICE_EXECUTABLE_NAME, TEST_HOME_VARIABLE};
+use ghostlight_relay::home::{EDGE_EXECUTABLE_NAME, SERVICE_EXECUTABLE_NAME};
 use ghostlight_relay::private;
 use ghostlight_relay::protocol::{Control, QuitReason, StartReason};
 use serde::Serialize;
@@ -54,13 +44,11 @@ use sysinfo::Pid;
 use thiserror::Error;
 
 use super::layout::{retired_connector_names, Layout, DESKTOP_EXECUTABLE_NAME};
-use super::migration::{self, FlatpakStep, Legacy, LegacyRoots, MigrationPlan, Move};
 use super::paths::{canonical_path, same_path};
 use super::processes;
 use super::reconcile::{PendingRegistration, ReconcileReport, Registrations};
 use super::record::{self, Channel, InstallRecord, PayloadRefused, Standing};
 use super::swap;
-use super::version_directories;
 use crate::cli::client;
 use crate::language::deployment as words;
 use crate::service::lock::ServiceLock;
@@ -69,13 +57,8 @@ use crate::service::lock::ServiceLock;
 /// quit wait and the ready wait.
 const INSTALL_LOCK_WAIT: Duration = Duration::from_secs(60);
 
-/// Pause between attempts to take the install lock, between checks of a quitting service and
-/// between looks for a 1.x program that respawned.
+/// Pause between attempts to take the install lock and checks of a quitting service.
 const POLL: Duration = Duration::from_millis(25);
-
-/// How many times, after the 1.x images are stopped, the installer looks again for a program that
-/// was started from one of them in the meantime.
-const LEGACY_RESPAWN_ROUNDS: u32 = 3;
 
 /// How long the running service has to finish in-flight work and exit after `quit`.
 const QUIT_WAIT: Duration = Duration::from_secs(10);
@@ -89,10 +72,6 @@ const READY_POLL: Duration = Duration::from_millis(100);
 /// How long a started service has before the installer may conclude it stopped: no process runs
 /// its image and nothing answers. The new process runs its image well within this.
 const STOPPED_GRACE: Duration = Duration::from_secs(2);
-
-/// The relay revision of the development builds that preceded relay 4. They hold no service lock
-/// and cannot be asked to quit, so the installer stops their exact images instead.
-const EARLIER_DEVELOPMENT_RELAY: &str = "3";
 
 /// The option that installs a payload as the development channel.
 pub const DEVELOPMENT_OPTION: &str = "--development";
@@ -179,8 +158,7 @@ pub trait ProcessControl {
     /// Whether any process runs one of `images`.
     fn is_running(&self, images: &[PathBuf]) -> bool;
     /// The programs of an older installation that still run in `layout`'s home. The answering
-    /// service `service_pid` is spared unless it runs from the retired development directory or
-    /// from a 1.x version directory.
+    /// service `service_pid` is spared.
     fn strays(&self, layout: &Layout, service_pid: Option<u32>) -> Vec<StrayProcess>;
     /// Stop `strays` and wait for them to exit. Returns the ones that would not stop.
     fn stop_strays(&self, strays: &[StrayProcess]) -> Vec<StrayProcess>;
@@ -226,13 +204,6 @@ impl ProcessControl for SystemProcessControl {
     }
 
     fn quit(&self, layout: &Layout) -> bool {
-        let earlier = InstallRecord::read(&layout.install_record())
-            .ok()
-            .flatten()
-            .is_some_and(|record| record.relay_revision == EARLIER_DEVELOPMENT_RELAY);
-        if earlier {
-            return false;
-        }
         let lock = layout.service_lock();
         if !ServiceLock::is_free(&lock) {
             // The answer only says the service heard; the lock says when it has gone.
@@ -323,11 +294,6 @@ pub enum StrayKind {
     RetiredConnector,
     /// A service image a deploy moved aside whose process is not the service that answers.
     ReplacedService,
-    /// A program still running from the directory earlier 2.0 development builds ran in, which
-    /// an install removes.
-    RetiredDevelopment,
-    /// A program still running from a 1.x `bin/v<version>` directory, which an install removes.
-    RetiredVersionDirectory,
 }
 
 /// A process of an older installation that is still running.
@@ -358,8 +324,8 @@ fn running_image(reported: &Path) -> PathBuf {
 
 /// The processes of this home that an older installation left running.
 ///
-/// `service_pid` is the service that answers, when one does: it is spared unless it runs from the
-/// retired development directory or from a 1.x version directory. The process table is read once.
+/// `service_pid` is the service that answers, when one does: it is spared. The process table is
+/// read once.
 #[must_use]
 pub fn stray_processes(layout: &Layout, service_pid: Option<u32>) -> Vec<StrayProcess> {
     let system = processes::process_table();
@@ -384,11 +350,8 @@ pub fn stray_processes(layout: &Layout, service_pid: Option<u32>) -> Vec<StrayPr
 /// Whether the process running `image` is a leftover of an older installation.
 ///
 /// Only executables under the Ghostlight home count, so a program of the same name elsewhere is
-/// left alone. Anything running from the retired development directory or from a 1.x version
-/// directory is a leftover; elsewhere the name decides, so a process whose file has since been
-/// removed is still found. The current edge, the shell and the current service image are never
-/// strays, nor is the process asking. The retired directories come first, so the answering
-/// service is a stray when it runs from one.
+/// left alone. The current edge, the shell and the current service image are never strays, nor is
+/// the process asking.
 fn classify(
     image: &Path,
     pid: u32,
@@ -398,15 +361,6 @@ fn classify(
 ) -> Option<StrayKind> {
     if pid == own_pid || !lies_under(image, layout.home()) {
         return None;
-    }
-    if lies_under(image, &layout.retired_development_directory()) {
-        return Some(StrayKind::RetiredDevelopment);
-    }
-    if version_directories::find(layout)
-        .iter()
-        .any(|directory| lies_under(image, directory))
-    {
-        return Some(StrayKind::RetiredVersionDirectory);
     }
     let file_name = image.file_name()?.to_str()?;
     let (base, is_moved_aside) = match swap::moved_aside(file_name) {
@@ -561,8 +515,6 @@ pub struct InstallPlan {
     pub mode: Mode,
     /// The version the payload carries.
     pub version: String,
-    /// The 2.0 break migration, carried out around the swap.
-    pub migration: MigrationPlan,
     /// The same version is installed and intact: nothing else happens.
     pub unchanged: bool,
     /// Executables placed by rename-swap: the service image, the shell beside it when the payload
@@ -575,16 +527,8 @@ pub struct InstallPlan {
     pub restart: bool,
     /// The record written once the new service answers.
     pub record: Option<InstallRecord>,
-    /// Images stopped: the old installation's, the retired development directory's, and the
-    /// running service's if it does not quit.
+    /// Images stopped if the service does not quit.
     pub processes_to_stop: Vec<PathBuf>,
-    /// Files and directories removed once `bin` holds the new executables: the retired
-    /// development directory and its marker, where an earlier development build ran, and the 1.x
-    /// `bin/v<version>` directories.
-    pub deletions: Vec<PathBuf>,
-    /// The audit logs of the 1.x version directories, each moved into `state` before its
-    /// directory is removed.
-    pub version_audit_archives: Vec<Move>,
     /// Registrations the reconcile will write.
     pub registrations_to_rewrite: Vec<PendingRegistration>,
 }
@@ -600,19 +544,9 @@ pub struct InstallOutcome {
     pub start_failure: Option<StartFailure>,
     /// What the reconcile changed; `None` when nothing was installed.
     pub registrations: Option<ReconcileReport>,
-    /// What became of the files the 1.x Flatpak route left in the home.
-    pub flatpak: Vec<FlatpakStep>,
-    /// Entries of the plan's deletions that could not be removed. The next install tries again;
-    /// this one is not failed by them.
-    pub left_behind: Vec<PathBuf>,
-    /// The audit logs of the 1.x version directories that this install moved into `state`, as
-    /// observed: the plan lists what it intends, this lists what happened.
-    pub archived_version_audits: Vec<Move>,
     /// Programs of an older installation that would not stop. The next install, deploy or
     /// `doctor --fix` tries again; this one is not failed by them.
     pub strays_left: Vec<StrayProcess>,
-    /// The folders 1.x left that this install removed (`migration::retire_leftovers`).
-    pub retired_leftovers: Vec<PathBuf>,
 }
 
 /// A release package found an installation that a development build made. The refusal names the
@@ -651,8 +585,6 @@ pub struct Context<'a> {
     pub build: Build,
     /// The directory holding the payload.
     pub payload: PathBuf,
-    /// The 1.x layout found.
-    pub legacy: Legacy,
     /// Process starts and stops.
     pub control: &'a dyn ProcessControl,
     /// The registrations to reconcile.
@@ -681,19 +613,11 @@ fn run_in(layout: Layout, request: &Request) -> anyhow::Result<InstallOutcome> {
             payload.clone()
         }
     };
-    // A test home never reads the real profile's 1.x files.
-    let roots = if env::var_os(TEST_HOME_VARIABLE).is_some() {
-        LegacyRoots::within(layout.home())
-    } else {
-        LegacyRoots::from_environment()?
-    };
-    let legacy = Legacy::discover(layout.home(), roots)?;
     let registrations = Registrations::discover();
     let context = Context {
         layout,
         build,
         payload,
-        legacy,
         control: &SystemProcessControl,
         registrations: &registrations,
     };
@@ -767,11 +691,7 @@ pub fn install(context: &Context<'_>, request: &Request) -> anyhow::Result<Insta
             service_started: None,
             start_failure: None,
             registrations: None,
-            flatpak: Vec::new(),
-            left_behind: Vec::new(),
-            archived_version_audits: Vec::new(),
             strays_left: Vec::new(),
-            retired_leftovers: Vec::new(),
         });
     }
     let _guard = hold_install_lock(&context.layout.install_lock())?;
@@ -782,35 +702,16 @@ pub fn install(context: &Context<'_>, request: &Request) -> anyhow::Result<Insta
 /// Work out what installing in `mode` does. Nothing is changed.
 pub fn plan(context: &Context<'_>, mode: Mode) -> anyhow::Result<InstallPlan> {
     let layout = &context.layout;
-    let migration = migration::plan(layout.home(), &context.legacy)?;
     let installed = InstallRecord::read(&layout.install_record())?;
-    let retired = RetiredDevelopment::find(layout);
-    let version_directories = version_directories::find(layout);
-    let mut deletions = retired.deletions.clone();
-    deletions.extend(version_directories.iter().cloned());
-    // The break migration archives the log of a 1.x state directory that is itself a version
-    // directory; it is not archived a second time.
-    let version_audit_archives = version_directories::archives(layout, &version_directories)
-        .into_iter()
-        .filter(|transfer| {
-            !migration
-                .audit_archive
-                .as_ref()
-                .is_some_and(|archive| same_path(&archive.from, &transfer.from))
-        })
-        .collect();
     let mut plan = InstallPlan {
         mode,
         version: context.build.version.clone(),
-        migration,
         unchanged: false,
         swaps: Vec::new(),
         edge_replaced: None,
         restart: true,
         record: None,
         processes_to_stop: Vec::new(),
-        deletions,
-        version_audit_archives,
         registrations_to_rewrite: Vec::new(),
     };
     validate_payload(&context.payload, &layout.bin())?;
@@ -838,18 +739,11 @@ pub fn plan(context: &Context<'_>, mode: Mode) -> anyhow::Result<InstallPlan> {
                 }
                 // Only an intact set is left alone: a missing or changed edge or shell is damage,
                 // and the install puts it back.
-                Standing::Same
-                    if edge.is_none()
-                        && !shell
-                        && plan.migration.is_empty()
-                        && retired.is_empty()
-                        && version_directories.is_empty() =>
-                {
+                Standing::Same if edge.is_none() && !shell => {
                     plan.unchanged = true;
                     plan.restart = false;
                     return Ok(plan);
                 }
-                Standing::Same if edge.is_none() && !shell => {}
                 Standing::Absent | Standing::Older | Standing::Damaged | Standing::Same => {
                     place_in_bin(context, &mut plan, installed.as_ref(), edge, shell, channel)?;
                 }
@@ -859,81 +753,38 @@ pub fn plan(context: &Context<'_>, mode: Mode) -> anyhow::Result<InstallPlan> {
             place_in_bin(context, &mut plan, installed.as_ref(), edge, shell, channel)?;
         }
     }
-    plan.processes_to_stop = plan.migration.images_to_stop.clone();
-    for image in running_images(layout)
-        .into_iter()
-        .chain(retired.images.iter().cloned())
-    {
-        if !plan.processes_to_stop.contains(&image) {
-            plan.processes_to_stop.push(image);
-        }
-    }
+    plan.processes_to_stop = running_images(layout);
     plan.registrations_to_rewrite = context.registrations.pending();
     Ok(plan)
 }
 
 /// Carry out `plan`.
-///
-/// The migration's destinations are checked before any swap, so a conflict leaves every
-/// executable as it was. The 1.x policy, managed-policy and client-location files are copied
-/// before anything is swapped, and their originals stay: the registrations that follow let a 2.0
-/// service or a client start, and they must find the user's policy and located clients in place,
-/// while the 1.x service that is still running keeps reading its own policy from the original.
-/// The registrations are written as soon as `bin` holds the new executables and before any old
-/// program is stopped: an old connector that a browser relaunches from a registration that still
-/// named it would write the 1.x installation record again. Once the last old program has stopped
-/// and cannot write them again, the originals are retired (a file a 1.x program rewrote after
-/// the copy is published over the copy first), the 1.x audit log, which an old service writes,
-/// is archived, the 1.x lifecycle files are deleted, and what the 1.x Flatpak route left in the
-/// home is removed or restored, each file reported. A migrating plan always restarts: a plan
-/// with nothing to place and a migration to run never reaches the unchanged shortcut.
-///
-/// The retired development directory and marker go the same way: once `bin` holds the new
-/// executables and the registrations name them, the service is asked to quit (it may be running
-/// from that directory), whatever else runs from there is stopped, and the directory and the
-/// marker are removed. The 1.x version directories follow the same order and are removed last,
-/// after the migration has archived its own audit log: the log each holds is archived first, and
-/// a directory whose log could not be archived stays. An entry that cannot be removed is
-/// reported in [`InstallOutcome::left_behind`]; it does not fail the install.
 pub fn execute(context: &Context<'_>, plan: InstallPlan) -> anyhow::Result<InstallOutcome> {
     let layout = &context.layout;
     if plan.unchanged {
-        // The same version is in place, but what 1.x left still goes.
-        let retired_leftovers = migration::retire_leftovers(&plan.migration);
         return Ok(InstallOutcome {
             plan,
             service_started: None,
             start_failure: None,
             registrations: None,
-            flatpak: Vec::new(),
-            left_behind: Vec::new(),
-            archived_version_audits: Vec::new(),
             strays_left: Vec::new(),
-            retired_leftovers,
         });
     }
-    let migrating = !plan.migration.is_empty();
-    debug_assert!(
-        plan.restart || !migrating,
-        "a migration is finished only by the restart"
-    );
-    let mut copied = Vec::new();
-    let mut flatpak = Vec::new();
-    let mut left_behind = Vec::new();
-    let mut archived_version_audits = Vec::new();
     let mut strays_left = Vec::new();
     let mut start_failure = None;
-    if migrating {
-        migration::prepare(&plan.migration)?;
-        copied = migration::copy_state(&plan.migration)?;
-    }
     for placed in &plan.swaps {
         swap::rename_swap(&placed.directory, &placed.name, &placed.source)?;
     }
     let registrations = context
         .registrations
         .reconcile(layout, &context.build.version);
-    stop_legacy(context.control, &legacy_images(&plan))?;
+    if plan.edge_replaced == Some(EdgeReplacement::PreEdgeLayout) {
+        let images = pre_edge_images(layout);
+        if !images.is_empty() {
+            context.control.stop_image(&images)?;
+        }
+        remove_retired_connectors(layout);
+    }
     let service_started = if plan.restart {
         let replaced = context.control.instance(layout);
         if !context.control.quit(layout) {
@@ -941,13 +792,6 @@ pub fn execute(context: &Context<'_>, plan: InstallPlan) -> anyhow::Result<Insta
         }
         // A program that will not stop is reported; it blocks nothing here.
         strays_left = stop_found_strays(context.control, layout, None).stuck;
-        if migrating {
-            migration::retire_state(&copied)?;
-            migration::archive_audit(&plan.migration)?;
-            migration::finish(&plan.migration)?;
-            flatpak = migration::retire_flatpak_route(&plan.migration);
-        }
-        (left_behind, archived_version_audits) = remove_deletions(layout, &plan);
         // A reason left by an earlier failed start must not be read as this one's.
         let _ = fs::remove_file(layout.start_failure());
         start_failure = match context.control.start_serve(layout) {
@@ -967,64 +811,45 @@ pub fn execute(context: &Context<'_>, plan: InstallPlan) -> anyhow::Result<Insta
             record.write(&layout.install_record())?;
         }
     }
-    // After a migration's own steps, so a policy folder whose files it just retired is empty.
-    let retired_leftovers = migration::retire_leftovers(&plan.migration);
     Ok(InstallOutcome {
         plan,
         service_started,
         start_failure,
         registrations: Some(registrations),
-        flatpak,
-        left_behind,
-        archived_version_audits,
         strays_left,
-        retired_leftovers,
     })
 }
 
-/// The 1.x images to stop once this install has placed its own executables.
-///
-/// A 1.x installation may have served from `bin` itself. The swap moved those images aside, so
-/// the programs still running them are found under their `.old-<n>` names; the executables at
-/// the `bin` paths are now this install's and must not be stopped.
-fn legacy_images(plan: &InstallPlan) -> Vec<PathBuf> {
-    let placed = &plan.swaps;
-    let mut images = Vec::new();
-    for image in &plan.migration.images_to_stop {
-        let displaced = placed
-            .iter()
-            .find(|swap| same_path(image, &swap.directory.join(&swap.name)));
-        match displaced {
-            Some(swap) => images.extend(
-                swap::images(&swap.directory, &swap.name)
-                    .into_iter()
-                    .filter(|moved| !same_path(moved, image)),
-            ),
-            None => images.push(image.clone()),
+/// Whether `bin` still holds either of the pre-edge connector images beside `ghostlight`.
+fn pre_edge_layout(layout: &Layout) -> bool {
+    retired_connector_names()
+        .into_iter()
+        .any(|name| layout.bin().join(name).is_file())
+}
+
+/// Images a pre-edge layout in `bin` leaves running: the moved-aside service under the edge's
+/// name, and any existing retired connector images.
+fn pre_edge_images(layout: &Layout) -> Vec<PathBuf> {
+    let bin = layout.bin();
+    let mut images: Vec<PathBuf> = swap::images(&bin, EDGE_EXECUTABLE_NAME)
+        .into_iter()
+        .filter(|path| !same_path(path, &layout.edge()))
+        .collect();
+    for name in retired_connector_names() {
+        let connector = bin.join(name);
+        if connector.is_file() {
+            images.push(connector);
         }
     }
     images
 }
 
-/// Stop the 1.x programs running `images`, then look again for a few rounds for any that were
-/// started from them in the meantime and stop those too.
-fn stop_legacy(control: &dyn ProcessControl, images: &[PathBuf]) -> anyhow::Result<()> {
-    if images.is_empty() {
-        return Ok(());
+/// Remove any retired connector executables remaining in `bin`.
+fn remove_retired_connectors(layout: &Layout) {
+    let bin = layout.bin();
+    for name in retired_connector_names() {
+        let _ = fs::remove_file(bin.join(name));
     }
-    let stop = || {
-        control
-            .stop_image(images)
-            .context(words::OLD_PROGRAMS_WOULD_NOT_STOP)
-    };
-    stop()?;
-    for _ in 0..LEGACY_RESPAWN_ROUNDS {
-        std::thread::sleep(POLL);
-        if control.is_running(images) {
-            stop()?;
-        }
-    }
-    Ok(())
 }
 
 /// The swap placing the payload's service in `bin`.
@@ -1075,7 +900,7 @@ fn edge_replacement(
     installed: Option<&InstallRecord>,
     channel: Channel,
 ) -> io::Result<Option<EdgeReplacement>> {
-    if migration::pre_edge_layout(&context.layout) {
+    if pre_edge_layout(&context.layout) {
         return Ok(Some(EdgeReplacement::PreEdgeLayout));
     }
     let Some(installed) = installed else {
@@ -1138,78 +963,9 @@ fn place_in_bin(
     Ok(())
 }
 
-/// What earlier 2.0 development builds left in the home: the images that may still run from the
-/// retired development directory, and the directory and marker to remove.
-struct RetiredDevelopment {
-    /// Every service, edge and shell image in the directory, with the images earlier swaps moved
-    /// aside.
-    images: Vec<PathBuf>,
-    /// The directory and the marker, as far as they exist.
-    deletions: Vec<PathBuf>,
-}
-
-impl RetiredDevelopment {
-    /// Look in `layout`'s home.
-    fn find(layout: &Layout) -> Self {
-        let directory = layout.retired_development_directory();
-        let marker = layout.retired_development_marker();
-        let images = [
-            SERVICE_EXECUTABLE_NAME,
-            EDGE_EXECUTABLE_NAME,
-            DESKTOP_EXECUTABLE_NAME,
-        ]
-        .into_iter()
-        .flat_map(|name| swap::images(&directory, name))
-        .collect();
-        let deletions = [directory, marker]
-            .into_iter()
-            .filter(|path| fs::symlink_metadata(path).is_ok())
-            .collect();
-        Self { images, deletions }
-    }
-
-    /// Whether nothing is left to clean up.
-    fn is_empty(&self) -> bool {
-        self.deletions.is_empty()
-    }
-}
-
-/// Remove what `plan` lists as deletions: the retired development directory and its marker, and
-/// the 1.x version directories after their audit logs are archived. Returns the entries that
-/// could not be removed and the audit logs that were archived. The programs that ran from there were stopped by pid with the other
-/// strays, and one that would not stop is reported with them, so a removal that fails here names
-/// only what stayed.
-fn remove_deletions(layout: &Layout, plan: &InstallPlan) -> (Vec<PathBuf>, Vec<Move>) {
-    let (versions, others): (Vec<PathBuf>, Vec<PathBuf>) = plan
-        .deletions
-        .iter()
-        .cloned()
-        .partition(|path| version_directories::is_version_directory(layout, path));
-    let mut kept: Vec<PathBuf> = others
-        .into_iter()
-        .filter(|path| {
-            let removed = if path.is_dir() {
-                fs::remove_dir_all(path)
-            } else {
-                fs::remove_file(path)
-            };
-            removed.is_err_and(|error| error.kind() != io::ErrorKind::NotFound)
-        })
-        .collect();
-    let retired = version_directories::retire(&versions, &plan.version_audit_archives);
-    kept.extend(retired.kept);
-    (kept, retired.archived)
-}
-
-/// Every image a running service of this home may have been started from: the ones in `bin` and
-/// the service images of the retired development directory.
+/// Every image a running service of this home may have been started from: the ones in `bin`.
 fn running_images(layout: &Layout) -> Vec<PathBuf> {
-    let mut images = swap::images(&layout.bin(), SERVICE_EXECUTABLE_NAME);
-    images.extend(swap::images(
-        &layout.retired_development_directory(),
-        SERVICE_EXECUTABLE_NAME,
-    ));
-    images
+    swap::images(&layout.bin(), SERVICE_EXECUTABLE_NAME)
 }
 
 /// The SHA-256 of the service image in `bin`, when there is one.
@@ -1265,13 +1021,9 @@ fn hold_install_lock(path: &Path) -> io::Result<File> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::{Cell, RefCell};
+    use std::cell::RefCell;
     use std::fs;
 
-    use super::super::migration::{
-        LegacyInstallation, MigrationError, AUDIT_FILE_NAME, HARNESS_LOCATIONS_NAME,
-        LEGACY_DEPLOY_LOCK_NAME, LEGACY_RECORD_NAME, LEGACY_STARTUP_NAME, USER_POLICY_FILE_NAME,
-    };
     use super::super::native_host::NativeHostRegistry;
     use super::super::HarnessRegistry;
     use super::*;
@@ -1292,36 +1044,14 @@ mod tests {
         format!("edge {relay}")
     }
 
-    /// The image names a 1.x installation held: the service under the product's name, which is
-    /// now the edge's, and both connectors.
-    fn legacy_image_names() -> Vec<String> {
-        std::iter::once(EDGE_EXECUTABLE_NAME.to_owned())
-            .chain(retired_connector_names())
-            .collect()
-    }
-
     /// What the fake process control was asked to do.
     #[derive(Clone, Debug, Eq, PartialEq)]
     enum Call {
         Quit,
         Stop(Vec<PathBuf>),
-        Running,
         StopStrays(Vec<u32>),
         Start,
         Wait,
-    }
-
-    /// What the disk showed at the moment of one request.
-    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-    struct Sighting {
-        /// A native-host manifest already names the installed edge.
-        registered: bool,
-        /// The 1.x installation record still exists.
-        record_present: bool,
-        /// The 1.x user policy still exists where the 1.x service reads it.
-        policy_original_present: bool,
-        /// The user policy already exists where 2.0 keeps it.
-        policy_copy_present: bool,
     }
 
     /// Process control that records every request and starts nothing.
@@ -1337,30 +1067,15 @@ mod tests {
         instance: Option<String>,
         /// What each wait for the new service was told to treat as stale.
         waited_for: RefCell<Vec<Option<String>>>,
-        /// How many looks for a respawned 1.x program find one.
-        respawns: Cell<u32>,
-        /// The manifest, the edge it must name and the 1.x record to look at on every request.
-        witness: Option<(PathBuf, PathBuf, PathBuf)>,
-        /// The 1.x user policy and its 2.0 place, to look at on every request.
-        policy_witness: Option<(PathBuf, PathBuf)>,
-        /// Files a 1.x program writes while it is being stopped.
-        writes_on_stop: Vec<(PathBuf, String)>,
-        /// How many of the next requests to stop an image fail.
-        failing_stops: Cell<u32>,
         /// The programs of an older installation the fake finds running.
         strays: Vec<StrayProcess>,
         /// Whether the programs of an older installation refuse to stop.
         strays_stay: bool,
-        /// A directory whose presence the fake notes each time it is asked to stop strays.
-        watched_directory: Option<PathBuf>,
-        /// Whether `watched_directory` existed at each stop of strays.
-        watched_present: RefCell<Vec<bool>>,
         /// A file whose text the fake reads at the quit.
         quit_sees: Option<PathBuf>,
         /// The text of `quit_sees` when the quit was asked, if the file was there.
         seen_at_quit: RefCell<Option<String>>,
         calls: RefCell<Vec<Call>>,
-        sightings: RefCell<Vec<Sighting>>,
     }
 
     impl FakeControl {
@@ -1372,19 +1087,11 @@ mod tests {
                 spawn_error: None,
                 instance: None,
                 waited_for: RefCell::new(Vec::new()),
-                respawns: Cell::new(0),
-                witness: None,
-                policy_witness: None,
-                writes_on_stop: Vec::new(),
-                failing_stops: Cell::new(0),
                 strays: Vec::new(),
                 strays_stay: false,
-                watched_directory: None,
-                watched_present: RefCell::new(Vec::new()),
                 quit_sees: None,
                 seen_at_quit: RefCell::new(None),
                 calls: RefCell::new(Vec::new()),
-                sightings: RefCell::new(Vec::new()),
             }
         }
 
@@ -1392,32 +1099,7 @@ mod tests {
             self.calls.borrow().clone()
         }
 
-        fn sightings(&self) -> Vec<Sighting> {
-            self.sightings.borrow().clone()
-        }
-
-        /// Record `call` and what the disk shows now.
         fn note(&self, call: Call) {
-            if let Some((manifest, connector, record)) = &self.witness {
-                self.sightings.borrow_mut().push(Sighting {
-                    registered: fs::read_to_string(manifest).is_ok_and(|text| {
-                        serde_json::from_str::<serde_json::Value>(&text)
-                            .ok()
-                            .and_then(|value| value["path"].as_str().map(PathBuf::from))
-                            .and_then(|path| fs::canonicalize(path).ok())
-                            .is_some_and(|path| Some(path) == fs::canonicalize(connector).ok())
-                    }),
-                    record_present: record.is_file(),
-                    policy_original_present: self
-                        .policy_witness
-                        .as_ref()
-                        .is_some_and(|(original, _)| original.is_file()),
-                    policy_copy_present: self
-                        .policy_witness
-                        .as_ref()
-                        .is_some_and(|(_, copy)| copy.is_file()),
-                });
-            }
             self.calls.borrow_mut().push(call);
         }
     }
@@ -1433,21 +1115,11 @@ mod tests {
 
         fn stop_image(&self, images: &[PathBuf]) -> anyhow::Result<()> {
             self.note(Call::Stop(images.to_vec()));
-            if self.failing_stops.get() > 0 {
-                self.failing_stops.set(self.failing_stops.get() - 1);
-                anyhow::bail!("Could not stop Ghostlight process");
-            }
-            for (path, text) in &self.writes_on_stop {
-                fs::write(path, text).unwrap();
-            }
             Ok(())
         }
 
         fn is_running(&self, _images: &[PathBuf]) -> bool {
-            self.note(Call::Running);
-            let remaining = self.respawns.get();
-            self.respawns.set(remaining.saturating_sub(1));
-            remaining > 0
+            false
         }
 
         fn strays(&self, _layout: &Layout, _service_pid: Option<u32>) -> Vec<StrayProcess> {
@@ -1455,9 +1127,6 @@ mod tests {
         }
 
         fn stop_strays(&self, strays: &[StrayProcess]) -> Vec<StrayProcess> {
-            if let Some(directory) = &self.watched_directory {
-                self.watched_present.borrow_mut().push(directory.is_dir());
-            }
             self.note(Call::StopStrays(
                 strays.iter().map(|stray| stray.pid).collect(),
             ));
@@ -1507,13 +1176,6 @@ mod tests {
         layout: Layout,
         payload: PathBuf,
         registrations: Registrations,
-        legacy_policy: Option<PathBuf>,
-        /// The directory a 1.x installation served from, holding its three executables.
-        legacy_serving: Option<PathBuf>,
-        /// The directory the 1.x installation record names as holding its audit log.
-        legacy_state: Option<PathBuf>,
-        /// The directory that holds the browser manifests the registrations write.
-        hosts: PathBuf,
     }
 
     impl Fixture {
@@ -1534,10 +1196,6 @@ mod tests {
                 layout,
                 payload,
                 registrations,
-                legacy_policy: None,
-                legacy_serving: None,
-                legacy_state: None,
-                hosts,
             }
         }
 
@@ -1555,52 +1213,11 @@ mod tests {
             }
         }
 
-        /// Put a 1.x installation record in the home and its executables in `serving`.
-        fn plant_legacy_installation(&mut self, serving: &Path) {
-            fs::create_dir_all(serving).unwrap();
-            for name in legacy_image_names() {
-                fs::write(serving.join(&name), format!("1.x {name}")).unwrap();
-            }
-            fs::create_dir_all(self.layout.home()).unwrap();
-            fs::write(self.legacy_record(), "{}").unwrap();
-            self.legacy_serving = Some(serving.to_owned());
-        }
-
-        fn legacy_record(&self) -> PathBuf {
-            self.layout.home().join(LEGACY_RECORD_NAME)
-        }
-
-        /// A control that looks at the manifest and the 1.x record on every request.
-        fn watching_control(&self) -> FakeControl {
-            let manifest = NativeHostRegistry::isolated(&self.hosts, &self.layout.edge())
-                .isolated_manifest("chrome");
-            let mut control = FakeControl::new();
-            control.witness = Some((manifest, self.layout.edge(), self.legacy_record()));
-            control
-        }
-
-        fn legacy(&self) -> Legacy {
-            Legacy {
-                installation: (self.legacy_policy.is_some()
-                    || self.legacy_serving.is_some()
-                    || self.legacy_state.is_some())
-                .then(|| LegacyInstallation {
-                    policy_directory: self.legacy_policy.clone(),
-                    serving_directory: self.legacy_serving.clone(),
-                    state_directory: self.legacy_state.clone(),
-                    ..LegacyInstallation::default()
-                }),
-                roots: LegacyRoots::within(&self.scratch.path().join("profile")),
-                registrations: Vec::new(),
-            }
-        }
-
         fn context<'a>(&'a self, build: Build, control: &'a FakeControl) -> Context<'a> {
             Context {
                 layout: self.layout.clone(),
                 build,
                 payload: self.payload.clone(),
-                legacy: self.legacy(),
                 control,
                 registrations: &self.registrations,
             }
@@ -1620,16 +1237,6 @@ mod tests {
                     plan_only: false,
                 },
             )
-        }
-
-        /// Whether the manifest the registrations wrote names the installed edge.
-        fn manifest_names_bin_edge(&self) -> bool {
-            let manifest = NativeHostRegistry::isolated(&self.hosts, &self.layout.edge())
-                .isolated_manifest("chrome");
-            let value: serde_json::Value =
-                serde_json::from_str(&fs::read_to_string(manifest).unwrap()).unwrap();
-            fs::canonicalize(value["path"].as_str().unwrap()).unwrap()
-                == fs::canonicalize(self.layout.edge()).unwrap()
         }
 
         fn read(&self, path: PathBuf) -> String {
@@ -1668,97 +1275,6 @@ mod tests {
             .iter()
             .map(|placed| placed.name.as_str())
             .collect()
-    }
-
-    /// Put what an earlier 2.0 development build left in the home: a service, an edge and a shell
-    /// in the retired directory, an image a swap moved aside, and the marker. Returns the images.
-    fn plant_retired_development(fixture: &Fixture) -> Vec<PathBuf> {
-        let directory = fixture.layout.retired_development_directory();
-        fs::create_dir_all(&directory).unwrap();
-        let mut images: Vec<PathBuf> = [
-            SERVICE_EXECUTABLE_NAME,
-            EDGE_EXECUTABLE_NAME,
-            DESKTOP_EXECUTABLE_NAME,
-        ]
-        .iter()
-        .map(|name| directory.join(name))
-        .collect();
-        images.push(directory.join(format!("{SERVICE_EXECUTABLE_NAME}.old-1")));
-        for image in &images {
-            fs::write(image, "development image").unwrap();
-        }
-        fs::write(fixture.layout.retired_development_marker(), "{}").unwrap();
-        images
-    }
-
-    /// Put what the 1.x launchers left in `bin`: `v1.3.5` with an audit log and runtime files,
-    /// `v1.3.6` with executables, and two entries that are not version directories.
-    fn plant_version_directories(fixture: &Fixture) -> (PathBuf, PathBuf) {
-        let bin = fixture.layout.bin();
-        let first = bin.join("v1.3.5");
-        let second = bin.join("v1.3.6");
-        for directory in [&first, &second] {
-            fs::create_dir_all(directory).unwrap();
-            for name in legacy_image_names() {
-                fs::write(directory.join(name), "1.x image").unwrap();
-            }
-        }
-        fs::write(first.join(AUDIT_FILE_NAME), VERSION_AUDIT).unwrap();
-        for name in [
-            "ghostlight-runtime.json",
-            "ghostlight-runtime.lock",
-            "ghostlight-runtime.startup",
-        ] {
-            fs::write(first.join(name), "runtime").unwrap();
-        }
-        for name in NOT_VERSION_NAMES {
-            fs::create_dir_all(bin.join(name)).unwrap();
-            fs::write(bin.join(name).join("keep"), "keep").unwrap();
-        }
-        fs::write(bin.join("v1.3.7"), "a file").unwrap();
-        (first, second)
-    }
-
-    /// What `v1.3.5` held as its audit log.
-    const VERSION_AUDIT: &[u8] = b"{\"event\":\"1.x\"}\n";
-
-    /// Directories in `bin` whose names are not a `v` and a semantic version.
-    const NOT_VERSION_NAMES: [&str; 3] = ["vnext", "v1.4", "1.3.5"];
-
-    /// The entries of `bin` that are not version directories, to show they stay.
-    fn untouched_entries(fixture: &Fixture) -> Vec<PathBuf> {
-        let bin = fixture.layout.bin();
-        let mut entries: Vec<PathBuf> = NOT_VERSION_NAMES
-            .iter()
-            .map(|name| bin.join(name).join("keep"))
-            .collect();
-        entries.push(bin.join("v1.3.7"));
-        entries
-    }
-
-    /// A 1.x installation that served from `old-1x` and kept its policy in `old-policy`, and the
-    /// place its user policy is read from.
-    fn plant_legacy_policy(fixture: &mut Fixture) -> PathBuf {
-        fixture.plant_legacy_installation(&fixture.scratch.path().join("old-1x"));
-        let policy = fixture.scratch.path().join("old-policy");
-        fs::create_dir_all(&policy).unwrap();
-        fs::write(policy.join(USER_POLICY_FILE_NAME), "user policy").unwrap();
-        fixture.legacy_policy = Some(policy.clone());
-        policy.join(USER_POLICY_FILE_NAME)
-    }
-
-    /// Run an install that fails to stop the 1.x service after the copies were made, and return
-    /// the 1.x original and the copy of the user policy it left.
-    fn failed_run_after_the_copy(fixture: &mut Fixture) -> (PathBuf, PathBuf) {
-        let original = plant_legacy_policy(fixture);
-        let copy = fixture.layout.policy().join(USER_POLICY_FILE_NAME);
-        let control = FakeControl::new();
-        control.failing_stops.set(1);
-        let error = fixture.run(Mode::Release, VERSION, &control).unwrap_err();
-        assert!(error.to_string().contains("Could not stop"), "{error}");
-        assert_eq!(fixture.read(original.clone()), "user policy");
-        assert_eq!(fixture.read(copy.clone()), "user policy");
-        (original, copy)
     }
 
     /// A stand-in for the running service: it answers `answers` control openings on the home of
@@ -1836,13 +1352,12 @@ mod tests {
         assert!(outcome.plan.unchanged);
     }
 
-    /// A temporary home with its `bin` and retired development directories.
+    /// A temporary home with its `bin` directory.
     fn stray_home() -> (Scratch, Layout) {
         let scratch = Scratch::new();
         let root = fs::canonicalize(scratch.path()).unwrap();
         let layout = Layout::new(root.join("home"));
         fs::create_dir_all(layout.bin()).unwrap();
-        fs::create_dir_all(layout.retired_development_directory()).unwrap();
         (scratch, layout)
     }
 
@@ -2081,7 +1596,6 @@ mod tests {
                     named(EDGE_EXECUTABLE_NAME),
                 ]
             );
-            assert!(!layout.retired_development_directory().exists());
 
             fixture
                 .run(Mode::Development, VERSION, &FakeControl::new())
@@ -2165,27 +1679,6 @@ mod tests {
             assert_a_same_version_install_restores_the_shell(|shell| {
                 fs::write(shell, "another shell").unwrap();
             });
-        }
-        {
-            // The second `Same` arm: the set is the same version, but what earlier builds left
-            // still goes, so the install does not take the unchanged shortcut.
-            let fixture = Fixture::new();
-            add_shell(&fixture, "shell");
-            fixture
-                .run(Mode::Release, VERSION, &FakeControl::new())
-                .unwrap();
-            fs::remove_file(fixture.layout.bin().join(DESKTOP_EXECUTABLE_NAME)).unwrap();
-            fs::create_dir_all(fixture.layout.retired_development_directory()).unwrap();
-
-            let outcome = fixture
-                .run(Mode::Release, VERSION, &FakeControl::new())
-                .unwrap();
-            assert!(placed_names(&outcome.plan).contains(&DESKTOP_EXECUTABLE_NAME));
-            assert_eq!(
-                fixture.read(fixture.layout.bin().join(DESKTOP_EXECUTABLE_NAME)),
-                "shell"
-            );
-            assert!(!fixture.layout.retired_development_directory().exists());
         }
     }
 
@@ -2319,8 +1812,6 @@ mod tests {
                 record::sha256_file(&fixture.layout.service_executable()).unwrap()
             );
             assert_eq!(control.calls(), [Call::Quit, Call::Start, Call::Wait]);
-            assert!(!fixture.layout.retired_development_directory().exists());
-            assert!(!fixture.layout.retired_development_marker().exists());
         }
         {
             let fixture = Fixture::new();
@@ -2443,7 +1934,6 @@ mod tests {
                 record.edge_sha256,
                 Some(record::sha256_file(&fixture.layout.edge()).unwrap())
             );
-            assert!(!fixture.layout.retired_development_directory().exists());
         }
         {
             let fixture = Fixture::new();
@@ -2620,357 +2110,6 @@ mod tests {
         }
     }
 
-    /// Protects defects 26d6edba, 64164332, 83aa61f0 and 80810b08: a 1.x installation is replaced
-    /// without losing anything the person had. Registrations name `bin` before any old program stops,
-    /// a client the person located is reconciled, the state moves into the home, and every legacy
-    /// program, respawned or served from `bin`, is stopped by its image before its record goes. The
-    /// 1.x policy stays where the 1.x service reads it until the last stop, a save made while it stops
-    /// or after a failed run wins, a diverged policy is reported without blocking the next install, a
-    /// failed migration swaps nothing, and the next install finishes a failed run by the same rule.
-    #[test]
-    fn a_1x_installation_is_replaced_with_registrations_first_and_its_state_and_policy_kept() {
-        {
-            let mut fixture = Fixture::new();
-            let policy = fixture.scratch.path().join("old-policy");
-            fs::create_dir_all(&policy).unwrap();
-            fs::write(policy.join(USER_POLICY_FILE_NAME), "user policy").unwrap();
-            fixture.legacy_policy = Some(policy.clone());
-            let outcome = fixture
-                .run(Mode::Release, VERSION, &FakeControl::new())
-                .unwrap();
-            assert!(!outcome.plan.migration.is_empty());
-            assert_eq!(
-                fixture.read(fixture.layout.policy().join(USER_POLICY_FILE_NAME)),
-                "user policy"
-            );
-            assert!(!policy.join(USER_POLICY_FILE_NAME).exists());
-            assert!(fixture.layout.service_executable().is_file());
-        }
-        {
-            let mut fixture = Fixture::new();
-            fixture.plant_legacy_installation(&fixture.scratch.path().join("old-1x"));
-            let control = fixture.watching_control();
-            fixture.run(Mode::Release, VERSION, &control).unwrap();
-            let calls = control.calls();
-            let sightings = control.sightings();
-            assert_eq!(calls.len(), sightings.len());
-            let stops: Vec<usize> = (0..calls.len())
-                .filter(|&index| matches!(calls[index], Call::Stop(_) | Call::Quit))
-                .collect();
-            assert!(!stops.is_empty(), "{calls:?}");
-            for index in stops {
-                assert!(sightings[index].registered, "{calls:?} at {index}");
-            }
-            assert!(fixture.manifest_names_bin_edge());
-        }
-        {
-            let mut fixture = Fixture::new();
-            fixture.plant_legacy_installation(&fixture.scratch.path().join("old-1x"));
-            let located = fixture
-                .scratch
-                .path()
-                .join("portable")
-                .join("claude_desktop_config.json");
-            let old_connector = fixture
-                .scratch
-                .path()
-                .join("old-1x")
-                .join(&retired_connector_names()[0]);
-            fs::create_dir_all(located.parent().unwrap()).unwrap();
-            fs::write(
-                &located,
-                serde_json::json!({"mcpServers": {"ghostlight": {"command": old_connector}}})
-                    .to_string(),
-            )
-            .unwrap();
-            // The 1.x file the user's located paths were kept in, where the 1.x layout had it.
-            let locations = LegacyRoots::within(&fixture.scratch.path().join("profile"))
-                .harness_locations_directory()
-                .join(HARNESS_LOCATIONS_NAME);
-            fs::create_dir_all(locations.parent().unwrap()).unwrap();
-            fs::write(
-                &locations,
-                serde_json::json!({"claude-desktop": {"config": located}}).to_string(),
-            )
-            .unwrap();
-            fixture
-                .run(Mode::Release, VERSION, &FakeControl::new())
-                .unwrap();
-            let written: serde_json::Value =
-                serde_json::from_str(&fixture.read(located.clone())).unwrap();
-            let command = PathBuf::from(
-                written["mcpServers"]["ghostlight"]["command"]
-                    .as_str()
-                    .unwrap(),
-            );
-            assert_eq!(
-                fs::canonicalize(command).unwrap(),
-                fs::canonicalize(fixture.layout.edge()).unwrap()
-            );
-            assert_eq!(
-                written["mcpServers"]["ghostlight"]["args"],
-                serde_json::json!(["mcp"])
-            );
-            assert!(!locations.exists());
-            let kept: serde_json::Value = serde_json::from_str(
-                &fixture.read(fixture.layout.state().join(HARNESS_LOCATIONS_NAME)),
-            )
-            .unwrap();
-            assert_eq!(
-                PathBuf::from(kept["claude-desktop"]["config"].as_str().unwrap()),
-                located
-            );
-        }
-        {
-            let mut fixture = Fixture::new();
-            let original = plant_legacy_policy(&mut fixture);
-            let copy = fixture.layout.policy().join(USER_POLICY_FILE_NAME);
-            let mut control = fixture.watching_control();
-            control.policy_witness = Some((original.clone(), copy.clone()));
-            let outcome = fixture.run(Mode::Release, VERSION, &control).unwrap();
-            assert_eq!(outcome.service_started, Some(true));
-            let calls = control.calls();
-            let sightings = control.sightings();
-            let start = calls.iter().position(|call| *call == Call::Start).unwrap();
-            assert!(start > 0, "{calls:?}");
-            // Through the swaps, the reconcile and every stop, the 1.x service has its policy and
-            // a 2.0 service would find the copy.
-            for (call, sighting) in calls.iter().zip(&sightings).take(start) {
-                assert!(sighting.policy_original_present, "{call:?}");
-                assert!(sighting.policy_copy_present, "{call:?}");
-            }
-            assert!(!sightings[start].policy_original_present);
-            assert_eq!(fixture.read(copy), "user policy");
-            assert!(!original.exists());
-        }
-        {
-            let mut fixture = Fixture::new();
-            let original = plant_legacy_policy(&mut fixture);
-            let mut control = FakeControl::new();
-            control.writes_on_stop = vec![(original.clone(), "saved while stopping".to_owned())];
-            fixture.run(Mode::Release, VERSION, &control).unwrap();
-            assert!(!original.exists());
-            assert_eq!(
-                fixture.read(fixture.layout.policy().join(USER_POLICY_FILE_NAME)),
-                "saved while stopping"
-            );
-        }
-        {
-            let mut fixture = Fixture::new();
-            let original = plant_legacy_policy(&mut fixture);
-            let copy = fixture.layout.policy().join(USER_POLICY_FILE_NAME);
-            let mut control = FakeControl::new();
-            control.writes_on_stop = vec![
-                (original.clone(), "saved by the 1.x service".to_owned()),
-                (copy.clone(), "saved by a 2.0 service".to_owned()),
-            ];
-            let error = fixture.run(Mode::Release, VERSION, &control).unwrap_err();
-            assert!(
-                matches!(
-                    error.downcast_ref::<MigrationError>(),
-                    Some(MigrationError::Conflict { .. })
-                ),
-                "{error}"
-            );
-            assert_eq!(fixture.record(), None);
-            let aside = original.with_file_name(format!("{USER_POLICY_FILE_NAME}.pre-2.0"));
-            assert_eq!(fixture.read(aside), "saved by the 1.x service");
-            assert!(!original.exists());
-
-            let outcome = fixture
-                .run(Mode::Release, VERSION, &FakeControl::new())
-                .unwrap();
-            assert_eq!(outcome.service_started, Some(true));
-            assert_eq!(fixture.read(copy), "saved by a 2.0 service");
-            assert!(!fixture.legacy_record().exists());
-        }
-        {
-            let mut fixture = Fixture::new();
-            let (original, copy) = failed_run_after_the_copy(&mut fixture);
-            let outcome = fixture
-                .run(Mode::Release, VERSION, &FakeControl::new())
-                .unwrap();
-            assert_eq!(outcome.service_started, Some(true));
-            assert!(!original.exists());
-            assert_eq!(fixture.read(copy), "user policy");
-        }
-        {
-            let mut fixture = Fixture::new();
-            let (original, copy) = failed_run_after_the_copy(&mut fixture);
-            fs::write(&original, "saved by the 1.x service").unwrap();
-            let outcome = fixture
-                .run(Mode::Release, VERSION, &FakeControl::new())
-                .unwrap();
-            assert_eq!(outcome.service_started, Some(true));
-            assert!(!original.exists());
-            assert_eq!(fixture.read(copy), "saved by the 1.x service");
-        }
-        {
-            let mut fixture = Fixture::new();
-            let (original, copy) = failed_run_after_the_copy(&mut fixture);
-            fs::write(&copy, "written by a 2.0 service").unwrap();
-            let outcome = fixture
-                .run(Mode::Release, VERSION, &FakeControl::new())
-                .unwrap();
-            assert_eq!(outcome.service_started, Some(true));
-            assert!(!original.exists());
-            assert_eq!(fixture.read(copy), "written by a 2.0 service");
-        }
-        {
-            let mut fixture = Fixture::new();
-            let (original, copy) = failed_run_after_the_copy(&mut fixture);
-            fs::write(&original, "saved by the 1.x service").unwrap();
-            fs::write(&copy, "written by a 2.0 service").unwrap();
-            let error = fixture
-                .run(Mode::Release, VERSION, &FakeControl::new())
-                .unwrap_err();
-            assert!(
-                matches!(
-                    error.downcast_ref::<MigrationError>(),
-                    Some(MigrationError::Conflict { .. })
-                ),
-                "{error}"
-            );
-            let aside = original.with_file_name(format!("{USER_POLICY_FILE_NAME}.pre-2.0"));
-            assert_eq!(fixture.read(aside), "saved by the 1.x service");
-            assert_eq!(fixture.read(copy.clone()), "written by a 2.0 service");
-
-            let outcome = fixture
-                .run(Mode::Release, VERSION, &FakeControl::new())
-                .unwrap();
-            assert_eq!(outcome.service_started, Some(true));
-            assert_eq!(fixture.read(copy), "written by a 2.0 service");
-            assert!(!fixture.legacy_record().exists());
-        }
-        {
-            let mut fixture = Fixture::new();
-            let original = plant_legacy_policy(&mut fixture);
-            let copy = fixture.layout.policy().join(USER_POLICY_FILE_NAME);
-            fs::create_dir_all(fixture.layout.policy()).unwrap();
-            fs::write(&copy, "somebody else's file").unwrap();
-            let error = fixture
-                .run(Mode::Release, VERSION, &FakeControl::new())
-                .unwrap_err();
-            assert!(
-                matches!(
-                    error.downcast_ref::<MigrationError>(),
-                    Some(MigrationError::Conflict { .. })
-                ),
-                "{error}"
-            );
-            assert_eq!(fixture.read(original), "user policy");
-            assert_eq!(fixture.read(copy), "somebody else's file");
-        }
-        {
-            let mut fixture = Fixture::new();
-            fixture.plant_legacy_installation(&fixture.scratch.path().join("old-1x"));
-            let home = fixture.layout.home().to_owned();
-            fs::write(home.join(AUDIT_FILE_NAME), "old audit").unwrap();
-            fs::write(home.join(LEGACY_STARTUP_NAME), "").unwrap();
-            fs::write(home.join(LEGACY_DEPLOY_LOCK_NAME), "").unwrap();
-            let outcome = fixture
-                .run(Mode::Release, VERSION, &FakeControl::new())
-                .unwrap();
-            assert!(outcome.plan.restart);
-            let archive = fixture.layout.state().join("audit-pre-2.0.jsonl");
-            assert_eq!(fixture.read(archive), "old audit");
-            for gone in [
-                AUDIT_FILE_NAME,
-                LEGACY_STARTUP_NAME,
-                LEGACY_DEPLOY_LOCK_NAME,
-            ] {
-                assert!(!home.join(gone).exists(), "{gone}");
-            }
-
-            // The same version is already installed, and a 1.x leftover still forces the full run.
-            fs::write(home.join(LEGACY_STARTUP_NAME), "").unwrap();
-            let control = FakeControl::new();
-            let outcome = fixture.run(Mode::Release, VERSION, &control).unwrap();
-            assert!(!outcome.plan.unchanged);
-            assert!(outcome.plan.restart);
-            assert!(!home.join(LEGACY_STARTUP_NAME).exists());
-            assert!(control.calls().contains(&Call::Start));
-        }
-        {
-            let mut fixture = Fixture::new();
-            let serving = fixture.scratch.path().join("old-1x");
-            fixture.plant_legacy_installation(&serving);
-            let control = FakeControl::new();
-            control.respawns.set(1);
-            fixture.run(Mode::Release, VERSION, &control).unwrap();
-            let images: Vec<PathBuf> = legacy_image_names()
-                .iter()
-                .map(|name| serving.join(name))
-                .collect();
-            let mut expected = vec![Call::Stop(images.clone())];
-            expected.extend([
-                Call::Running,
-                Call::Stop(images),
-                Call::Running,
-                Call::Running,
-            ]);
-            expected.extend([Call::Quit, Call::Start, Call::Wait]);
-            assert_eq!(control.calls(), expected);
-        }
-        {
-            let mut fixture = Fixture::new();
-            fixture.plant_legacy_installation(&fixture.scratch.path().join("old-1x"));
-            let control = fixture.watching_control();
-            let outcome = fixture.run(Mode::Release, VERSION, &control).unwrap();
-            assert_eq!(outcome.service_started, Some(true));
-            assert!(!fixture.legacy_record().exists());
-            let calls = control.calls();
-            let sightings = control.sightings();
-            let start = calls.iter().position(|call| *call == Call::Start).unwrap();
-            for (call, sighting) in calls.iter().zip(&sightings).take(start) {
-                assert!(sighting.record_present, "{call:?}");
-            }
-            assert!(!sightings[start].record_present);
-        }
-        {
-            let mut fixture = Fixture::new();
-            fixture.plant_legacy_installation(&fixture.layout.bin());
-            let control = FakeControl::new();
-            fixture.run(Mode::Release, VERSION, &control).unwrap();
-            let calls = control.calls();
-            let Call::Stop(images) = &calls[0] else {
-                panic!("{calls:?}");
-            };
-            // The 1.x service sat under the name the edge now has, so the install moved it aside.
-            let moved = fixture
-                .layout
-                .bin()
-                .join(format!("{EDGE_EXECUTABLE_NAME}.old-1"));
-            assert!(images.contains(&moved), "{images:?}");
-            // The connectors were never replaced, so they are stopped where they are, and removed.
-            for name in retired_connector_names() {
-                let connector = fixture.layout.bin().join(name);
-                assert!(images.contains(&connector), "{images:?}");
-                assert!(!connector.exists());
-            }
-            for installed in [fixture.layout.service_executable(), fixture.layout.edge()] {
-                assert!(!images.contains(&installed), "{images:?}");
-            }
-        }
-        {
-            let mut fixture = Fixture::new();
-            let policy = fixture.scratch.path().join("old-policy");
-            fs::create_dir_all(&policy).unwrap();
-            fs::write(policy.join(USER_POLICY_FILE_NAME), "old policy").unwrap();
-            fs::create_dir_all(fixture.layout.policy()).unwrap();
-            fs::write(
-                fixture.layout.policy().join(USER_POLICY_FILE_NAME),
-                "new policy",
-            )
-            .unwrap();
-            fixture.legacy_policy = Some(policy);
-            let control = FakeControl::new();
-            assert!(fixture.run(Mode::Release, VERSION, &control).is_err());
-            assert!(!fixture.layout.bin().exists());
-            assert!(control.calls().is_empty());
-        }
-    }
-
     /// Protects ACCEPTANCE 14 and defects 31f2c835 and bd29366c: a replace runs in one order. The
     /// service is asked to quit, and stopped by its exact image if it does not; what an older
     /// installation left running is stopped next, once and by pid, and one that will not stop is
@@ -3082,57 +2221,6 @@ mod tests {
         }
         {
             let fixture = Fixture::new();
-            let images = plant_retired_development(&fixture);
-            let mut control = FakeControl::new();
-            control.strays = vec![StrayProcess {
-                pid: 41,
-                image: images[1].clone(),
-                kind: StrayKind::RetiredDevelopment,
-            }];
-            let outcome = fixture.run(Mode::Development, VERSION, &control).unwrap();
-            assert!(outcome.strays_left.is_empty());
-            assert!(outcome.left_behind.is_empty());
-            assert_eq!(
-                control.calls(),
-                [
-                    Call::Quit,
-                    Call::StopStrays(vec![41]),
-                    Call::Start,
-                    Call::Wait
-                ]
-            );
-        }
-        {
-            let fixture = Fixture::new();
-            let images = plant_retired_development(&fixture);
-            let stuck = StrayProcess {
-                pid: 41,
-                image: images[1].clone(),
-                kind: StrayKind::RetiredDevelopment,
-            };
-            let mut control = FakeControl::new();
-            control.strays = vec![stuck.clone()];
-            control.strays_stay = true;
-            let outcome = fixture.run(Mode::Development, VERSION, &control).unwrap();
-            assert_eq!(outcome.service_started, Some(true));
-            assert_eq!(outcome.strays_left, [stuck]);
-            assert!(!fixture.layout.retired_development_directory().exists());
-        }
-        {
-            let fixture = Fixture::new();
-            let images = plant_retired_development(&fixture);
-            let mut control = FakeControl::new();
-            control.quits = false;
-            fixture.run(Mode::Release, VERSION, &control).unwrap();
-            let calls = control.calls();
-            let Call::Stop(first) = &calls[1] else {
-                panic!("{calls:?}");
-            };
-            assert!(first.contains(&images[0]), "{first:?}");
-            assert!(!fixture.layout.retired_development_directory().exists());
-        }
-        {
-            let fixture = Fixture::new();
             let mut control = FakeControl::new();
             control.answers = false;
             let outcome = fixture.run(Mode::Release, VERSION, &control).unwrap();
@@ -3234,303 +2322,10 @@ mod tests {
         }
     }
 
-    /// Protects defect 5b818ffc: the retired development layout and the 1.x version directories are
-    /// listed by `--plan`, which changes nothing, and removed after the `bin` swap by every channel,
-    /// the same release included, after any program running from them stops. Each directory's log is
-    /// archived once under a name that says where it came from, a log that cannot be archived keeps its
-    /// directory and is reported, an entry that cannot be removed is reported without failing the
-    /// install, and a second install has nothing left to do.
-    #[test]
-    fn older_layouts_are_listed_by_the_plan_and_retired_after_the_swap() {
-        {
-            let fixture = Fixture::new();
-            let images = plant_retired_development(&fixture);
-            let directory = fixture.layout.retired_development_directory();
-            let marker = fixture.layout.retired_development_marker();
-            let before = fixture.snapshot();
-
-            let planned = plan(
-                &fixture.context(fixture.build(VERSION), &FakeControl::new()),
-                Mode::Development,
-            )
-            .unwrap();
-            assert_eq!(planned.deletions, [directory.clone(), marker.clone()]);
-            for image in &images {
-                assert!(planned.processes_to_stop.contains(image), "{image:?}");
-            }
-            assert_eq!(fixture.snapshot(), before, "a plan changes nothing");
-
-            let control = fixture.watching_control();
-            let outcome = fixture.run(Mode::Development, VERSION, &control).unwrap();
-            assert_eq!(outcome.service_started, Some(true));
-            assert!(outcome.left_behind.is_empty());
-            assert!(!directory.exists());
-            assert!(!marker.exists());
-            assert_eq!(fixture.read(fixture.layout.service_executable()), "service");
-
-            // The scan stops what runs from the directory, so no second stop by image follows.
-            assert_eq!(control.calls(), [Call::Quit, Call::Start, Call::Wait]);
-            for sighting in control.sightings() {
-                assert!(
-                    sighting.registered,
-                    "registrations name bin before any stop"
-                );
-            }
-            assert!(fixture.manifest_names_bin_edge());
-        }
-        {
-            let fixture = Fixture::new();
-            fs::create_dir_all(fixture.layout.home()).unwrap();
-            fs::write(fixture.layout.retired_development_marker(), "{}").unwrap();
-            let control = FakeControl::new();
-            fixture.run(Mode::Development, VERSION, &control).unwrap();
-            assert!(!fixture.layout.retired_development_marker().exists());
-            assert!(!control
-                .calls()
-                .iter()
-                .any(|call| matches!(call, Call::Stop(_))));
-
-            fs::create_dir_all(fixture.layout.retired_development_directory()).unwrap();
-            fixture
-                .run(Mode::Development, VERSION, &FakeControl::new())
-                .unwrap();
-            assert!(!fixture.layout.retired_development_directory().exists());
-        }
-        {
-            let fixture = Fixture::new();
-            fixture
-                .run(Mode::Release, VERSION, &FakeControl::new())
-                .unwrap();
-            plant_retired_development(&fixture);
-            let control = FakeControl::new();
-            let outcome = fixture.run(Mode::Release, VERSION, &control).unwrap();
-            assert!(!outcome.plan.unchanged);
-            assert!(outcome.plan.swaps.is_empty());
-            assert!(!fixture.layout.retired_development_directory().exists());
-            assert!(!fixture.layout.retired_development_marker().exists());
-            assert_eq!(control.calls()[0], Call::Quit);
-        }
-        {
-            let fixture = Fixture::new();
-            let (first, second) = plant_version_directories(&fixture);
-            let outcome = fixture
-                .run(Mode::Development, VERSION, &FakeControl::new())
-                .unwrap();
-            assert_eq!(outcome.service_started, Some(true));
-            assert!(outcome.left_behind.is_empty());
-            assert_eq!(outcome.plan.deletions, [first.clone(), second.clone()]);
-            assert!(!first.exists());
-            assert!(!second.exists());
-            assert_eq!(
-                fs::read(fixture.layout.state().join("audit-v1.3.5.jsonl")).unwrap(),
-                VERSION_AUDIT
-            );
-            assert_eq!(
-                outcome.archived_version_audits,
-                [Move {
-                    from: first.join(AUDIT_FILE_NAME),
-                    to: fixture.layout.state().join("audit-v1.3.5.jsonl"),
-                }]
-            );
-            for kept in untouched_entries(&fixture) {
-                assert!(kept.is_file(), "{}", kept.display());
-            }
-            assert_eq!(fixture.read(fixture.layout.service_executable()), "service");
-        }
-        {
-            for mode in [Mode::Release, Mode::Restore] {
-                let fixture = Fixture::new();
-                let (first, second) = plant_version_directories(&fixture);
-                let outcome = fixture.run(mode, VERSION, &FakeControl::new()).unwrap();
-                assert!(outcome.left_behind.is_empty(), "{mode:?}");
-                assert!(!first.exists() && !second.exists(), "{mode:?}");
-                assert!(fixture.layout.state().join("audit-v1.3.5.jsonl").is_file());
-
-                let again = fixture.run(mode, VERSION, &FakeControl::new()).unwrap();
-                assert!(again.plan.deletions.is_empty(), "{mode:?}");
-                assert!(again.plan.version_audit_archives.is_empty(), "{mode:?}");
-            }
-        }
-        {
-            let fixture = Fixture::new();
-            fixture
-                .run(Mode::Release, VERSION, &FakeControl::new())
-                .unwrap();
-            let (first, second) = plant_version_directories(&fixture);
-            let outcome = fixture
-                .run(Mode::Release, VERSION, &FakeControl::new())
-                .unwrap();
-            assert!(!outcome.plan.unchanged);
-            assert!(outcome.plan.swaps.is_empty());
-            assert!(!first.exists() && !second.exists());
-        }
-        {
-            let fixture = Fixture::new();
-            let (first, second) = plant_version_directories(&fixture);
-            let before = fixture.snapshot();
-            let control = FakeControl::new();
-            let outcome = install(
-                &fixture.context(fixture.build(VERSION), &control),
-                &Request {
-                    payload: None,
-                    mode: Mode::Development,
-                    plan_only: true,
-                },
-            )
-            .unwrap();
-            assert_eq!(outcome.plan.deletions, [first.clone(), second]);
-            assert_eq!(
-                outcome.plan.version_audit_archives,
-                [Move {
-                    from: first.join(AUDIT_FILE_NAME),
-                    to: fixture.layout.state().join("audit-v1.3.5.jsonl"),
-                }]
-            );
-            assert_eq!(fixture.snapshot(), before);
-            assert!(control.calls().is_empty());
-        }
-        {
-            let fixture = Fixture::new();
-            let (first, second) = plant_version_directories(&fixture);
-            let mut control = FakeControl::new();
-            control.watched_directory = Some(second.clone());
-            control.strays = vec![StrayProcess {
-                pid: 52,
-                image: second.join(EDGE_EXECUTABLE_NAME),
-                kind: StrayKind::RetiredVersionDirectory,
-            }];
-            let outcome = fixture.run(Mode::Development, VERSION, &control).unwrap();
-            assert!(outcome.strays_left.is_empty());
-            assert_eq!(
-                control.calls(),
-                [
-                    Call::Quit,
-                    Call::StopStrays(vec![52]),
-                    Call::Start,
-                    Call::Wait
-                ]
-            );
-            assert_eq!(*control.watched_present.borrow(), [true]);
-            assert!(!first.exists() && !second.exists());
-        }
-        {
-            let mut fixture = Fixture::new();
-            let (first, second) = plant_version_directories(&fixture);
-            fixture.legacy_state = Some(first.clone());
-            fs::create_dir_all(fixture.layout.home()).unwrap();
-            fs::write(fixture.legacy_record(), "{}").unwrap();
-            let log = first.join(AUDIT_FILE_NAME);
-            let migration_archive = Move {
-                from: log.clone(),
-                to: fixture.layout.state().join("audit-pre-2.0.jsonl"),
-            };
-
-            let planned = install(
-                &fixture.context(fixture.build(VERSION), &FakeControl::new()),
-                &Request {
-                    payload: None,
-                    mode: Mode::Development,
-                    plan_only: true,
-                },
-            )
-            .unwrap();
-            assert_eq!(
-                planned.plan.migration.audit_archive,
-                Some(migration_archive)
-            );
-            assert!(planned.plan.version_audit_archives.is_empty());
-
-            let outcome = fixture
-                .run(Mode::Development, VERSION, &FakeControl::new())
-                .unwrap();
-            assert!(outcome.left_behind.is_empty());
-            assert!(outcome.archived_version_audits.is_empty());
-            assert_eq!(
-                fs::read(fixture.layout.state().join("audit-pre-2.0.jsonl")).unwrap(),
-                VERSION_AUDIT
-            );
-            assert!(!fixture.layout.state().join("audit-v1.3.5.jsonl").exists());
-            assert!(!first.exists() && !second.exists());
-        }
-        {
-            let fixture = Fixture::new();
-            let (first, second) = plant_version_directories(&fixture);
-            fs::create_dir_all(fixture.layout.state()).unwrap();
-            let archive = fixture.layout.state().join("audit-v1.3.5.jsonl");
-            fs::write(&archive, "an earlier archive").unwrap();
-            let outcome = fixture
-                .run(Mode::Development, VERSION, &FakeControl::new())
-                .unwrap();
-            assert_eq!(outcome.service_started, Some(true));
-            assert_eq!(outcome.left_behind, std::slice::from_ref(&first));
-            assert!(outcome.archived_version_audits.is_empty());
-            assert_eq!(
-                fs::read(first.join(AUDIT_FILE_NAME)).unwrap(),
-                VERSION_AUDIT
-            );
-            assert_eq!(fixture.read(archive), "an earlier archive");
-            assert!(!second.exists());
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::fs::OpenOptionsExt;
-
-            let fixture = Fixture::new();
-            let images = plant_retired_development(&fixture);
-            // A program running from an image holds it open without sharing delete.
-            let held = fs::OpenOptions::new()
-                .read(true)
-                .share_mode(0)
-                .open(&images[0])
-                .unwrap();
-            let outcome = fixture
-                .run(Mode::Development, VERSION, &FakeControl::new())
-                .unwrap();
-            assert_eq!(outcome.service_started, Some(true));
-            assert_eq!(
-                outcome.left_behind,
-                [fixture.layout.retired_development_directory()]
-            );
-            assert!(!fixture.layout.retired_development_marker().exists());
-            drop(held);
-
-            // The next install finishes the removal.
-            let outcome = fixture
-                .run(Mode::Development, VERSION, &FakeControl::new())
-                .unwrap();
-            assert!(outcome.left_behind.is_empty());
-            assert!(!fixture.layout.retired_development_directory().exists());
-        }
-        {
-            let mut fixture = Fixture::new();
-            let policy = fixture.scratch.path().join("old-policy");
-            fs::create_dir_all(&policy).unwrap();
-            fs::write(policy.join(USER_POLICY_FILE_NAME), "user policy").unwrap();
-            fixture.legacy_policy = Some(policy);
-            let before = fixture.snapshot();
-            let control = FakeControl::new();
-            let outcome = install(
-                &fixture.context(fixture.build(VERSION), &control),
-                &Request {
-                    payload: None,
-                    mode: Mode::Development,
-                    plan_only: true,
-                },
-            )
-            .unwrap();
-            assert!(!outcome.plan.migration.is_empty());
-            assert_eq!(outcome.plan.swaps.len(), 2);
-            assert!(serde_json::to_value(&outcome.plan).is_ok());
-            assert!(control.calls().is_empty());
-            assert_eq!(fixture.snapshot(), before);
-        }
-    }
-
     /// Protects the quit-for-replacement wire contract and defect bd29366c: the installer asks the
     /// running service to quit for replacement and waits for its lock, a home with no service has
-    /// nothing to wait for, an earlier development build that cannot be asked is not, the new service
-    /// is ready only when an instance other than the old one answers, and a wait for a service no
-    /// process runs ends after the grace, not the ready wait.
+    /// nothing to wait for, the new service is ready only when an instance other than the old one
+    /// answers, and a wait for a service no process runs ends after the grace, not the ready wait.
     #[test]
     fn the_installer_quits_the_service_for_replacement_and_waits_for_a_new_instance() {
         {
@@ -3576,27 +2371,6 @@ mod tests {
         }
         {
             let fixture = Fixture::new();
-            let record = |relay: &str| InstallRecord {
-                service_version: VERSION.to_owned(),
-                relay_revision: relay.to_owned(),
-                service_sha256: "0".repeat(64),
-                edge_sha256: None,
-                channel: Channel::Release,
-            };
-            record(EARLIER_DEVELOPMENT_RELAY)
-                .write(&fixture.layout.install_record())
-                .unwrap();
-            assert!(
-                !SystemProcessControl.quit(&fixture.layout),
-                "the caller is told to stop the image"
-            );
-            record(RELAY)
-                .write(&fixture.layout.install_record())
-                .unwrap();
-            assert!(SystemProcessControl.quit(&fixture.layout));
-        }
-        {
-            let fixture = Fixture::new();
             let layout = &fixture.layout;
             let service = fake_service(layout, 2, |opening| {
                 assert_eq!(opening.control, Some(Control::Status));
@@ -3625,8 +2399,7 @@ mod tests {
     }
 
     /// Protects defects 31f2c835 and a663e83d: a stray is a program an older installation of this home
-    /// left running, named by its image even when its file is gone, and of its own kind when it runs
-    /// from the retired development directory or a 1.x version directory. The current programs, the
+    /// left running, named by its image even when its file is gone. The current programs, the
     /// service that answers, programs elsewhere and the caller never are. A real retired connector is
     /// found and stopped by its exact pid, and a pid that now runs another image is left alone.
     #[test]
@@ -3713,74 +2486,6 @@ mod tests {
             }
             let image = elsewhere.join(format!("{SERVICE_EXECUTABLE_NAME}.old-1"));
             assert_eq!(kind_of(&layout, &image, 7005, None), None);
-        }
-        {
-            let (scratch, layout) = stray_home();
-            let directory = layout.retired_development_directory();
-            for name in [
-                EDGE_EXECUTABLE_NAME.to_owned(),
-                SERVICE_EXECUTABLE_NAME.to_owned(),
-                DESKTOP_EXECUTABLE_NAME.to_owned(),
-                format!("{SERVICE_EXECUTABLE_NAME}.old-1"),
-                format!("{EDGE_EXECUTABLE_NAME}.old-3"),
-                retired_connector_names()[0].clone(),
-                "helper".to_owned(),
-            ] {
-                let image = directory.join(&name);
-                assert_eq!(
-                    kind_of(&layout, &image, 7020, Some(7021)),
-                    Some(StrayKind::RetiredDevelopment),
-                    "{name}"
-                );
-            }
-            let answering = directory.join(SERVICE_EXECUTABLE_NAME);
-            assert_eq!(
-                kind_of(&layout, &answering, 7024, Some(7024)),
-                Some(StrayKind::RetiredDevelopment),
-                "the answering service is not spared when it runs from the retired directory"
-            );
-            let beside = directory.with_file_name("development-notes").join("helper");
-            assert_eq!(kind_of(&layout, &beside, 7022, None), None);
-            let elsewhere = fs::canonicalize(scratch.path())
-                .unwrap()
-                .join("dev")
-                .join(EDGE_EXECUTABLE_NAME);
-            assert_eq!(kind_of(&layout, &elsewhere, 7023, None), None);
-            assert_eq!(
-                serde_json::to_value(StrayKind::RetiredDevelopment).unwrap(),
-                serde_json::json!("retired_development")
-            );
-        }
-        {
-            let (_scratch, layout) = stray_home();
-            let directory = layout.bin().join("v1.3.6");
-            fs::create_dir_all(&directory).unwrap();
-            fs::create_dir_all(layout.bin().join("vnext")).unwrap();
-            for name in [
-                EDGE_EXECUTABLE_NAME.to_owned(),
-                SERVICE_EXECUTABLE_NAME.to_owned(),
-                retired_connector_names()[1].clone(),
-                "helper".to_owned(),
-            ] {
-                let image = directory.join(&name);
-                assert_eq!(
-                    kind_of(&layout, &image, 7030, Some(7031)),
-                    Some(StrayKind::RetiredVersionDirectory),
-                    "{name}"
-                );
-            }
-            let answering = directory.join(SERVICE_EXECUTABLE_NAME);
-            assert_eq!(
-                kind_of(&layout, &answering, 7032, Some(7032)),
-                Some(StrayKind::RetiredVersionDirectory),
-                "the answering service is not spared when it runs from a version directory"
-            );
-            let beside = layout.bin().join("vnext").join(SERVICE_EXECUTABLE_NAME);
-            assert_eq!(kind_of(&layout, &beside, 7033, None), None);
-            assert_eq!(
-                serde_json::to_value(StrayKind::RetiredVersionDirectory).unwrap(),
-                "retired_version_directory"
-            );
         }
         {
             let (_scratch, layout) = stray_home();

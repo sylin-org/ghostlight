@@ -683,11 +683,6 @@ fn expected_origins() -> Vec<String> {
         .collect()
 }
 
-/// Whether `bytes` is a native-messaging manifest that names Ghostlight's host.
-pub(crate) fn names_ghostlight_host(bytes: &[u8]) -> bool {
-    serde_json::from_slice::<HostManifest>(bytes).is_ok_and(|manifest| manifest.owned())
-}
-
 trait RegistrationIo {
     fn read_file(&self, path: &Path) -> Result<Option<String>, NativeHostError>;
     fn write_file(&self, path: &Path, contents: &str) -> Result<(), NativeHostError>;
@@ -1197,9 +1192,9 @@ fn apply_uninstall_for(
     })
 }
 
-/// Remove what earlier versions registered and this version no longer uses: the retired Firefox
-/// registration and, on Windows, the manifest in the old `AppData` directory once no browser
-/// names it, then that directory when it is empty.
+/// Remove what earlier versions registered and this version no longer uses: on Windows, the
+/// manifest in the old `AppData` directory once no browser names it, then that directory when it
+/// is empty.
 ///
 /// Nothing is removed from inside an app container: its view of `AppData` and the registry is
 /// that app's alone, so what it sees there is not what other apps have.
@@ -1210,11 +1205,10 @@ fn remove_superseded(
     if context.private_registry().is_some() {
         return Ok(false);
     }
-    let mut changed = remove_retired_firefox_registration(context, registration_io)?;
     if context.platform == NativeHostPlatform::Windows {
-        changed |= remove_legacy_windows_manifest(context, registration_io)?;
+        return remove_legacy_windows_manifest(context, registration_io);
     }
-    Ok(changed)
+    Ok(false)
 }
 
 /// Remove the owned manifest in the old per-user `AppData` directory when no browser's registry
@@ -1244,47 +1238,6 @@ fn remove_legacy_windows_manifest(
     }
     changed |= registration_io.remove_empty_directory(&directory)?;
     Ok(changed)
-}
-
-/// Remove only the retired Firefox registration when its manifest still proves Ghostlight
-/// ownership. This bounded upgrade cleanup is not an active Firefox install path (ADR-0183).
-fn remove_retired_firefox_registration(
-    context: &NativeHostContext,
-    registration_io: &dyn RegistrationIo,
-) -> Result<bool, NativeHostError> {
-    let manifest_path = match context.platform {
-        NativeHostPlatform::Windows => {
-            legacy_windows_manifest_directory(context).join(format!("{HOST_NAME}.firefox.json"))
-        }
-        NativeHostPlatform::Linux => context
-            .home
-            .join(".mozilla")
-            .join("native-messaging-hosts")
-            .join(manifest_file_name()),
-    };
-    let owned = registration_io
-        .read_file(&manifest_path)?
-        .and_then(|contents| serde_json::from_str::<HostManifest>(&contents).ok())
-        .is_some_and(|manifest| manifest.owned());
-    if !owned {
-        return Ok(false);
-    }
-
-    if context.platform == NativeHostPlatform::Windows {
-        let registry_key = registry_key_of(&["Mozilla"], context.registry_isolated);
-        if let Some(value) = registration_io.read_registry(&registry_key)? {
-            let registered_path = PathBuf::from(value);
-            let registered_owned = registration_io
-                .read_file(&registered_path)?
-                .and_then(|contents| serde_json::from_str::<HostManifest>(&contents).ok())
-                .is_some_and(|manifest| manifest.owned());
-            if registered_owned {
-                registration_io.remove_registry(&registry_key)?;
-            }
-        }
-    }
-    registration_io.remove_file(&manifest_path)?;
-    Ok(true)
 }
 
 fn state_detail(state: NativeHostState) -> &'static str {
@@ -2196,47 +2149,11 @@ mod tests {
 
     /// Protects ACCEPTANCE C14 and defects 53a04ef2 and 85fbfa83: an install repoints Ghostlight's own
     /// old registrations and refuses any other. A value is Ghostlight's only by the host's own file
-    /// name, a Ghostlight value naming a manifest that is gone is rewritten, the old AppData manifest
-    /// is repointed and removed with its directory unless it holds anything else or a browser outside
-    /// the install still names it, and the retired Firefox registration goes only when it is owned.
+    /// name, a Ghostlight value naming a manifest that is gone is rewritten, and the old AppData
+    /// manifest is repointed and removed with its directory unless it holds anything else or a
+    /// browser outside the install still names it.
     #[test]
     fn install_repoints_ghostlights_old_registrations_and_leaves_any_other() {
-        {
-            for platform in [NativeHostPlatform::Windows, NativeHostPlatform::Linux] {
-                let (_root, context) = context(platform);
-                let registration_io = MemoryIo::default();
-                fs::create_dir_all(context.connector.parent().unwrap()).unwrap();
-                fs::write(&context.connector, b"connector").unwrap();
-
-                let retired_manifest = match platform {
-                    NativeHostPlatform::Windows => context
-                        .local
-                        .join("Ghostlight/NativeMessagingHosts/org.sylin.ghostlight.firefox.json"),
-                    NativeHostPlatform::Linux => context
-                        .home
-                        .join(".mozilla/native-messaging-hosts/org.sylin.ghostlight.json"),
-                };
-                registration_io.files().insert(
-                    retired_manifest.clone(),
-                    HostManifest::expected(&context.connector)
-                        .to_json()
-                        .unwrap(),
-                );
-                if platform == NativeHostPlatform::Windows {
-                    registration_io.registry().insert(
-                        r"Software\Mozilla\NativeMessagingHosts\org.sylin.ghostlight".into(),
-                        retired_manifest.to_string_lossy().into_owned(),
-                    );
-                }
-
-                let result = apply_install(&context, &registration_io).unwrap();
-                assert!(result.changed);
-                assert!(!registration_io.files().contains_key(&retired_manifest));
-                assert!(!registration_io
-                    .registry()
-                    .contains_key(r"Software\Mozilla\NativeMessagingHosts\org.sylin.ghostlight"));
-            }
-        }
         {
             let (_root, context) = context(NativeHostPlatform::Windows);
             let registration_io = MemoryIo::default();

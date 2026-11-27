@@ -119,6 +119,9 @@ pub enum UpdateError {
     /// No answer arrived, or the connection failed.
     #[error("{}", words::UNREACHABLE)]
     Unreachable(String),
+    /// GitHub rate-limited the request.
+    #[error("GitHub rate-limited the request (HTTP {0}); try again later.")]
+    RateLimited(u16),
     /// GitHub answered with something other than a stable Ghostlight release.
     #[error("{}", words::UNEXPECTED)]
     Unexpected(String),
@@ -382,10 +385,24 @@ pub fn stage(
         fs::write(&path, bytes)?;
         executable(&path)?;
     }
+    prune_stale_staging(staging, &directory);
     Ok(Staged {
         service: directory.join(program_file_name(SERVICE_COMPONENT, windows)),
         directory,
     })
+}
+
+/// Remove older staged version directories so `~/.ghostlight/updates` retains only the current one.
+fn prune_stale_staging(staging: &Path, keep: &Path) {
+    let Ok(entries) = fs::read_dir(staging) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path != keep && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            let _ = fs::remove_dir_all(path);
+        }
+    }
 }
 
 /// The checksum `SHA256SUMS` binds to `name`: a line of 64 hexadecimal characters, white space,
@@ -520,6 +537,7 @@ impl Fetch for Https {
                         .join(location)
                         .map_err(|_| UpdateError::Host(location.into()))?;
                 }
+                status @ (403 | 429) => return Err(UpdateError::RateLimited(status)),
                 status => return Err(UpdateError::Unexpected(format!("HTTP {status}"))),
             }
         }
@@ -712,9 +730,12 @@ mod tests {
         };
         let root = crate::scratch::Scratch::named("update-stage");
         let staging = root.path().join(STAGING_DIRECTORY);
+        let stale = staging.join("2.0.1");
+        fs::create_dir_all(&stale).unwrap();
 
         let staged = stage(&downloads(None), &release, TARGET, false, &staging).unwrap();
         assert_eq!(staged.directory, staging.join("2.0.3"));
+        assert!(!stale.exists(), "older staged versions are pruned");
         assert_eq!(staged.service, staged.directory.join("ghostlight-service"));
         for component in COMPONENTS {
             assert_eq!(
@@ -758,5 +779,6 @@ mod tests {
             );
         }
         assert!(allowed(&Url::parse(LATEST_RELEASE).unwrap()).is_ok());
+        assert!(UpdateError::RateLimited(429).to_string().contains("429"));
     }
 }

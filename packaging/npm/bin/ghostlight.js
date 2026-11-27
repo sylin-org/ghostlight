@@ -39,19 +39,21 @@ const DEVELOPMENT_CHANNEL = "development";
 const RESTORE_ROUTE = [
   "To return to a release, run one of these:",
   "  npx ghostlight deployment install --restore",
-  "  PowerShell: & ([scriptblock]::Create((irm https://raw.githubusercontent.com/sylin-org/ghostlight/main/scripts/get.ps1))) -Restore",
-  "  macOS and Linux: curl -fsSL https://raw.githubusercontent.com/sylin-org/ghostlight/main/scripts/get.sh | sh -s -- --restore",
+  "  Windows (PowerShell): & ([scriptblock]::Create((irm https://raw.githubusercontent.com/sylin-org/ghostlight/main/scripts/get.ps1))) -Restore",
+  "  Linux: curl -fsSL https://raw.githubusercontent.com/sylin-org/ghostlight/main/scripts/get.sh | sh -s -- --restore",
 ].join("\n");
 /** First argument of the installer command, which always runs this package's own verified service. */
 const DEPLOYMENT_COMMAND = "deployment";
 /** First arguments of the commands that never install (ADR-0197 Decision 13). */
 const NEVER_INSTALL_COMMANDS = new Set(["doctor", "status", "help", "--help", "-h", "--version", "-V"]);
-/** Commands whose own help the service prints when exactly one help flag follows them. */
-const HELP_COMMANDS = new Set(["install", "uninstall"]);
+/** Commands whose own help the service prints when a help flag follows them. */
+const HELP_COMMANDS = new Set(["open", "install", "uninstall", "update", "diagnostics", "policy"]);
 /** The flags that ask a command for its help. */
 const HELP_FLAGS = new Set(["--help", "-h"]);
 /** The command a script runs, whose usage the service prints when a help flag is among its arguments. */
 const CALL_COMMAND = "call";
+/** The command that opens the desktop workbench on an interactive bare launch. */
+const OPEN_COMMAND = "open";
 
 /** The C libraries the Linux images are built for: most systems use glibc, Alpine and its kind musl. */
 export const GLIBC = "glibc";
@@ -103,19 +105,24 @@ export function publishedAssetNames() {
   ];
 }
 
-/** The arguments the edge receives: a launch with none is the MCP relay, and every other launch passes through. */
-export function edgeArguments(arguments_) {
-  return arguments_.length === 0 ? [MCP_COMMAND] : arguments_;
+/**
+ * The arguments the edge receives: a bare launch on an interactive TTY opens the workbench,
+ * a bare non-TTY launch starts the MCP relay, and every explicit command passes through.
+ */
+export function edgeArguments(arguments_, interactive = false) {
+  if (arguments_.length > 0) return arguments_;
+  return [interactive ? OPEN_COMMAND : MCP_COMMAND];
 }
 
 /**
- * True for the commands that never install: `doctor`, `status`, `help`, `--version`, the help of
- * `install` and `uninstall` (`install --help`), and `call` with a help flag anywhere among its
- * arguments (`call browser_read --help`), the same rule the service uses to print the call usage.
- * Every other command, including no arguments (the MCP relay), needs the installed set.
+ * True for the commands that never install: `doctor`, `status`, `help`, `--version`, `--help`/`-h`
+ * on any documented subcommand, and `call` with a help flag anywhere among its arguments, the same
+ * rule the service uses to print the call usage. Every other command, including no arguments, needs
+ * the installed set.
  */
 export function neverInstalls(arguments_) {
-  if (arguments_.length === 2 && HELP_COMMANDS.has(arguments_[0]) && HELP_FLAGS.has(arguments_[1])) {
+  if (arguments_.length > 1 && HELP_COMMANDS.has(arguments_[0])
+    && arguments_.slice(1).some((argument) => HELP_FLAGS.has(argument))) {
     return true;
   }
   if (arguments_[0] === CALL_COMMAND && arguments_.slice(1).some((argument) => HELP_FLAGS.has(argument))) {
@@ -364,6 +371,7 @@ async function stageDownloads({ indexes, packageJson, manifest, platform, archit
  */
 export async function prepareLaunch({
   arguments_ = process.argv.slice(2),
+  interactive = false,
   platform = process.platform,
   architecture = process.arch,
   libc = runtimeLibc(platform),
@@ -407,7 +415,7 @@ export async function prepareLaunch({
       throw new Error(developmentExecutableMissing(installedEdge));
     }
     if (development || (present && await installedSetIsCurrent(directory, packageVersion, installedShell))) {
-      return { executable: installedEdge, arguments_: edgeArguments(arguments_), cleanup: nothingToClean };
+      return { executable: installedEdge, arguments_: edgeArguments(arguments_, interactive), cleanup: nothingToClean };
     }
     const { packageJson, manifest } = await readPackage();
     const stage = await stageDownloads({ ...stageOptions, indexes: wholeSet, packageJson, manifest });
@@ -416,7 +424,7 @@ export async function prepareLaunch({
     } finally {
       await rm(stage, { recursive: true, force: true });
     }
-    return { executable: installedEdge, arguments_: edgeArguments(arguments_), cleanup: nothingToClean };
+    return { executable: installedEdge, arguments_: edgeArguments(arguments_, interactive), cleanup: nothingToClean };
   }
 
   if (existsSync(installedEdge) && existsSync(installedService)) {
@@ -446,7 +454,11 @@ function installDownload(executable) {
 }
 
 async function main() {
-  const launch = await prepareLaunch({ reporter: (message) => console.error(`ghostlight: ${message}`) });
+  const interactive = Boolean(process.stdin?.isTTY && process.stdout?.isTTY);
+  const launch = await prepareLaunch({
+    interactive,
+    reporter: (message) => console.error(`ghostlight: ${message}`),
+  });
   const child = spawn(launch.executable, launch.arguments_, { stdio: "inherit" });
   for (const signal of ["SIGINT", "SIGTERM"]) {
     process.on(signal, () => child.kill(signal));

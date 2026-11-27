@@ -17,7 +17,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json: no file
 state: not_detected (not detected)
 detail: Not detected. You can prepare its user configuration before installing it.
 offers: install, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -70,7 +70,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: available (detected, not connected)
 detail: Detected and ready for an explicit Ghostlight registration.
 offers: install, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -131,7 +131,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: available (detected, not connected)
 detail: Detected and ready for an explicit Ghostlight registration.
 offers: install, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -198,7 +198,7 @@ state: needs_attention (needs attention)
 detail: A foreign entry holds this target's Ghostlight registration; it was left untouched.
 evidence: Found another program, `node` with 1 argument, where Ghostlight's entry belongs; Ghostlight maintains `<edge>` there and changed nothing.
 offers: fix, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -262,7 +262,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: installed (connected)
 detail: Ghostlight is registered for this user context.
 offers: uninstall, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -323,7 +323,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: updatable (connected, needs an update)
 detail: Ghostlight's saved registration needs an update.
 offers: install, uninstall, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -394,7 +394,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: updatable (connected, needs an update)
 detail: Ghostlight's saved registration needs an update.
 offers: install, uninstall, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -450,81 +450,6 @@ wrote <root>/Pat Doe/.gemini/config/mcp_config.json:
   | }
 wrote <root>/Pat Doe/.gemini/config/mcp_config.json.ghostlight-backup: the seed's bytes
 
-=== Windows / legacy relay: the 1.x relay entry in this install
-seed <root>/Pat Doe/.gemini/config/mcp_config.json:
-  | {
-  |   // A person's own settings, kept as written.
-  |   "theme": "dark",
-  |   "mcpServers": {
-  |     // Another server.
-  |     "other": {"command": "other-server", "args": ["--flag"]},
-  |     "ghostlight": {"command": "<root>/Pat Doe/.ghostlight/v0/ghostlight-relay.exe", "args": ["--role", "agent"]},
-  |   },
-  | }
--- inspect
-state: updatable (connected, needs an update)
-detail: Ghostlight's saved registration needs an update.
-offers: install, uninstall, download, locate
-download: https://antigravity.google/download?platform=linux
-copy only: no
-private view: no
-config path: <root>/Pat Doe/.gemini/config/mcp_config.json
-connector command: "<edge>" mcp
-manual setup:
-  | {
-  |   "mcpServers": {
-  |     "ghostlight": {
-  |       "args": [
-  |         "mcp"
-  |       ],
-  |       "command": "<edge>",
-  |       "env": {}
-  |     }
-  |   }
-  | }
-  (no newline at end)
--- check
-changed: no
-says: Antigravity was checked without changing configuration.
-after: updatable (connected, needs an update) | Ghostlight's saved registration needs an update.
-wrote nothing
--- install
-changed: yes
-says: Ghostlight was registered with Antigravity. Restart or reconnect it to load the tools.
-after: installed (connected) | Ghostlight is registered for this user context.
-wrote <root>/Pat Doe/.gemini/config/mcp_config.json:
-  | {
-  |   // A person's own settings, kept as written.
-  |   "theme": "dark",
-  |   "mcpServers": {
-  |     // Another server.
-  |     "other": {"command": "other-server", "args": ["--flag"]},
-  |     "ghostlight": {
-  |       "command": "<edge>",
-  |       "args": ["mcp"],
-  |       "env": {}
-  |     },
-  |   },
-  | }
-wrote <root>/Pat Doe/.gemini/config/mcp_config.json.ghostlight-backup: the seed's bytes
--- fix
-refused: the `ghostlight` entry is already Ghostlight's own, so Fix has nothing to replace; Install keeps it current
-wrote nothing
--- uninstall
-changed: yes
-says: Ghostlight was removed from Antigravity. Restart or reconnect it to unload the tools.
-after: available (detected, not connected) | Detected and ready for an explicit Ghostlight registration.
-wrote <root>/Pat Doe/.gemini/config/mcp_config.json:
-  | {
-  |   // A person's own settings, kept as written.
-  |   "theme": "dark",
-  |   "mcpServers": {
-  |     // Another server.
-  |     "other": {"command": "other-server", "args": ["--flag"]},
-  |   },
-  | }
-wrote <root>/Pat Doe/.gemini/config/mcp_config.json.ghostlight-backup: the seed's bytes
-
 === Windows / retired: an entry starting the retired connector
 seed <root>/Pat Doe/.gemini/config/mcp_config.json:
   | {
@@ -540,7 +465,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: updatable (connected, needs an update)
 detail: This entry starts ghostlight-mcp-connector, which Ghostlight no longer installs. Set up points it at ghostlight mcp.
 offers: install, uninstall, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -610,7 +535,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: needs_attention (needs attention)
 detail: This configuration could not be parsed at line 4; it was left untouched.
 offers: download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -667,7 +592,7 @@ wrote <root>/state/harness-locations.json:
 state: available (detected, not connected)
 detail: Detected and ready for an explicit Ghostlight registration.
 offers: install, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/located/mcp_config.json
@@ -732,7 +657,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json: no file
 state: not_detected (not detected)
 detail: Not detected. You can prepare its user configuration before installing it.
 offers: install, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -785,7 +710,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: available (detected, not connected)
 detail: Detected and ready for an explicit Ghostlight registration.
 offers: install, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -846,7 +771,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: available (detected, not connected)
 detail: Detected and ready for an explicit Ghostlight registration.
 offers: install, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -913,7 +838,7 @@ state: needs_attention (needs attention)
 detail: A foreign entry holds this target's Ghostlight registration; it was left untouched.
 evidence: Found another program, `node` with 1 argument, where Ghostlight's entry belongs; Ghostlight maintains `<edge>` there and changed nothing.
 offers: fix, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -977,7 +902,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: installed (connected)
 detail: Ghostlight is registered for this user context.
 offers: uninstall, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -1038,7 +963,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: updatable (connected, needs an update)
 detail: Ghostlight's saved registration needs an update.
 offers: install, uninstall, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -1109,7 +1034,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: updatable (connected, needs an update)
 detail: Ghostlight's saved registration needs an update.
 offers: install, uninstall, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -1165,81 +1090,6 @@ wrote <root>/Pat Doe/.gemini/config/mcp_config.json:
   | }
 wrote <root>/Pat Doe/.gemini/config/mcp_config.json.ghostlight-backup: the seed's bytes
 
-=== Linux / legacy relay: the 1.x relay entry in this install
-seed <root>/Pat Doe/.gemini/config/mcp_config.json:
-  | {
-  |   // A person's own settings, kept as written.
-  |   "theme": "dark",
-  |   "mcpServers": {
-  |     // Another server.
-  |     "other": {"command": "other-server", "args": ["--flag"]},
-  |     "ghostlight": {"command": "<root>/Pat Doe/.ghostlight/v0/ghostlight-relay", "args": ["--role", "agent"]},
-  |   },
-  | }
--- inspect
-state: updatable (connected, needs an update)
-detail: Ghostlight's saved registration needs an update.
-offers: install, uninstall, download, locate
-download: https://antigravity.google/download?platform=linux
-copy only: no
-private view: no
-config path: <root>/Pat Doe/.gemini/config/mcp_config.json
-connector command: "<edge>" mcp
-manual setup:
-  | {
-  |   "mcpServers": {
-  |     "ghostlight": {
-  |       "args": [
-  |         "mcp"
-  |       ],
-  |       "command": "<edge>",
-  |       "env": {}
-  |     }
-  |   }
-  | }
-  (no newline at end)
--- check
-changed: no
-says: Antigravity was checked without changing configuration.
-after: updatable (connected, needs an update) | Ghostlight's saved registration needs an update.
-wrote nothing
--- install
-changed: yes
-says: Ghostlight was registered with Antigravity. Restart or reconnect it to load the tools.
-after: installed (connected) | Ghostlight is registered for this user context.
-wrote <root>/Pat Doe/.gemini/config/mcp_config.json:
-  | {
-  |   // A person's own settings, kept as written.
-  |   "theme": "dark",
-  |   "mcpServers": {
-  |     // Another server.
-  |     "other": {"command": "other-server", "args": ["--flag"]},
-  |     "ghostlight": {
-  |       "command": "<edge>",
-  |       "args": ["mcp"],
-  |       "env": {}
-  |     },
-  |   },
-  | }
-wrote <root>/Pat Doe/.gemini/config/mcp_config.json.ghostlight-backup: the seed's bytes
--- fix
-refused: the `ghostlight` entry is already Ghostlight's own, so Fix has nothing to replace; Install keeps it current
-wrote nothing
--- uninstall
-changed: yes
-says: Ghostlight was removed from Antigravity. Restart or reconnect it to unload the tools.
-after: available (detected, not connected) | Detected and ready for an explicit Ghostlight registration.
-wrote <root>/Pat Doe/.gemini/config/mcp_config.json:
-  | {
-  |   // A person's own settings, kept as written.
-  |   "theme": "dark",
-  |   "mcpServers": {
-  |     // Another server.
-  |     "other": {"command": "other-server", "args": ["--flag"]},
-  |   },
-  | }
-wrote <root>/Pat Doe/.gemini/config/mcp_config.json.ghostlight-backup: the seed's bytes
-
 === Linux / retired: an entry starting the retired connector
 seed <root>/Pat Doe/.gemini/config/mcp_config.json:
   | {
@@ -1255,7 +1105,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: updatable (connected, needs an update)
 detail: This entry starts ghostlight-mcp-connector, which Ghostlight no longer installs. Set up points it at ghostlight mcp.
 offers: install, uninstall, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -1325,7 +1175,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: needs_attention (needs attention)
 detail: This configuration could not be parsed at line 4; it was left untouched.
 offers: download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -1382,7 +1232,7 @@ wrote <root>/state/harness-locations.json:
 state: available (detected, not connected)
 detail: Detected and ready for an explicit Ghostlight registration.
 offers: install, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/located/mcp_config.json
@@ -1447,7 +1297,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json: no file
 state: not_detected (not detected)
 detail: Not detected. You can prepare its user configuration before installing it.
 offers: install, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -1507,7 +1357,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: available (detected, not connected)
 detail: Detected and ready for an explicit Ghostlight registration.
 offers: install, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json
@@ -1573,7 +1423,7 @@ seed <root>/Pat Doe/.gemini/config/mcp_config.json:
 state: installed (connected)
 detail: Ghostlight is registered for this user context.
 offers: uninstall, download, locate
-download: https://antigravity.google/download?platform=linux
+download: https://antigravity.google/download
 copy only: no
 private view: no
 config path: <root>/Pat Doe/.gemini/config/mcp_config.json

@@ -87,7 +87,10 @@ pub enum Command {
         rendering: Rendering,
     },
     /// List the catalog this service offers.
-    Catalog,
+    Catalog {
+        /// Render the tool catalog as JSON.
+        json: bool,
+    },
 }
 
 /// Parse the `call` subcommand's arguments.
@@ -118,7 +121,9 @@ pub fn parse(arguments: &[String]) -> Result<Command> {
         }
     }
     if catalog {
-        return Ok(Command::Catalog);
+        return Ok(Command::Catalog {
+            json: rendering.json,
+        });
     }
     if batch {
         return Ok(Command::Batch { rendering });
@@ -148,10 +153,18 @@ pub fn run(command: Command, out: &mut impl Write) -> i32 {
         Err(error) => return report_transport(&error),
     };
     match command {
-        Command::Catalog => match client.tool_names() {
+        Command::Catalog { json } => match client.tool_names() {
             Ok(tools) => {
-                for tool in tools {
-                    let _ = writeln!(out, "{tool}");
+                if json {
+                    let _ = writeln!(
+                        out,
+                        "{}",
+                        serde_json::to_string_pretty(&tools).unwrap_or_default()
+                    );
+                } else {
+                    for tool in tools {
+                        let _ = writeln!(out, "{tool}");
+                    }
                 }
                 EXIT_SUCCEEDED
             }
@@ -376,7 +389,14 @@ mod tests {
                     }
                 }
             );
-            assert_eq!(parse(&arguments(&["--catalog"])).unwrap(), Command::Catalog);
+            assert_eq!(
+                parse(&arguments(&["--catalog"])).unwrap(),
+                Command::Catalog { json: false }
+            );
+            assert_eq!(
+                parse(&arguments(&["--catalog", "--json"])).unwrap(),
+                Command::Catalog { json: true }
+            );
             assert!(parse(&arguments(&[])).is_err());
             assert!(parse(&arguments(&["a", "b", "c"])).is_err());
             assert!(parse(&arguments(&["browser_tabs", "--nonsense"])).is_err());

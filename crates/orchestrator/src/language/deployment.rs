@@ -20,7 +20,6 @@ use crate::install::container::{
 use crate::install::deployment::{EdgeReplacement, RESTORE_OPTION};
 use crate::install::desktop_entry::{DesktopIntegrationReport, DesktopIntegrationState};
 use crate::install::layout::Layout;
-use crate::install::migration::{FlatpakPart, FlatpakResult, FlatpakStep};
 use crate::install::native_host::{supported_browsers, BrowserRegistration, NativeHostState};
 use crate::install::record::InstallRecord;
 use crate::install::user_assets::UserAssetState;
@@ -39,15 +38,6 @@ pub const SERVICE_STARTED: &str = "The Ghostlight service started.";
 
 /// The install lock was held by another install for the whole wait.
 pub const INSTALL_LOCK_BUSY: &str = "Ghostlight installation is still changing; retry shortly";
-
-/// The installer could not stop the programs of an older installation.
-pub const OLD_PROGRAMS_WOULD_NOT_STOP: &str = "Could not stop the old Ghostlight programs";
-
-/// What the install says for a folder Ghostlight 1.x left that it removed.
-#[must_use]
-pub fn leftover_removed(directory: &str) -> String {
-    format!("Removed a folder Ghostlight 1.x left: {directory}")
-}
 
 /// What a whole uninstall's dry run says while Ghostlight runs.
 pub const RUNNING_WOULD_STOP: &str = "Would stop the running Ghostlight.";
@@ -99,9 +89,9 @@ pub fn restore_route() -> String {
     format!(
         "To return to a release, run one of these:\n  \
          npx ghostlight deployment install {RESTORE_OPTION}\n  \
-         PowerShell: & ([scriptblock]::Create((irm {GET_SCRIPT_ROOT}/get.ps1))) \
+         Windows (PowerShell): & ([scriptblock]::Create((irm {GET_SCRIPT_ROOT}/get.ps1))) \
          {GET_POWERSHELL_RESTORE_SWITCH}\n  \
-         macOS and Linux: curl -fsSL {GET_SCRIPT_ROOT}/get.sh | sh -s -- {RESTORE_OPTION}"
+         Linux: curl -fsSL {GET_SCRIPT_ROOT}/get.sh | sh -s -- {RESTORE_OPTION}"
     )
 }
 
@@ -189,12 +179,6 @@ pub fn service_stopped(bin: &str) -> String {
     format!("The Ghostlight service in {bin} stopped while starting. {NEXT_LAUNCH_INSTALLS_AGAIN}")
 }
 
-/// The files of an earlier Ghostlight installation were moved into the home.
-#[must_use]
-pub fn moved_earlier_installation(home: &str) -> String {
-    format!("Moved the files of the earlier Ghostlight installation into {home}.")
-}
-
 /// The installed version is this one and nothing needed repair.
 #[must_use]
 pub fn already_installed(version: &str, bin: &str) -> String {
@@ -237,38 +221,6 @@ pub fn placed_without_service(placed: Placed, service: &str) -> String {
         "The {} is in place at {service}, but no service answered from it.",
         placed.noun()
     )
-}
-
-/// The directory earlier development builds ran from was removed.
-#[must_use]
-pub fn removed_development_directory(path: &str) -> String {
-    format!("Removed {path}, where earlier development builds ran.")
-}
-
-/// The marker earlier development builds used to select a build was removed.
-#[must_use]
-pub fn removed_development_marker(path: &str) -> String {
-    format!("Removed {path}, the marker earlier development builds used to pick a build.")
-}
-
-/// The directory an earlier 1.x Ghostlight kept one version of itself in was removed.
-#[must_use]
-pub fn removed_version_directory(path: &str) -> String {
-    format!("Removed {path}, where an earlier Ghostlight kept one of its versions.")
-}
-
-/// The audit log of a removed 1.x version directory is kept in the state directory.
-#[must_use]
-pub fn archived_version_audit(archive: &str) -> String {
-    format!("Kept its audit log as {archive}.")
-}
-
-/// An entry the install removes, such as the retired development layout or a 1.x version
-/// directory, could not be removed. The cause is not known to the installer, so the sentence
-/// does not name one.
-#[must_use]
-pub fn kept_entry(path: &str) -> String {
-    format!("Could not remove {path}. The next install tries again.")
 }
 
 /// Browsers whose connection was registered.
@@ -532,38 +484,6 @@ pub fn removal_failed(failure: &str) -> String {
 #[must_use]
 pub fn registration_failed(failure: &str) -> String {
     format!("Could not update a registration: {failure}")
-}
-
-/// What became of one file the earlier Flatpak browser route left in the home. A step that
-/// failed is the one a person should see as a problem: [`flatpak_failed`] says which.
-#[must_use]
-pub fn flatpak_line(step: &FlatpakStep) -> String {
-    let what = match step.part {
-        FlatpakPart::Manifest => "the Flatpak browser connection",
-        FlatpakPart::Registration => "the Flatpak browser start-up registration",
-        FlatpakPart::PermissionOverride => "the Flatpak browser permission",
-        FlatpakPart::Custody => "the record of the Flatpak browser permission",
-    };
-    let path = step.path.display();
-    match &step.result {
-        FlatpakResult::Removed => format!("Removed {what} ({path}); Ghostlight no longer uses it."),
-        FlatpakResult::Restored => format!("Restored {what} ({path}) to how it was before."),
-        FlatpakResult::LeftForeign => {
-            format!("Left {what} ({path}) as it is; it is not Ghostlight's.")
-        }
-        FlatpakResult::LeftChanged => {
-            format!("Left {what} ({path}) as it is; it changed after Ghostlight set it.")
-        }
-        FlatpakResult::Failed(reason) => {
-            format!("Could not update {what} ({path}): {reason}. The next install tries again.")
-        }
-    }
-}
-
-/// Whether `step` is one whose line reports a failure.
-#[must_use]
-pub fn flatpak_failed(step: &FlatpakStep) -> bool {
-    matches!(step.result, FlatpakResult::Failed(_))
 }
 
 /// Why a file Ghostlight writes as its own was left alone: a link sits where it belongs.

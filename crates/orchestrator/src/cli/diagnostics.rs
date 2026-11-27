@@ -24,6 +24,36 @@ pub enum Command {
     Prune,
     On,
     Off,
+    Help {
+        show: bool,
+    },
+}
+
+const DIAGNOSTICS_HELP: &str = "\
+usage: ghostlight diagnostics <path|show|prune|on|off>
+
+Commands:
+  path                 Show diagnostics activation state and log folder
+  show [options]       Read retained diagnostics records
+  prune                Remove older diagnostics log files
+  on                   Enable diagnostics collection
+  off                  Disable diagnostics collection
+
+Show options:
+  ghostlight diagnostics show [--last <window>] [--component <name>] [--op <id>] [--json]";
+
+const DIAGNOSTICS_SHOW_HELP: &str = "\
+usage: ghostlight diagnostics show [--last <window>] [--component <name>] [--op <id>] [--json]
+
+Options:
+  --last <window>      Show records within a relative window (for example: 30s, 10m, 2h, 1d)
+  --component <name>   Filter to one writer component (for example: orchestrator, mcp, browser)
+  --op <id>            Filter to one operation id
+  --json               Print matching records as a JSON array
+  -h, --help           Show this help";
+
+fn is_help_flag(argument: &str) -> bool {
+    argument == "--help" || argument == "-h"
 }
 
 /// Parse the words after `ghostlight diagnostics`.
@@ -32,6 +62,17 @@ pub fn parse(arguments: &[String]) -> anyhow::Result<Command> {
     let Some(action) = arguments.first() else {
         bail!(usage);
     };
+    if is_help_flag(action) {
+        if arguments.len() == 1 {
+            return Ok(Command::Help { show: false });
+        }
+        bail!("{usage}");
+    }
+    if arguments[1..].iter().any(|argument| is_help_flag(argument)) {
+        return Ok(Command::Help {
+            show: action == "show",
+        });
+    }
     match action.as_str() {
         "path" => {
             if arguments.len() != 1 {
@@ -88,6 +129,17 @@ pub fn parse(arguments: &[String]) -> anyhow::Result<Command> {
 
 /// Run one parsed command.
 pub fn run(command: &Command) -> anyhow::Result<()> {
+    if let Command::Help { show } = command {
+        println!(
+            "{}",
+            if *show {
+                DIAGNOSTICS_SHOW_HELP
+            } else {
+                DIAGNOSTICS_HELP
+            }
+        );
+        return Ok(());
+    }
     let home = ghostlight_relay::home::home()?;
     match command {
         Command::Path => run_path(&home),
@@ -114,6 +166,7 @@ pub fn run(command: &Command) -> anyhow::Result<()> {
             report(&activation, &marker_path(&home));
             Ok(())
         }
+        Command::Help { .. } => unreachable!(),
     }
 }
 
@@ -183,7 +236,7 @@ fn run_show(
     let activation = effective(home);
     let off = matches!(activation, Activation::Off);
     let directory = target_directory(home, &activation);
-    if off {
+    if off && !json {
         println!(
             "Diagnostics are off; showing the retained records in {}.",
             directory.display()

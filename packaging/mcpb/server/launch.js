@@ -25,8 +25,8 @@ const DEVELOPMENT_CHANNEL = "development";
 const RESTORE_ROUTE = [
   "To return to a release, run one of these:",
   "  npx ghostlight deployment install --restore",
-  "  PowerShell: & ([scriptblock]::Create((irm https://raw.githubusercontent.com/sylin-org/ghostlight/main/scripts/get.ps1))) -Restore",
-  "  macOS and Linux: curl -fsSL https://raw.githubusercontent.com/sylin-org/ghostlight/main/scripts/get.sh | sh -s -- --restore",
+  "  Windows (PowerShell): & ([scriptblock]::Create((irm https://raw.githubusercontent.com/sylin-org/ghostlight/main/scripts/get.ps1))) -Restore",
+  "  Linux: curl -fsSL https://raw.githubusercontent.com/sylin-org/ghostlight/main/scripts/get.sh | sh -s -- --restore",
 ].join("\n");
 
 const TARGETS = Object.freeze({

@@ -23,7 +23,6 @@ use super::command_path::{CommandPath, CommandPathState, PATH_ENTRY_REGISTRATION
 use super::container::{AppContainer, Residence};
 use super::desktop_entry::DesktopIntegration;
 use super::layout::Layout;
-use super::migration::RegistrationKind;
 use super::native_host::{NativeHostRegistry, NativeHostState, NATIVE_HOST_DIR_VARIABLE};
 use super::user_assets::UserAssets;
 #[cfg(windows)]
@@ -34,6 +33,16 @@ use crate::language::deployment as words;
 use crate::language::deployment::{
     INSTALLED_APPS_ENTRY, INSTALLED_APPS_ENTRY_REPLACING_OTHER, START_MENU_SHORTCUT,
 };
+
+/// Which registration surface a pending rewrite belongs to.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RegistrationKind {
+    /// A Chromium browser native-host registration.
+    NativeHost,
+    /// An MCP client configuration entry.
+    McpClient,
+}
 
 /// A registration the next reconcile will write.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]

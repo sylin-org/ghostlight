@@ -20,7 +20,6 @@ use crate::install::icons::{AgentIcon, IconCache, IconPlaces};
 use crate::install::layout::Layout;
 use crate::install::native_host::NativeHostReport;
 use crate::install::record::{Channel, InstallRecord};
-use crate::install::version_directories;
 use crate::language::agent_icon;
 use crate::language::deployment as deployment_words;
 use crate::language::workbench as workbench_words;
@@ -53,7 +52,6 @@ pub struct DoctorObservation {
     icons: Vec<AgentIcon>,
     runtime: RuntimeObservation,
     strays: Vec<StrayProcess>,
-    version_directories: Vec<PathBuf>,
     readiness: Option<crate::workbench::ReadinessSummary>,
     diagnostics: crate::diagnostics::DiagnosticsReport,
 }
@@ -130,7 +128,6 @@ pub fn observe_doctor() -> anyhow::Result<DoctorObservation> {
         icons: IconCache::open(layout.icons(), IconPlaces::system(), None).agents(),
         runtime,
         strays,
-        version_directories: version_directories::find(&layout),
         readiness,
         diagnostics,
     })
@@ -238,12 +235,6 @@ pub fn run_doctor(fix: bool, json: bool) -> anyhow::Result<()> {
             workbench_words::stray_line(&stray.image.display().to_string())
         );
     }
-    for directory in &observation.version_directories {
-        println!(
-            "{}",
-            workbench_words::version_directory_line(&directory.display().to_string())
-        );
-    }
     let report = &observation.diagnostics;
     println!(
         "{}",
@@ -299,7 +290,6 @@ pub fn doctor_document(observation: &DoctorObservation) -> serde_json::Value {
         "agent_icons": observation.icons.iter().map(icon_document).collect::<Vec<_>>(),
         "service": runtime_document(&observation.runtime),
         "strays": observation.strays,
-        "version_directories": observation.version_directories,
         "readiness": observation.readiness,
         "process_diagnostics": observation.diagnostics,
     })
@@ -419,7 +409,6 @@ mod tests {
                 }),
             },
             strays,
-            version_directories: Vec::new(),
             readiness: None,
             diagnostics: crate::diagnostics::DiagnosticsReport {
                 layer: "off",
@@ -432,9 +421,8 @@ mod tests {
     /// Protects doctor as the support surface, which names what is wrong and the way back. In text
     /// and in JSON it names the window program, why there is no window, an app container's view
     /// instead of blaming the browser, the strays and the service fields (none when nothing is left
-    /// running), the 1.x version directories left in `bin`, per agent whether an icon was found and
-    /// from where, every workbench readiness state in the same words, and the way back for a
-    /// development build with a missing executable.
+    /// running), per agent whether an icon was found and from where, every workbench readiness state
+    /// in the same words, and the way back for a development build with a missing executable.
     #[test]
     fn doctor_names_every_state_a_person_must_act_on_in_text_and_json() {
         {
@@ -574,19 +562,6 @@ mod tests {
                     "watching": false,
                     "usual_port": true,
                 })
-            );
-        }
-        {
-            let mut observed = observation(Vec::new());
-            assert_eq!(
-                doctor_document(&observed)["version_directories"],
-                serde_json::json!([])
-            );
-            observed.version_directories =
-                vec![PathBuf::from("bin/v1.3.5"), PathBuf::from("bin/v1.3.6")];
-            assert_eq!(
-                doctor_document(&observed)["version_directories"],
-                serde_json::json!(["bin/v1.3.5", "bin/v1.3.6"])
             );
         }
         {

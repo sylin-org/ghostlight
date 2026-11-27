@@ -256,6 +256,15 @@ fn inspect(context: &CommandPathContext) -> Result<CommandPathReport, CommandPat
     })
 }
 
+fn quoted_executable(path: &Path) -> String {
+    let display = path.display().to_string();
+    if display.bytes().any(|byte| byte.is_ascii_whitespace()) {
+        format!("\"{display}\"")
+    } else {
+        display
+    }
+}
+
 /// The state of the `Path` entry on a platform that keeps the command there.
 fn inspect_user_path(
     context: &CommandPathContext,
@@ -270,6 +279,7 @@ fn inspect_user_path(
             executable,
         });
     };
+    let quoted = quoted_executable(&executable);
     let (state, detail) = if on_user_path(context, store, directory)? {
         (
             CommandPathState::Current,
@@ -282,7 +292,7 @@ fn inspect_user_path(
                 "{} is not on your PATH. Windows keeps a change made from {} private to that app. To add it, run this from a regular terminal: {} {FIXING_SUBCOMMAND}",
                 directory.display(),
                 container.app,
-                executable.display()
+                quoted
             ),
         )
     } else {
@@ -291,7 +301,7 @@ fn inspect_user_path(
             format!(
                 "{} is not on your PATH. To add it, run: {} {FIXING_SUBCOMMAND}",
                 directory.display(),
-                executable.display()
+                quoted
             ),
         )
     };
@@ -790,6 +800,18 @@ mod tests {
                 assert_eq!(store.writes.load(Ordering::SeqCst), 0);
                 assert_eq!(store.announcements.load(Ordering::SeqCst), 0);
                 assert_eq!(store.text().as_deref(), Some(r"C:\Windows"));
+
+                let mut spaced = windows(&store);
+                spaced.executable =
+                    PathBuf::from(r"C:\Users\Pat Name\.ghostlight\bin\ghostlight.exe");
+                let spaced_report = inspect(&spaced).unwrap();
+                assert!(
+                    spaced_report
+                        .detail
+                        .contains(r#""C:\Users\Pat Name\.ghostlight\bin\ghostlight.exe" install"#),
+                    "{}",
+                    spaced_report.detail
+                );
             }
         }
     }

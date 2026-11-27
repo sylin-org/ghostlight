@@ -229,13 +229,12 @@ pub fn launch_mode(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Res
     {
         return Ok(LaunchMode::Help);
     }
-    if arguments.len() == 2
-        && arguments
-            .first()
-            .is_some_and(|argument| argument == "install" || argument == "uninstall")
-        && arguments
-            .get(1)
-            .is_some_and(|argument| argument == "--help" || argument == "-h")
+    if arguments
+        .first()
+        .is_some_and(|argument| argument == "install" || argument == "uninstall")
+        && arguments[1..]
+            .iter()
+            .any(|argument| argument == "--help" || argument == "-h")
     {
         return Ok(LaunchMode::Help);
     }
@@ -267,6 +266,12 @@ pub fn launch_mode(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Res
         .first()
         .is_some_and(|argument| argument == "doctor")
     {
+        if arguments[1..]
+            .iter()
+            .any(|argument| argument == "--help" || argument == "-h")
+        {
+            return Ok(LaunchMode::Help);
+        }
         let mut fix = false;
         let mut json = false;
         for argument in &arguments[1..] {
@@ -288,6 +293,12 @@ pub fn launch_mode(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Res
         .first()
         .is_some_and(|argument| argument == "status")
     {
+        if arguments[1..]
+            .iter()
+            .any(|argument| argument == "--help" || argument == "-h")
+        {
+            return Ok(LaunchMode::Help);
+        }
         match arguments.as_slice() {
             [_] => Ok(LaunchMode::Status { json: false }),
             [_, option] if option == "--json" => Ok(LaunchMode::Status { json: true }),
@@ -297,13 +308,29 @@ pub fn launch_mode(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Res
         .first()
         .is_some_and(|argument| argument == "update")
     {
+        if arguments[1..]
+            .iter()
+            .any(|argument| argument == "--help" || argument == "-h")
+        {
+            return Ok(LaunchMode::Help);
+        }
         match arguments.as_slice() {
             [_] => Ok(LaunchMode::Update { install: false }),
             [_, option] if option == "--install" => Ok(LaunchMode::Update { install: true }),
             _ => anyhow::bail!("usage: ghostlight update [--install]"),
         }
-    } else if arguments.len() == 1 && arguments.first().is_some_and(|argument| argument == "open") {
-        Ok(LaunchMode::Open)
+    } else if arguments.first().is_some_and(|argument| argument == "open") {
+        if arguments[1..]
+            .iter()
+            .any(|argument| argument == "--help" || argument == "-h")
+        {
+            return Ok(LaunchMode::Help);
+        }
+        if arguments.len() == 1 {
+            Ok(LaunchMode::Open)
+        } else {
+            anyhow::bail!("usage: ghostlight open")
+        }
     } else if arguments
         .first()
         .is_some_and(|argument| argument == SERVE_ARGUMENT)
@@ -338,6 +365,12 @@ pub fn launch_mode(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Res
         .first()
         .is_some_and(|argument| argument == "policy")
     {
+        if arguments[1..]
+            .iter()
+            .any(|argument| argument == "--help" || argument == "-h")
+        {
+            return Ok(LaunchMode::Help);
+        }
         let values = arguments[1..]
             .iter()
             .map(|argument| {
@@ -416,7 +449,7 @@ pub fn parse_setup_options(arguments: &[OsString]) -> anyhow::Result<SetupOption
 /// Render the CLI help text.
 pub fn help_text() -> String {
     format!(
-        "Ghostlight {version}\n\nUsage:\n  ghostlight open                    Open the desktop workbench\n  ghostlight serve --reason <word>   Start the service without a window (Ghostlight programs run this)\n  ghostlight mcp                     Run as a local stdio MCP server for an MCP client\n  ghostlight install [options]       Connect browsers and detected MCP clients\n  ghostlight uninstall [options]     Remove only Ghostlight-owned registrations\n  ghostlight doctor [--json]         Check the complete local installation\n  ghostlight status [--json]         Check the local service endpoint\n  ghostlight update [--install]      Ask GitHub for a newer release, and install it\n  ghostlight call <tool> [json]      Run one browser tool\n  ghostlight diagnostics path|show|prune|on|off\n                                     Read the shared diagnostics log, or turn it on and off\n  ghostlight policy validate <file>  Validate one schema-4 policy\n  ghostlight policy migrate <file>   Move a schema-3 policy to schema 4, keeping a backup\n  ghostlight policy explain <file>   Explain policy and the RAWX capability map\n  ghostlight policy simulate <file> <audit.jsonl>\n                                     Preview denials against existing audit\n  ghostlight policy keygen <dir>     Create customer-owned policy signing keys\n  ghostlight policy pubkey ...       Print public bootstrap verification keys\n  ghostlight policy sign ...         Sign a policy at an explicit sequence\n  ghostlight policy publish ...      Advance sequence and prepare deployment\n\nInstall options:\n  --dry-run                          Show changes without writing them\n  --browser <id>                     {browsers}\n  --all-browsers                     Select every supported browser\n  --client <id>                      Select an agent's detected hosts, or one host (repeatable)\n  --all-clients                      Include clients not currently detected\n  --no-clients                       Leave every MCP client configuration unchanged\n  --no-open                          Do not open the Ghostlight window\n\n{clients}\n\nUse 'ghostlight call --catalog' to list browser tools.",
+        "Ghostlight {version}\n\nUsage:\n  ghostlight open                    Open the desktop workbench\n  ghostlight serve --reason <word>   Start the service without a window (Ghostlight programs run this)\n  ghostlight mcp                     Run as a local stdio MCP server for an MCP client\n  ghostlight install [options]       Connect browsers and detected MCP clients\n  ghostlight uninstall [options]     Remove only Ghostlight-owned registrations\n  ghostlight doctor [--fix] [--json] Check the complete local installation, or repair owned entries\n  ghostlight status [--json]         Check the local service endpoint\n  ghostlight update [--install]      Ask GitHub for a newer release, and install it\n  ghostlight call <tool> [json]      Run one browser tool\n  ghostlight diagnostics path|show|prune|on|off\n                                     Read the shared diagnostics log, or turn it on and off\n  ghostlight diagnostics show [--last <window>] [--component <name>] [--op <id>] [--json]\n                                     Read retained records filtered by window, component, or op\n  ghostlight policy validate <file>  Validate one schema-4 policy\n  ghostlight policy migrate <file>   Move a schema-3 policy to schema 4, keeping a backup\n  ghostlight policy explain <file>   Explain policy and the RAWX capability map\n  ghostlight policy simulate <file> <audit.jsonl>\n                                     Preview denials against existing audit\n  ghostlight policy keygen <dir>     Create customer-owned policy signing keys\n  ghostlight policy pubkey ...       Print public bootstrap verification keys\n  ghostlight policy sign ...         Sign a policy at an explicit sequence\n  ghostlight policy publish ...      Advance sequence and prepare deployment\n\nInstall options:\n  --dry-run                          Show changes without writing them\n  --browser <id>                     {browsers}\n  --all-browsers                     Select every supported browser\n  --client <id>                      Select an agent's detected hosts, or one host (repeatable)\n  --all-clients                      Include clients not currently detected\n  --no-clients                       Leave every MCP client configuration unchanged\n  --no-open                          Do not open the Ghostlight window\n\n{clients}\n\nUse 'ghostlight call --catalog [--json]' to list browser tools.",
         version = env!("CARGO_PKG_VERSION"),
         clients = client_id_lines(),
         browsers = crate::language::deployment::browser_option_help(),
@@ -461,8 +494,7 @@ pub fn print_help() {
     println!("{}", help_text());
 }
 
-/// Render the usage of `ghostlight call`: its forms, its exit codes, how it picks a session, and
-/// where the scripting guide is.
+/// Render the usage of `ghostlight call`: its forms, its exit codes, and how it picks a session.
 ///
 /// The exit codes come from the constants `run` returns, so the text cannot drift from them.
 pub fn call_help_text() -> String {
@@ -472,7 +504,7 @@ pub fn call_help_text() -> String {
                                      Run one browser tool with a JSON object as its input
   ghostlight call --stdin [--json] [--output <file>]
                                      Run one '<tool> <json>' line at a time over one session
-  ghostlight call --catalog          List the browser tools
+  ghostlight call --catalog [--json] List the browser tools
   ghostlight call --help             Show this text
 
 Options:
@@ -487,9 +519,7 @@ Exit codes:
   {cancelled}  Cancelled
   {unknown}  The effect cannot be determined; do not retry blindly
 
-Calls from one terminal share tabs; set {session} to name a session when a program starts calls through other shells.
-
-More: docs/guides/scripting.md",
+Calls from one terminal share tabs; set {session} to name a session when a program starts calls through other shells.",
         succeeded = EXIT_SUCCEEDED,
         usage = EXIT_USAGE,
         blocked = EXIT_BLOCKED,
@@ -665,9 +695,41 @@ mod tests {
                 LaunchMode::Status { json: true }
             );
             assert_eq!(launch_mode(["--help".into()]).unwrap(), LaunchMode::Help);
+            for help_arguments in [
+                vec!["open", "--help"],
+                vec!["open", "-h"],
+                vec!["doctor", "--help"],
+                vec!["doctor", "-h"],
+                vec!["status", "--help"],
+                vec!["status", "-h"],
+                vec!["update", "--help"],
+                vec!["update", "-h"],
+                vec!["policy", "--help"],
+                vec!["policy", "-h"],
+                vec!["install", "--help"],
+                vec!["install", "-h"],
+                vec!["install", "--dry-run", "--help"],
+                vec!["uninstall", "--help"],
+                vec!["uninstall", "-h"],
+            ] {
+                let arguments: Vec<OsString> = help_arguments.into_iter().map(Into::into).collect();
+                assert_eq!(launch_mode(arguments).unwrap(), LaunchMode::Help);
+            }
             assert_eq!(
-                launch_mode(["install".into(), "--help".into()]).unwrap(),
-                LaunchMode::Help
+                launch_mode(["diagnostics".into(), "--help".into()]).unwrap(),
+                LaunchMode::Diagnostics(crate::cli::diagnostics::Command::Help { show: false })
+            );
+            assert_eq!(
+                launch_mode(["diagnostics".into(), "-h".into()]).unwrap(),
+                LaunchMode::Diagnostics(crate::cli::diagnostics::Command::Help { show: false })
+            );
+            assert_eq!(
+                launch_mode(["diagnostics".into(), "show".into(), "--help".into()]).unwrap(),
+                LaunchMode::Diagnostics(crate::cli::diagnostics::Command::Help { show: true })
+            );
+            assert_eq!(
+                launch_mode(["diagnostics".into(), "show".into(), "-h".into()]).unwrap(),
+                LaunchMode::Diagnostics(crate::cli::diagnostics::Command::Help { show: true })
             );
             assert_eq!(
                 launch_mode(["--version".into()]).unwrap(),
@@ -701,13 +763,17 @@ mod tests {
                 "ghostlight call <tool> [json]",
                 "--json",
                 "--stdin",
-                "--catalog",
+                "--catalog [--json]",
                 "--output <file>",
                 "GHOSTLIGHT_SESSION",
-                "docs/guides/scripting.md",
             ] {
                 assert!(help.contains(expected), "call help lacks {expected}");
             }
+            assert!(!help.contains("docs/guides/scripting.md"));
+            assert!(help_text().contains("ghostlight doctor [--fix] [--json]"));
+            assert!(help_text().contains(
+                "ghostlight diagnostics show [--last <window>] [--component <name>] [--op <id>] [--json]"
+            ));
             for line in [
                 "0  Succeeded",
                 "1  The call could not be made",

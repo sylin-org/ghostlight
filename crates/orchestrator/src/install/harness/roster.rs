@@ -551,7 +551,7 @@ pub(in crate::install) const ROSTER: &[HarnessRow] = &[
         )
     },
     HarnessRow {
-        download_url: Some("https://antigravity.google/download?platform=linux"),
+        download_url: Some("https://antigravity.google/download"),
         executables: &["agy"],
         app_places: ANTIGRAVITY_APP_PLACES,
         ..HarnessRow::new(

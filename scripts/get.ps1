@@ -65,6 +65,9 @@
     $requested = $env:GHOSTLIGHT_VERSION
     $from = $env:GHOSTLIGHT_FROM
     $local = -not [string]::IsNullOrWhiteSpace($from)
+    $release = $null
+    $tag = $null
+    $version = $null
     if ($local) {
         if (-not [string]::IsNullOrWhiteSpace($requested)) {
             throw "GHOSTLIGHT_FROM and GHOSTLIGHT_VERSION cannot be combined."
@@ -82,18 +85,49 @@
             throw "$from has no SHA256SUMS."
         }
         # The bundle's manifest names its version; a folder of downloads names none.
-        $version = $null
         $manifest = Join-Path $from "release-candidate.json"
         if (Test-Path -LiteralPath $manifest -PathType Leaf) {
             $named = (Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json).PSObject.Properties['version']
             if ($named -and "$($named.Value)" -match '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$') { $version = "$($named.Value)" }
         }
     } elseif ([string]::IsNullOrWhiteSpace($requested)) {
-        $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repository/releases/latest"
-        if ($release.draft -or $release.prerelease -or $release.tag_name -notmatch '^v(?<version>[0-9]+\.[0-9]+\.[0-9]+)$') {
-            throw "GitHub did not return a stable three-part Ghostlight release."
+        # Resolve the latest release tag via github.com's redirect first so installs avoid the
+        # GitHub REST API rate limit; fall back to the API when a redirect response is unavailable
+        # or when the PowerShell environment overrides Invoke-RestMethod (as offline tests do).
+        $restCmd = Get-Command Invoke-RestMethod -ErrorAction SilentlyContinue
+        if ($restCmd -and $restCmd.CommandType -eq 'Cmdlet') {
+            try {
+                $request = [System.Net.HttpWebRequest]::Create("https://github.com/$repository/releases/latest")
+                $request.AllowAutoRedirect = $false
+                $request.Timeout = 15000
+                $request.UserAgent = "Ghostlight"
+                $response = $request.GetResponse()
+                try {
+                    $location = $response.Headers["Location"]
+                } finally {
+                    $response.Close()
+                }
+                $expectedPrefix = "https://github.com/$repository/releases/tag/"
+                if ($location -and $location.StartsWith($expectedPrefix)) {
+                    $candidateTag = $location.Substring($expectedPrefix.Length).TrimEnd('/')
+                    if ($candidateTag -match '^v(?<version>[0-9]+\.[0-9]+\.[0-9]+)$') {
+                        $tag = $candidateTag
+                        $version = $Matches.version
+                    }
+                }
+            } catch {
+                $tag = $null
+                $version = $null
+            }
         }
-        $version = $Matches.version
+        if (-not $tag) {
+            $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repository/releases/latest"
+            if ($release.draft -or $release.prerelease -or $release.tag_name -notmatch '^v(?<version>[0-9]+\.[0-9]+\.[0-9]+)$') {
+                throw "GitHub did not return a stable three-part Ghostlight release."
+            }
+            $tag = $release.tag_name
+            $version = $Matches.version
+        }
     } else {
         # A requested version is installed exactly, whatever the latest release is, prerelease included.
         if ($requested -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$') {
@@ -113,19 +147,27 @@
         if ($release.draft -or $release.tag_name -ne "v$version") {
             throw "Ghostlight release v$version does not exist."
         }
+        $tag = $release.tag_name
     }
     if (-not $local) {
-        $tag = $release.tag_name
         $releaseRoot = "https://github.com/$repository/releases/download/$tag/"
         $assets = @{}
-        foreach ($asset in $release.assets) {
-            if ($asset.browser_download_url -notlike "$releaseRoot*") {
-                throw "Release asset uses an unexpected download location: $($asset.browser_download_url)"
+        if ($release) {
+            foreach ($asset in $release.assets) {
+                if ($asset.browser_download_url -notlike "$releaseRoot*") {
+                    throw "Release asset uses an unexpected download location: $($asset.browser_download_url)"
+                }
+                $assets[$asset.name] = $asset.browser_download_url
             }
-            $assets[$asset.name] = $asset.browser_download_url
-        }
-        if (-not $assets.ContainsKey("SHA256SUMS")) {
-            throw "Release $tag has no SHA256SUMS asset."
+            if (-not $assets.ContainsKey("SHA256SUMS")) {
+                throw "Release $tag has no SHA256SUMS asset."
+            }
+        } else {
+            $assets["SHA256SUMS"] = "${releaseRoot}SHA256SUMS"
+            foreach ($component in @("ghostlight", "ghostlight-service", "ghostlight-desktop")) {
+                $assetName = "$component-x86_64-pc-windows-msvc.exe"
+                $assets[$assetName] = "${releaseRoot}${assetName}"
+            }
         }
     }
 

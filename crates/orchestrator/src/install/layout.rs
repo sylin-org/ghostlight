@@ -41,14 +41,6 @@ pub const DESKTOP_EXECUTABLE_NAME: &str = "ghostlight-desktop.exe";
 #[cfg(not(windows))]
 pub const DESKTOP_EXECUTABLE_NAME: &str = "ghostlight-desktop";
 
-/// Directory in which earlier 2.0 development builds ran beside the installed release. An install
-/// stops what runs there and removes it.
-pub const RETIRED_DEVELOPMENT_DIRECTORY_NAME: &str = "dev";
-
-/// Marker file with which earlier 2.0 development builds selected the build in the retired
-/// development directory. An install removes it.
-pub const RETIRED_DEVELOPMENT_MARKER_NAME: &str = "development";
-
 /// Record of what the installer put in `bin`, kept beside those executables.
 pub const INSTALL_RECORD_NAME: &str = "install.json";
 
@@ -176,18 +168,6 @@ impl Layout {
     #[must_use]
     pub fn bin(&self) -> PathBuf {
         self.home.join(BIN_DIRECTORY_NAME)
-    }
-
-    /// The retired directory of earlier development builds: `home/dev`.
-    #[must_use]
-    pub fn retired_development_directory(&self) -> PathBuf {
-        self.home.join(RETIRED_DEVELOPMENT_DIRECTORY_NAME)
-    }
-
-    /// The retired development marker: `home/development`.
-    #[must_use]
-    pub fn retired_development_marker(&self) -> PathBuf {
-        self.home.join(RETIRED_DEVELOPMENT_MARKER_NAME)
     }
 
     /// The installed service executable: `home/bin/ghostlight-service`.

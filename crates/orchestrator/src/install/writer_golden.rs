@@ -106,10 +106,6 @@ const STORE_HOST_OTHER_FILE: &str = "config.json";
 /// The argument a seed's entry gives the edge, written out as a person's file holds it.
 const EDGE_ARGUMENT: &str = "mcp";
 
-/// The program a 1.x entry started, with the arguments it gave it.
-const LEGACY_RELAY: &str = "ghostlight-relay";
-const LEGACY_RELAY_ARGUMENTS: [&str; 2] = ["--role", "agent"];
-
 /// The opening of every seed that holds a person's own settings.
 const KEPT_COMMENT: &str = "A person's own settings, kept as written.";
 
@@ -207,7 +203,7 @@ impl Shape {
     }
 
     fn seeds(self) -> Vec<Seed> {
-        const PARSED: [Seed; 11] = [
+        const PARSED: [Seed; 10] = [
             Seed::Absent,
             Seed::Empty,
             Seed::Other,
@@ -215,7 +211,6 @@ impl Shape {
             Seed::Current,
             Seed::Stale,
             Seed::OwnedWithClientKeys,
-            Seed::LegacyRelay,
             Seed::Retired,
             Seed::Malformed,
             Seed::Located,
@@ -246,7 +241,6 @@ enum Seed {
     /// whether it is enabled, its approvals, its tool filter and its environment, and on Codex a
     /// forwarding list of its own.
     OwnedWithClientKeys,
-    LegacyRelay,
     Retired,
     Malformed,
     Located,
@@ -282,7 +276,6 @@ impl Seed {
                 "owned with the client's keys: the stale entry, with keys the client added or \
                  changed"
             }
-            Self::LegacyRelay => "legacy relay: the 1.x relay entry in this install",
             Self::Retired => "retired: an entry starting the retired connector",
             Self::Malformed => "malformed: a file that does not parse",
             Self::Located => "located: the other seed at a path the person chose",
@@ -567,7 +560,6 @@ impl Run {
 /// The bytes of `seed` for a host whose file has `shape`, or none for no file.
 fn seed_bytes(run: &Run, shape: Shape, seed: Seed) -> Option<String> {
     let edge = run.edge();
-    let legacy = run.program("v0", LEGACY_RELAY);
     let retired = run.program("bin", RETIRED_MCP_CONNECTOR_NAME);
     let old_edge = run.old_edge();
     match seed {
@@ -596,9 +588,6 @@ fn seed_bytes(run: &Run, shape: Shape, seed: Seed) -> Option<String> {
                 "{}{TOML_CLIENT_KEYS}",
                 toml_entry(&old_edge, &[EDGE_ARGUMENT], false)
             ))),
-            Seed::LegacyRelay => {
-                toml_document(Some(toml_entry(&legacy, &LEGACY_RELAY_ARGUMENTS, false)))
-            }
             Seed::Retired => toml_document(Some(toml_entry(&retired, &[], false))),
             _ => toml_document(None),
         },
@@ -618,7 +607,6 @@ fn seed_bytes(run: &Run, shape: Shape, seed: Seed) -> Option<String> {
                 Seed::Current | Seed::CurrentNested => Some(json_current(dialect, &edge)),
                 Seed::Stale => Some(json_current(dialect, &old_edge)),
                 Seed::OwnedWithClientKeys => Some(json_with_client_keys(dialect, &old_edge)),
-                Seed::LegacyRelay => Some(json_entry(dialect, &legacy, &LEGACY_RELAY_ARGUMENTS)),
                 Seed::Retired => Some(json_entry(dialect, &retired, &[])),
                 _ => None,
             };
