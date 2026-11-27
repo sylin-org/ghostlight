@@ -10,11 +10,13 @@
 
 mod address;
 pub mod context;
+mod controls;
 mod destination;
 mod history;
 mod input;
 mod live;
 pub mod parts;
+mod policy;
 mod ports;
 mod search;
 pub mod setup;
@@ -24,12 +26,19 @@ mod watching;
 pub mod web;
 
 pub use address::PageAddress;
+#[cfg(test)]
+use controls::SECURE_SCHEME;
+pub use controls::{
+    RuntimeSource, UpdateRefusal, UpdateView, WatchingError, WorkbenchIntentResult,
+    WorkbenchRuntimeIntent,
+};
 pub use destination::WorkbenchDestination;
 pub use history::{HistoryStep, StepHistoryState};
 pub use input::{
     validate_policy_document, validate_search_query, POLICY_DOCUMENT_LIMIT, SEARCH_QUERY_LIMIT,
 };
 pub use live::Look;
+pub use policy::{PolicyPreview, PolicyWriteError, PreviewRefusal};
 pub use ports::{
     NativeActError, NotificationKind, WorkbenchError, WorkbenchEvent, WorkbenchEventSink,
     WorkbenchNativeActs, WorkbenchNotification, WorkbenchPresentationError,
@@ -37,8 +46,6 @@ pub use ports::{
 };
 pub use search::{SearchHit, SearchKind};
 pub use watching::Watching;
-
-use ports::native;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::File;
@@ -48,7 +55,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::browser::adapter::{PresentationActivity, RuntimeControlIntent, RuntimeControlState};
+use crate::browser::adapter::{PresentationActivity, RuntimeControlState};
 use crate::intake::desktop::TrayModel;
 use crate::intake::session::IntakeChannel;
 use serde::{Deserialize, Serialize};
@@ -58,49 +65,19 @@ use crate::agent::image::ServedImage;
 use crate::audit::AuditRecord;
 use crate::browser::BrowserPort;
 use crate::events::DomainEvent;
-use crate::governance::effective::EffectiveAuthority;
-use crate::governance::{AuthoringError, CapabilitySet, GovernanceFacade};
+use crate::governance::{CapabilitySet, GovernanceFacade};
 use crate::install::icons::IconCache;
-use crate::install::layout::Layout;
-use crate::install::record::Channel;
-use crate::install::update::{self, Finding, UpdateError, Version};
 use crate::install::{
     HarnessAction, HarnessActionResult, HarnessError, HarnessRegistry, HarnessSetupResult,
     HarnessSummary,
 };
 use crate::language::outcome::Observed;
 use crate::language::readiness;
-use crate::language::update as update_words;
 use crate::language::workbench::{self as words, ConnectionCounts};
 use crate::sync::lock;
 use crate::workspace::WorkspaceStore;
 
 const HISTORY_LIMIT: usize = 500;
-const PREVIEW_DETAIL_LIMIT: usize = 8;
-
-/// What a candidate policy would have done to work this machine already did.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-pub struct PolicyPreview {
-    /// How many recorded actions were checked.
-    pub considered: usize,
-    /// How many of them the candidate would have refused.
-    pub refused_total: usize,
-    /// The most frequent refusals, grouped by what was done and where.
-    pub refused: Vec<PreviewRefusal>,
-    /// One authored sentence stating the result.
-    pub summary: String,
-}
-
-/// One kind of work a candidate policy would have refused.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-pub struct PreviewRefusal {
-    /// Catalog tool name.
-    pub tool: String,
-    /// Where it happened, when a host was recorded.
-    pub host: Option<String>,
-    /// How many recorded actions this covers.
-    pub count: usize,
-}
 
 /// What the projection calls after a change that can alter the live parts of the workbench.
 type StatusHook = Arc<dyn Fn() + Send + Sync>;
@@ -490,107 +467,6 @@ pub struct WebFacts {
     pub watching: Arc<Watching>,
 }
 
-/// Why a precondition-guarded policy write did not happen.
-#[derive(Debug, Error, Eq, PartialEq)]
-pub enum PolicyWriteError {
-    /// The rules on disk are not the ones the caller saw.
-    #[error("the rules changed since the caller read them")]
-    Stale,
-    /// The authority refused the write.
-    #[error(transparent)]
-    Authoring(#[from] AuthoringError),
-}
-
-/// Why "Others can watch" was not changed.
-#[derive(Debug, Error)]
-pub enum WatchingError {
-    /// No watch view is being served, so there is nothing to turn on or off.
-    #[error("{}", words::WATCHING_NOT_SERVED)]
-    NotServed,
-    /// The setting could not be written to this computer.
-    #[error("{}", words::WATCHING_NOT_SAVED)]
-    NotSaved(#[source] io::Error),
-}
-
-/// What the About page shows once the person checked for updates (ADR-0206 Decision 4).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-pub struct UpdateView {
-    /// What was found: `current`, `newer`, `needs_extension` or `development`.
-    pub state: &'static str,
-    /// The installed version.
-    pub installed: String,
-    /// The latest release's version, when the check read one newer or a development build's.
-    pub latest: Option<String>,
-    /// The sentence that says what was found.
-    pub sentence: String,
-    /// The newer release's notes as plain text, bounded.
-    pub notes: Option<String>,
-    /// The install button's label, only when the release may be installed.
-    pub install: Option<String>,
-    /// What installing does to connected agents, only when the release may be installed.
-    pub warning: Option<String>,
-}
-
-impl UpdateView {
-    fn of(finding: &Finding, installed: Version, agents: usize) -> Self {
-        let installed_text = installed.to_string();
-        let mut view = Self {
-            state: "current",
-            installed: installed_text.clone(),
-            latest: None,
-            sentence: update_words::current(&installed_text),
-            notes: None,
-            install: None,
-            warning: None,
-        };
-        match finding {
-            Finding::Current { .. } => {}
-            Finding::Development { latest } => {
-                view.state = "development";
-                view.latest = Some(latest.to_string());
-                view.sentence = update_words::development(&latest.to_string());
-            }
-            Finding::NeedsExtension { release, .. } => {
-                let latest = release.version.to_string();
-                view.state = "needs_extension";
-                view.sentence = update_words::needs_extension(&latest);
-                view.notes = Some(release.notes.clone());
-                view.latest = Some(latest);
-            }
-            Finding::Newer { release, .. } => {
-                let latest = release.version.to_string();
-                view.state = "newer";
-                view.sentence = update_words::newer(&latest);
-                view.notes = Some(release.notes.clone());
-                view.install = Some(update_words::install_label(&latest));
-                view.warning = Some(update_words::restart_warning(agents));
-                view.latest = Some(latest);
-            }
-        }
-        view
-    }
-}
-
-/// Why the update check or install did not run.
-#[derive(Debug, Error)]
-pub enum UpdateRefusal {
-    /// The authority turns the check off (`updates.check.enabled`).
-    #[error("{}", update_words::TURNED_OFF)]
-    TurnedOff,
-    /// An install was asked for and no release can be installed; says what the check found.
-    #[error("{0}")]
-    NothingNewer(String),
-    /// The check, the download or the start failed.
-    #[error(transparent)]
-    Failed(#[from] UpdateError),
-}
-
-/// This service's own version, as a release names it.
-fn installed_version() -> Result<Version, UpdateRefusal> {
-    Version::parse(env!("CARGO_PKG_VERSION"))
-        .ok_or_else(|| UpdateError::Unexpected(env!("CARGO_PKG_VERSION").into()).into())
-}
-
 /// Why a state-guarded client act did not happen.
 #[derive(Debug, Error)]
 pub enum HarnessActError {
@@ -677,56 +553,11 @@ impl WorkbenchFacade {
         self.web.get().map(|facts| facts.address.clone())
     }
 
-    /// Whether other screens may watch. Before a server is up, nothing is closed.
-    #[must_use]
-    pub fn watching(&self) -> bool {
-        self.web.get().is_none_or(|facts| facts.watching.is_on())
-    }
-
     /// The body of GET /api/context for the given context, built from what the server reported.
     #[must_use]
     pub fn context_document(&self, context: context::WebContext) -> serde_json::Value {
         let instance = self.web.get().map_or("", |facts| facts.instance.as_str());
         context::context_document(context, self.watching(), instance)
-    }
-
-    /// The current process-diagnostics state for surfaces.
-    #[must_use]
-    pub fn diagnostics_report(&self) -> crate::diagnostics::DiagnosticsReport {
-        self.diagnostics.report()
-    }
-
-    /// Set process diagnostics on or off, then report the state.
-    ///
-    /// It flips only when the state differs, so two screens or a retry converge on the request.
-    pub fn set_diagnostics(&self, on: bool) -> crate::diagnostics::DiagnosticsReport {
-        let _writing = lock(&self.diagnostics_writes);
-        if self.diagnostics.directory().is_some() != on {
-            self.diagnostics.toggle();
-        }
-        self.diagnostics_changed()
-    }
-
-    /// Tell every screen that process diagnostics may have changed, and report the state.
-    fn diagnostics_changed(&self) -> crate::diagnostics::DiagnosticsReport {
-        let report = self.diagnostics.report();
-        self.projection.publish(WorkbenchChange::PartChanged {
-            part: parts::HintedPart::Diagnostics,
-            etag: parts::json_etag(&report),
-        });
-        self.live.set_diagnostics_report(report.clone());
-        report
-    }
-
-    /// Turn "Others can watch" on or off, and answer the Controls part as the window sees it.
-    ///
-    /// This is the only way watching changes. A request that arrives afterwards is in the context
-    /// the new state gives it, and turning it off ends every open watching stream.
-    pub fn set_watching(&self, on: bool) -> Result<parts::ControlsPart, WatchingError> {
-        let facts = self.web.get().ok_or(WatchingError::NotServed)?;
-        facts.watching.set(on).map_err(WatchingError::NotSaved)?;
-        self.live.refresh();
-        Ok(self.live.controls(&self.live.gather()))
     }
 
     /// What is connected to the service right now, counted the light way.
@@ -802,16 +633,6 @@ impl WorkbenchFacade {
         self.integrations_changed(&self.harnesses.resymbol());
     }
 
-    /// Attach the adapter that opens links and folders and asks for files on this computer.
-    pub fn attach_native_acts(&self, acts: Arc<dyn WorkbenchNativeActs>) {
-        *lock(&self.native_acts) = Some(acts);
-    }
-
-    /// Attach what ends the service when the person asks for it.
-    pub fn attach_quit(&self, port: Arc<dyn WorkbenchQuitPort>) {
-        *lock(&self.quit) = Some(port);
-    }
-
     /// Attach what is told of the tray each time a look at the service finds it changed.
     pub fn attach_tray(&self, port: Arc<dyn WorkbenchTrayPort>) {
         self.live.attach_tray(port);
@@ -821,180 +642,6 @@ impl WorkbenchFacade {
     #[must_use]
     pub fn tray_model(&self) -> TrayModel {
         self.live.tray_model()
-    }
-
-    /// Begin a person's Quit, exactly as the tray's Quit does. Returns at once: the service
-    /// finishes what is in flight, says goodbye on every stream and then leaves.
-    pub fn quit(&self) -> Result<(), WorkbenchError> {
-        let port = lock(&self.quit)
-            .clone()
-            .ok_or(WorkbenchError::QuitUnavailable)?;
-        port.quit();
-        Ok(())
-    }
-
-    /// Check GitHub for a newer release, because the person asked (ADR-0206). Nothing else ever
-    /// calls this.
-    ///
-    /// # Errors
-    ///
-    /// [`UpdateRefusal::TurnedOff`] when the authority turns the check off, and the check's own
-    /// failure.
-    pub fn check_update(&self) -> Result<UpdateView, UpdateRefusal> {
-        let gathered = self.live.gather();
-        let installed = installed_version()?;
-        let finding = self.find_update(&gathered, installed)?;
-        let view = UpdateView::of(&finding, installed, gathered.counts().agents);
-        self.note_update(
-            ghostlight_bridge::diagnostics::event::UPDATE_CHECKED,
-            &format!(
-                "installed {installed}; found {}; latest {}",
-                view.state,
-                view.latest.as_deref().unwrap_or("-")
-            ),
-        );
-        Ok(view)
-    }
-
-    /// Install the newer release a check finds, because the person asked (ADR-0206 Decision 5).
-    ///
-    /// The release is looked up again here rather than taken from the page, its images are
-    /// downloaded and checked against its checksums, staged in the home, and its own
-    /// `deployment install` is started detached, which stops this service. Returns the sentence
-    /// the page shows while Ghostlight restarts.
-    ///
-    /// # Errors
-    ///
-    /// [`UpdateRefusal::TurnedOff`], [`UpdateRefusal::NothingNewer`] when no release can be
-    /// installed, and the download's, check's or start's failure. Nothing is replaced on any of
-    /// them.
-    pub fn install_update(&self) -> Result<String, UpdateRefusal> {
-        let gathered = self.live.gather();
-        let installed = installed_version()?;
-        let finding = self.find_update(&gathered, installed)?;
-        let Finding::Newer { release, .. } = finding else {
-            return Err(UpdateRefusal::NothingNewer(
-                UpdateView::of(&finding, installed, 0).sentence,
-            ));
-        };
-        let target = update::this_target().ok_or(UpdateError::NoImages)?;
-        let layout = Layout::current().map_err(UpdateError::from)?;
-        let started = update::stage(
-            &update::Https::new(),
-            &release,
-            target,
-            cfg!(windows),
-            &layout.home().join(update::STAGING_DIRECTORY),
-        )
-        .and_then(|staged| update::start(&staged).map_err(UpdateError::from));
-        self.note_update(
-            ghostlight_bridge::diagnostics::event::UPDATE_STARTED,
-            &format!(
-                "installed {installed}; release {}; {}",
-                release.version,
-                if started.is_ok() { "started" } else { "failed" }
-            ),
-        );
-        started?;
-        Ok(update_words::installing(&release.version.to_string()))
-    }
-
-    /// What a check finds for this installation, under the published authority.
-    fn find_update(
-        &self,
-        gathered: &live::Gathered,
-        installed: Version,
-    ) -> Result<Finding, UpdateRefusal> {
-        if !self.governance.snapshot().allows_update_check() {
-            return Err(UpdateRefusal::TurnedOff);
-        }
-        let adapters: Vec<String> = gathered
-            .browsers
-            .iter()
-            .filter_map(|browser| browser.adapter_version.clone())
-            .collect();
-        let channel = Layout::current().map_or(Channel::Development, |layout| {
-            update::installed_channel(&layout)
-        });
-        Ok(update::check(
-            &update::Https::new(),
-            installed,
-            channel,
-            &adapters,
-        )?)
-    }
-
-    /// One diagnostics line for a check or an install: versions and an outcome, nothing else.
-    fn note_update(&self, event: &str, detail: &str) {
-        self.diagnostics.sink().emit(
-            event,
-            ghostlight_bridge::diagnostics::Level::Info,
-            None,
-            detail,
-        );
-    }
-
-    /// The attached native acts, or the failure every native act ends in without them.
-    fn native_acts(&self) -> Result<Arc<dyn WorkbenchNativeActs>, NativeActError> {
-        lock(&self.native_acts)
-            .clone()
-            .ok_or_else(|| WorkbenchError::PresentationUnavailable.into())
-    }
-
-    /// Open one of the destinations Ghostlight is willing to point at.
-    ///
-    /// The surface names a destination from a closed vocabulary, never an address, so this cannot
-    /// be talked into opening something the product did not choose.
-    pub fn open_destination(
-        &self,
-        destination: WorkbenchDestination,
-    ) -> Result<(), NativeActError> {
-        self.open_secure_link(&*self.native_acts()?, destination.url())
-    }
-
-    /// Open the official download page of one host, named by its harness id.
-    ///
-    /// An id outside the roster or a host with no download page is refused and opens nothing.
-    pub fn open_harness_download(&self, id: &str) -> Result<(), NativeActError> {
-        let acts = self.native_acts()?;
-        let url = self.harnesses.download_url(id)?;
-        self.open_secure_link(&*acts, url)
-    }
-
-    /// Open the diagnostics folder in the operating system's file manager.
-    pub fn reveal_diagnostics(&self) -> Result<(), NativeActError> {
-        let acts = self.native_acts()?;
-        let directory = self
-            .diagnostics_report()
-            .directory
-            .ok_or(NativeActError::DiagnosticsOff)?;
-        acts.open_folder(Path::new(&directory)).map_err(native)
-    }
-
-    /// Ask the person for a client's application or settings file, and remember the one chosen.
-    ///
-    /// Answers `None` when the person closes the dialog without choosing.
-    pub fn locate_harness_by_picking(
-        &self,
-        id: &str,
-    ) -> Result<Option<HarnessActionResult>, NativeActError> {
-        let acts = self.native_acts()?;
-        let Some(path) = acts.pick_file(words::LOCATE_DIALOG_TITLE).map_err(native)? else {
-            return Ok(None);
-        };
-        Ok(Some(self.locate_harness(id, &path)?))
-    }
-
-    /// Open `url` through `acts`, which only ever gets a secure address.
-    fn open_secure_link(
-        &self,
-        acts: &dyn WorkbenchNativeActs,
-        url: &str,
-    ) -> Result<(), NativeActError> {
-        if !url.starts_with(SECURE_SCHEME) {
-            return Err(NativeActError::LinkNotSecure);
-        }
-        acts.open_url(url).map_err(native)
     }
 
     /// Add a best-effort sequenced change-event sink used by a live presentation surface. Every
@@ -1064,169 +711,6 @@ impl WorkbenchFacade {
     ) -> Result<crate::language::setup::SetupView, WorkbenchError> {
         self.live.perform_setup_act(action)?;
         Ok(self.setup_view())
-    }
-
-    /// Apply an explicit local-human runtime control through the authoritative owners.
-    ///
-    /// The authority's state is the whole effect: it is checked before every browser effect, with
-    /// or without a connected browser. Telling adapters is a best-effort notice the authority sends
-    /// itself when the state changes, so it never changes what the person is told.
-    pub fn apply_runtime_intent(&self, intent: WorkbenchRuntimeIntent) -> WorkbenchIntentResult {
-        self.apply_runtime_control(intent.into(), RuntimeSource::Window)
-    }
-
-    /// The state of browser work now: active, paused or ended.
-    #[must_use]
-    pub fn runtime_state(&self) -> RuntimeControlState {
-        self.governance.runtime_state()
-    }
-
-    /// Apply one runtime control from `source`, the one path every screen takes.
-    ///
-    /// The window, a watching screen, the tray and the browser toolbar all end here. The state is
-    /// applied through the authority, remembered with where it came from, announced, and then the
-    /// live parts are refreshed so every screen can say which of them paused the agents.
-    pub fn apply_runtime_control(
-        &self,
-        intent: RuntimeControlIntent,
-        source: RuntimeSource,
-    ) -> WorkbenchIntentResult {
-        let before = self.governance.runtime_state();
-        let state = self.governance.apply_runtime_intent(intent);
-        // A control that changes neither the state nor where a pause came from changes nothing a
-        // screen shows, so it publishes nothing (U-D4).
-        if self.live.record_runtime(state, source) || state != before {
-            self.projection.publish(WorkbenchChange::RuntimeChanged {
-                runtime_state: state,
-            });
-            self.live.refresh();
-        }
-        WorkbenchIntentResult {
-            accepted: true,
-            runtime_state: state,
-            message: crate::language::control::confirmation(state).to_owned(),
-        }
-    }
-
-    /// The compiled policy, for the destination that shows a person what applies to them.
-    #[must_use]
-    pub fn policy(&self) -> EffectiveAuthority {
-        self.governance.effective_authority()
-    }
-
-    /// Say what a candidate policy would have changed, before anyone applies it.
-    ///
-    /// Recorded work only. This states what would have happened to actions this machine already
-    /// took; it is deliberately worded as history rather than as a promise about work that has not
-    /// happened yet (ADR-0122 Decision 7). Each action is replayed the way `ghostlight policy
-    /// simulate` replays an audit line ([`crate::governance::AuthoritySnapshot::replay_operation`]):
-    /// the channel it arrived on first, tool-specific screenshot/tab-close settings, then what it
-    /// needed on the host it observed.
-    pub fn preview_user_policy(&self, document: &str) -> Result<PolicyPreview, String> {
-        let candidate = self
-            .governance
-            .candidate_snapshot(document)
-            .map_err(|error| error.to_string())?;
-        let snapshot = &candidate.snapshot;
-        let history = self.projection.history();
-        let history = history::operations(&history);
-        let considered = history.iter().filter(|item| item.allowed).count();
-        let mut refused: Vec<PreviewRefusal> = Vec::new();
-        for item in history.iter().filter(|item| item.allowed) {
-            let decision = snapshot.replay_operation(
-                item.channel,
-                &item.tool,
-                item.requirements,
-                item.observed.host.as_deref(),
-            );
-            if decision.allowed {
-                continue;
-            }
-            let host = item.observed.host.clone();
-            if let Some(existing) = refused
-                .iter_mut()
-                .find(|entry| entry.tool == item.tool && entry.host == host)
-            {
-                existing.count += 1;
-            } else {
-                refused.push(PreviewRefusal {
-                    tool: item.tool.clone(),
-                    host,
-                    count: 1,
-                });
-            }
-        }
-        refused.sort_by_key(|entry| std::cmp::Reverse(entry.count));
-        let refused_total: usize = refused.iter().map(|entry| entry.count).sum();
-        let summary = crate::language::policy::preview(candidate.rules, considered, refused_total);
-        refused.truncate(PREVIEW_DETAIL_LIMIT);
-        // An empty draft refuses everything by definition. Listing what it would refuse turns one
-        // explainable sentence into a wall of alarming detail about work that was never at risk.
-        if candidate.rules == 0 {
-            refused.clear();
-        }
-        Ok(PolicyPreview {
-            considered,
-            refused_total,
-            refused,
-            summary,
-        })
-    }
-
-    /// Apply a user policy only if the rules on disk still have the tag the caller read.
-    ///
-    /// The check and the write happen under one lock.
-    pub fn apply_user_policy_if(
-        &self,
-        document: &str,
-        expected_etag: &str,
-    ) -> Result<WorkbenchIntentResult, PolicyWriteError> {
-        let _writing = lock(&self.policy_writes);
-        self.require_policy_tag(expected_etag)?;
-        Ok(self.apply_policy_unguarded(document)?)
-    }
-
-    fn apply_policy_unguarded(
-        &self,
-        document: &str,
-    ) -> Result<WorkbenchIntentResult, AuthoringError> {
-        self.governance.apply_user_policy(document)?;
-        self.live.policy_changed();
-        Ok(self.policy_result(crate::language::policy::RULES_APPLIED.to_owned()))
-    }
-
-    /// Remove the user policy only if the rules on disk still have the tag the caller read.
-    pub fn remove_user_policy_if(
-        &self,
-        expected_etag: &str,
-    ) -> Result<WorkbenchIntentResult, PolicyWriteError> {
-        let _writing = lock(&self.policy_writes);
-        self.require_policy_tag(expected_etag)?;
-        Ok(self.remove_policy_unguarded()?)
-    }
-
-    fn remove_policy_unguarded(&self) -> Result<WorkbenchIntentResult, AuthoringError> {
-        self.governance.remove_user_policy()?;
-        self.live.policy_changed();
-        Ok(self.policy_result(crate::language::policy::RULES_REMOVED.to_owned()))
-    }
-
-    fn require_policy_tag(&self, expected_etag: &str) -> Result<(), PolicyWriteError> {
-        if parts::policy_etag(&self.governance.effective_authority()) == expected_etag {
-            Ok(())
-        } else {
-            Err(PolicyWriteError::Stale)
-        }
-    }
-
-    /// Report one applied policy change the same way every other workbench mutation is reported.
-    fn policy_result(&self, message: String) -> WorkbenchIntentResult {
-        let state = self.governance.runtime_state();
-        WorkbenchIntentResult {
-            accepted: true,
-            runtime_state: state,
-            message,
-        }
     }
 
     /// Re-check supported development harnesses without changing their configuration, and look
@@ -1299,33 +783,7 @@ impl WorkbenchFacade {
         self.roster_changed();
         Ok(result)
     }
-
-    /// Exercise the same best-effort notification port used for important domain facts.
-    pub fn test_notification(&self) -> Result<(), WorkbenchError> {
-        let port = lock(&self.projection.presentation)
-            .clone()
-            .ok_or(WorkbenchError::PresentationUnavailable)?;
-        port.notify(WorkbenchNotification {
-            kind: NotificationKind::Checkup,
-            title: words::NOTICE_CHECKUP_TITLE.into(),
-            body: words::NOTICE_CHECKUP_BODY.into(),
-        })?;
-        Ok(())
-    }
-
-    /// Ask the attached native presentation adapter to reveal the existing workbench, at
-    /// `address` when one is given and where the window last was when it is not.
-    pub fn reveal(&self, address: Option<PageAddress>) -> Result<(), WorkbenchError> {
-        let port = lock(&self.projection.presentation)
-            .clone()
-            .ok_or(WorkbenchError::PresentationUnavailable)?;
-        port.reveal(address)?;
-        Ok(())
-    }
 }
-
-/// The start every address the service opens has.
-const SECURE_SCHEME: &str = "https://";
 
 /// Closed vocabulary of workbench changes worth rendering without a full snapshot.
 ///
@@ -1408,32 +866,6 @@ impl WorkbenchChange {
                 | Self::OperationChanged { .. }
                 | Self::OperationSettled { .. }
         )
-    }
-}
-
-/// Where a runtime control came from, so every screen can say who paused the agents.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RuntimeSource {
-    /// The Ghostlight window.
-    Window,
-    /// A loopback request without the window's key while watching is on: a watching page or any
-    /// local program, since nothing proves which.
-    Watcher,
-    /// The tray menu.
-    Tray,
-    /// The browser toolbar.
-    Browser,
-}
-
-impl RuntimeSource {
-    /// The sentence that says a pause came from here.
-    const fn paused_note(self) -> &'static str {
-        match self {
-            Self::Window => words::PAUSED_IN_WINDOW,
-            Self::Watcher => words::PAUSED_FROM_WATCHER,
-            Self::Tray => words::PAUSED_FROM_TRAY,
-            Self::Browser => words::PAUSED_FROM_BROWSER,
-        }
     }
 }
 
@@ -1827,42 +1259,6 @@ pub enum DiagnosticSeverity {
     Warning,
     /// Fail-closed or unavailable.
     Failing,
-}
-
-/// Explicit user-facing runtime actions.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum WorkbenchRuntimeIntent {
-    /// Hold later effects.
-    Hold,
-    /// Resume held work.
-    Resume,
-    /// End the current runtime session.
-    EndSession,
-    /// Start a fresh active runtime session.
-    StartSession,
-}
-
-impl From<WorkbenchRuntimeIntent> for RuntimeControlIntent {
-    fn from(value: WorkbenchRuntimeIntent) -> Self {
-        match value {
-            WorkbenchRuntimeIntent::Hold => Self::Hold,
-            WorkbenchRuntimeIntent::Resume => Self::Resume,
-            WorkbenchRuntimeIntent::EndSession => Self::EndSession,
-            WorkbenchRuntimeIntent::StartSession => Self::StartSession,
-        }
-    }
-}
-
-/// Definite result of one local-human intent.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-pub struct WorkbenchIntentResult {
-    /// Whether the orchestrator accepted the intent.
-    pub accepted: bool,
-    /// Resulting authoritative runtime state.
-    pub runtime_state: RuntimeControlState,
-    /// Fixed user-facing outcome.
-    pub message: String,
 }
 
 fn unix_ms() -> u64 {

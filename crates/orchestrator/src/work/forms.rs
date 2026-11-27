@@ -162,38 +162,21 @@ impl ApplicationExecutor {
         if let Some(target) = &submit {
             locators.push(target.locator.clone());
         }
-        let (described, described_rebound) = match self.dispatch(
-            context,
-            BrowserCommand::DescribeTargets {
-                tab_id: selected.physical_id,
-                locators: locators.clone(),
-            },
-        ) {
-            Ok(BrowserOutcome::TargetsDescribed {
-                tab_id,
-                targets,
-                rebound,
-            }) if tab_id == selected.physical_id => {
-                if targets.len() != locators.len() {
-                    return self.protocol_failure(context, decision, Some(tab_id));
-                }
-                if !value.user_authorized_credentials {
-                    if let Some(index) = targets.iter().position(|target| target.credential_class) {
-                        let control = credential_control(
-                            context,
-                            &targets[index],
-                            given.get(index).map(|(handle, _)| handle.as_str()),
-                        );
-                        return self.credential_guidance(context, decision, &selected, control);
-                    }
-                }
-                (targets, rebound)
+        let (described, described_rebound) =
+            match self.describe_targets(context, &selected, decision, locators.clone()) {
+                Ok(described) => described,
+                Err(terminal) => return *terminal,
+            };
+        if !value.user_authorized_credentials {
+            if let Some(index) = described.iter().position(|target| target.credential_class) {
+                let control = credential_control(
+                    context,
+                    &described[index],
+                    given.get(index).map(|(handle, _)| handle.as_str()),
+                );
+                return self.credential_guidance(context, decision, &selected, control);
             }
-            Ok(_) => return self.protocol_failure(context, decision, Some(selected.physical_id)),
-            Err(error) => {
-                return self.browser_failure(context, decision, error, Some(selected.physical_id))
-            }
-        };
+        }
         let fields = resolved
             .into_iter()
             .map(|(target, value)| PhysicalField {
@@ -373,30 +356,16 @@ impl ApplicationExecutor {
                 json!({}),
             );
         }
-        let described_rebound = match self.dispatch(
-            context,
-            BrowserCommand::DescribeTargets {
-                tab_id: selected.physical_id,
-                locators: vec![target.locator.clone()],
-            },
-        ) {
-            Ok(BrowserOutcome::TargetsDescribed {
-                tab_id,
-                targets,
-                rebound,
-            }) if tab_id == selected.physical_id && targets.len() == 1 => {
-                if targets[0].credential_class && !value.user_authorized_credentials {
-                    let control =
-                        credential_control(context, &targets[0], Some(target.handle.as_str()));
-                    return self.credential_guidance(context, decision, &selected, control);
-                }
-                rebound
-            }
-            Ok(_) => return self.protocol_failure(context, decision, Some(selected.physical_id)),
-            Err(error) => {
-                return self.browser_failure(context, decision, error, Some(selected.physical_id))
-            }
-        };
+        let (targets, described_rebound) =
+            match self.describe_targets(context, &selected, decision, vec![target.locator.clone()])
+            {
+                Ok(described) => described,
+                Err(terminal) => return *terminal,
+            };
+        if targets[0].credential_class && !value.user_authorized_credentials {
+            let control = credential_control(context, &targets[0], Some(target.handle.as_str()));
+            return self.credential_guidance(context, decision, &selected, control);
+        }
         self.indicate_target(context, selected.physical_id, &target.locator, None);
         match self.dispatch(
             context,
@@ -506,35 +475,19 @@ impl ApplicationExecutor {
                 json!({}),
             );
         }
-        let mut described_rebound = false;
-        if !dropping {
-            match self.dispatch(
+        let described_rebound = if dropping {
+            false
+        } else {
+            match self.describe_targets(
                 context,
-                BrowserCommand::DescribeTargets {
-                    tab_id: selected.physical_id,
-                    locators: vec![target_locator.clone().expect("attach has a locator")],
-                },
+                &selected,
+                decision,
+                vec![target_locator.clone().expect("attach has a locator")],
             ) {
-                Ok(BrowserOutcome::TargetsDescribed {
-                    tab_id,
-                    targets,
-                    rebound,
-                }) if tab_id == selected.physical_id && targets.len() == 1 => {
-                    described_rebound = rebound;
-                }
-                Ok(_) => {
-                    return self.protocol_failure(context, decision, Some(selected.physical_id))
-                }
-                Err(error) => {
-                    return self.browser_failure(
-                        context,
-                        decision,
-                        error,
-                        Some(selected.physical_id),
-                    )
-                }
+                Ok((_, rebound)) => rebound,
+                Err(terminal) => return *terminal,
             }
-        }
+        };
         let (files, total) = if !value.paths.is_empty() {
             match load_physical_files(&value.paths) {
                 Ok(value) => value,

@@ -422,18 +422,6 @@ impl ApplicationExecutor {
                     Ok(opener) => opener,
                     Err(error) => return self.workspace_failure(context, error),
                 };
-                let decision = self.authorize(context, context.requirements, Some(url));
-                if !decision.allowed {
-                    return self.blocked_at(
-                        context,
-                        decision,
-                        None,
-                        Effect::None,
-                        true,
-                        json!({}),
-                        Some(url),
-                    );
-                }
                 // A handle can be the first this session names, so the recovery chooses its
                 // browser before it opens, as every open does.
                 let browser = match self.admitted_browser(context) {

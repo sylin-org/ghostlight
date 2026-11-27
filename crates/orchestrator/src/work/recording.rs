@@ -6,7 +6,7 @@ use crate::browser::adapter::{
     RECORDING_TRANSFER_MAX_BYTES,
 };
 use crate::intake::session::ServiceContent;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::browser::BrowserError;
 use crate::governance::{Capability, CapabilitySet, Decision};
@@ -18,9 +18,8 @@ use crate::language::{
 use crate::workspace::{HeldRecording, WorkspaceLease};
 
 use super::{
-    bounded, observed_host, readiness, recording_delivery_name, recording_facts,
-    recording_state_name, ApplicationExecutor, Effect, InvocationContext, Readiness, Terminal,
-    RECORDING_FILE_NAME,
+    bounded, observed_host, readiness, ApplicationExecutor, Effect, InvocationContext, Readiness,
+    Terminal,
 };
 
 /// The most of a failed export's own reason a result repeats.
@@ -480,37 +479,15 @@ impl ApplicationExecutor {
                     json!({}),
                 )));
             }
-            let rebound = match self.dispatch(
+            let (_, rebound) = self.describe_targets(
                 &InvocationContext {
                     requirements: CapabilitySet::WRITE,
                     ..*context
                 },
-                BrowserCommand::DescribeTargets {
-                    tab_id: selected.physical_id,
-                    locators: vec![target.locator.clone()],
-                },
-            ) {
-                Ok(BrowserOutcome::TargetsDescribed {
-                    tab_id,
-                    targets,
-                    rebound,
-                }) if tab_id == selected.physical_id && targets.len() == 1 => rebound,
-                Ok(_) => {
-                    return Err(Box::new(self.protocol_failure(
-                        context,
-                        decision,
-                        Some(selected.physical_id),
-                    )))
-                }
-                Err(error) => {
-                    return Err(Box::new(self.browser_failure(
-                        context,
-                        decision,
-                        error,
-                        Some(selected.physical_id),
-                    )))
-                }
-            };
+                &selected,
+                decision,
+                vec![target.locator.clone()],
+            )?;
             return Ok(SaveDestination {
                 destination: RecordingDestination::Target {
                     tab_id: selected.physical_id,
@@ -696,5 +673,50 @@ impl ApplicationExecutor {
             },
             json!({"detail":bounded(reason, EXPORT_REASON_CHARS)}),
         )
+    }
+}
+
+fn recording_facts(summary: &PhysicalRecordingSummary) -> Value {
+    json!({
+        "state":recording_state_name(summary.state),
+        "frame_count":summary.frame_count,
+        "bytes_held":summary.bytes_held,
+        "duration_ms":summary.duration_ms,
+        "hard_expires_unix_ms":summary.hard_expires_unix_ms,
+        "retention_expires_unix_ms":summary.retention_expires_unix_ms,
+        "stop_reason":summary.stop_reason.map(recording_stop_reason_name)
+    })
+}
+
+/// Base name for every saved replay. A downloaded file lands wherever the browser puts
+/// downloads; Ghostlight names the artifact and never a path.
+const RECORDING_FILE_NAME: &str = "ghostlight-recording.gif";
+
+const fn recording_delivery_name(delivery: &RecordingDelivery) -> &'static str {
+    match delivery {
+        RecordingDelivery::Attached { .. } => "attached_to_page",
+        RecordingDelivery::Downloaded => "downloaded_by_browser",
+        RecordingDelivery::Returned { .. } => "returned_to_client",
+    }
+}
+
+const fn recording_state_name(state: RecordingState) -> &'static str {
+    match state {
+        RecordingState::Recording => "recording",
+        RecordingState::Frozen => "frozen",
+        RecordingState::Interrupted => "interrupted",
+    }
+}
+
+const fn recording_stop_reason_name(reason: RecordingStopReason) -> &'static str {
+    match reason {
+        RecordingStopReason::DocumentBoundary => "document_boundary",
+        RecordingStopReason::Explicit => "explicit",
+        RecordingStopReason::HardTimeout => "hard_timeout",
+        RecordingStopReason::MemoryLimit => "memory_limit",
+        RecordingStopReason::BrowserDetached => "browser_detached",
+        RecordingStopReason::RuntimeHeld => "runtime_held",
+        RecordingStopReason::ServiceDisconnected => "service_disconnected",
+        RecordingStopReason::FrameTooLarge => "frame_too_large",
     }
 }

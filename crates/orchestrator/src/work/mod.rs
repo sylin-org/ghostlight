@@ -40,8 +40,7 @@ use std::time::{Duration, Instant};
 
 use crate::browser::adapter::{
     BrowserCommand, BrowserOutcome, BrowserReadiness, ObservedTarget, PhysicalActionSubject,
-    PhysicalFile, PhysicalPoint, PhysicalRecordingSummary, PhysicalTab, PresentationActivity,
-    RecordingDelivery, RecordingState, RecordingStopReason, StaleLookup,
+    PhysicalFile, PhysicalPoint, PhysicalTab, PresentationActivity, StaleLookup,
 };
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
@@ -1383,6 +1382,42 @@ impl ApplicationExecutor {
         )
     }
 
+    fn describe_targets(
+        &self,
+        context: &InvocationContext<'_>,
+        selected: &SelectedTab,
+        decision: Decision,
+        locators: Vec<String>,
+    ) -> Result<(Vec<ObservedTarget>, bool), Box<Terminal>> {
+        let expected = locators.len();
+        match self.dispatch(
+            context,
+            BrowserCommand::DescribeTargets {
+                tab_id: selected.physical_id,
+                locators,
+            },
+        ) {
+            Ok(BrowserOutcome::TargetsDescribed {
+                tab_id,
+                targets,
+                rebound,
+            }) if tab_id == selected.physical_id && targets.len() == expected => {
+                Ok((targets, rebound))
+            }
+            Ok(_) => Err(Box::new(self.protocol_failure(
+                context,
+                decision,
+                Some(selected.physical_id),
+            ))),
+            Err(error) => Err(Box::new(self.browser_failure(
+                context,
+                decision,
+                error,
+                Some(selected.physical_id),
+            ))),
+        }
+    }
+
     fn emit(&self, event: DomainEvent) {
         self.presentation.react(&event);
         self.workbench.react(&event);
@@ -1725,51 +1760,6 @@ fn operation_requires_workspace_lease(operation: &Operation) -> bool {
             RecordAction::Status | RecordAction::Stop | RecordAction::Save | RecordAction::Discard
         )
     ) && !matches!(operation, Operation::ExplainPolicy(_))
-}
-
-fn recording_facts(summary: &PhysicalRecordingSummary) -> Value {
-    json!({
-        "state":recording_state_name(summary.state),
-        "frame_count":summary.frame_count,
-        "bytes_held":summary.bytes_held,
-        "duration_ms":summary.duration_ms,
-        "hard_expires_unix_ms":summary.hard_expires_unix_ms,
-        "retention_expires_unix_ms":summary.retention_expires_unix_ms,
-        "stop_reason":summary.stop_reason.map(recording_stop_reason_name)
-    })
-}
-
-/// Base name for every saved replay. A downloaded file lands wherever the browser puts
-/// downloads; Ghostlight names the artifact and never a path.
-const RECORDING_FILE_NAME: &str = "ghostlight-recording.gif";
-
-const fn recording_delivery_name(delivery: &RecordingDelivery) -> &'static str {
-    match delivery {
-        RecordingDelivery::Attached { .. } => "attached_to_page",
-        RecordingDelivery::Downloaded => "downloaded_by_browser",
-        RecordingDelivery::Returned { .. } => "returned_to_client",
-    }
-}
-
-const fn recording_state_name(state: RecordingState) -> &'static str {
-    match state {
-        RecordingState::Recording => "recording",
-        RecordingState::Frozen => "frozen",
-        RecordingState::Interrupted => "interrupted",
-    }
-}
-
-const fn recording_stop_reason_name(reason: RecordingStopReason) -> &'static str {
-    match reason {
-        RecordingStopReason::DocumentBoundary => "document_boundary",
-        RecordingStopReason::Explicit => "explicit",
-        RecordingStopReason::HardTimeout => "hard_timeout",
-        RecordingStopReason::MemoryLimit => "memory_limit",
-        RecordingStopReason::BrowserDetached => "browser_detached",
-        RecordingStopReason::RuntimeHeld => "runtime_held",
-        RecordingStopReason::ServiceDisconnected => "service_disconnected",
-        RecordingStopReason::FrameTooLarge => "frame_too_large",
-    }
 }
 
 fn operation_activity(operation: &Operation) -> PresentationActivity {
