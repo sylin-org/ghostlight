@@ -22,6 +22,13 @@ Only `main` and `dev`, locally and on the remote (AGENTS.md, Branches). `main` h
 2.0.0 product and its public state (e789913b). `dev` holds all work toward the next release.
 Older branch heads are kept as `archive/` tags.
 
+## In flight: delight-2.1 (ADR-0208)
+
+Opened 2026-11-27 ([BOOTSTRAP](tasks/delight-2.1/BOOTSTRAP.md),
+[LEDGER](tasks/delight-2.1/LEDGER.md), [ADR-0208](adr/0208-delight-first-simplification.md)):
+holistic architecture, agent UX, human UX, and extension quality pass, retiring pre-2.0 (`1.x`)
+installation migration and removing schema and document bureaucracy.
+
 ## Released in 2.0.3: the document seam (ADR-0207)
 
 2.0.3 is published (2026-11-14): the GitHub release `v2.0.3` (Latest), npm `ghostlight@2.0.3`, the
