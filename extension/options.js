@@ -71,20 +71,28 @@
     showWindow.textContent = showAction?.label ?? "";
   }
 
+  let saving = 0;
+  let saveGeneration = 0;
+
   async function load() {
+    const generation = saveGeneration;
     if (platform === null) platform = (await chrome.runtime.getPlatformInfo().catch(() => null))?.os ?? null;
     const [preferences, snapshot] = await Promise.all([
       request({ kind: MESSAGE.GET_PREFERENCES }),
       request({ kind: MESSAGE.UI_SNAPSHOT })
     ]);
-    effects.checked = preferences.effects;
-    captions.checked = preferences.captions;
-    diagnostics.checked = preferences.diagnostics;
-    preserveTabs.checked = preferences.preserveTabs;
+    if (saving === 0 && generation === saveGeneration) {
+      effects.checked = preferences.effects;
+      captions.checked = preferences.captions;
+      diagnostics.checked = preferences.diagnostics;
+      preserveTabs.checked = preferences.preserveTabs;
+    }
     renderLink(snapshot);
   }
 
   async function save() {
+    saving += 1;
+    saveGeneration += 1;
     status.textContent = "Saving";
     try {
       await request({
@@ -99,6 +107,8 @@
       status.textContent = "Saved locally";
     } catch (error) {
       status.textContent = String(error?.message ?? error);
+    } finally {
+      saving = Math.max(0, saving - 1);
     }
   }
 
@@ -106,7 +116,14 @@
   captions.addEventListener("change", save);
   diagnostics.addEventListener("change", save);
   preserveTabs.addEventListener("change", save);
-  chrome.runtime.onMessage.addListener((message) => { if (message?.kind === MESSAGE.UI_STATE_CHANGED) load(); });
-  setInterval(() => load().catch(() => {}), 1500);
+  chrome.runtime.onMessage?.addListener((message) => {
+    if (message?.kind === MESSAGE.UI_STATE_CHANGED) load().catch(() => {});
+  });
+  chrome.storage?.onChanged?.addListener((_changes, area) => {
+    if (area === "local") load().catch(() => {});
+  });
+  document.addEventListener?.("visibilitychange", () => {
+    if (!document.hidden) load().catch(() => {});
+  });
   load().catch((error) => { status.textContent = String(error?.message ?? error); });
 })();

@@ -332,6 +332,26 @@ test("a tab adoption cancelled while it waits behind an open never moves or load
   assert.equal(receipt.dispatched, false);
 });
 
+test("a cancel immediately unblocks a request waiting on custody or a debugger lease", async () => {
+  const parts = rig();
+  parts.hook.manage = () => new Promise(() => {});
+  const pending = parts.primitives.run("wedged_custody", request("focus_tab", focus));
+  await settle();
+  parts.primitives.cancel("wedged_custody");
+  await pending;
+  assert.equal(parts.frames[0].failure, "cancelled");
+  assert.equal(parts.frames[0].dispatched, false);
+
+  const leaseParts = rig();
+  leaseParts.chrome.attach = () => new Promise(() => {});
+  const dialogPending = leaseParts.primitives.run("wedged_lease", request("dialog", { tab_id: TAB, op: { op: "status" } }));
+  await settle();
+  leaseParts.primitives.cancel("wedged_lease");
+  await dialogPending;
+  assert.equal(leaseParts.frames[0].failure, "cancelled");
+  assert.equal(leaseParts.frames[0].dispatched, false);
+});
+
 test("a navigate cancelled while it waits for custody of its tab never loads the page", async () => {
   const parts = rig();
   const hold = gate();

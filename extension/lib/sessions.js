@@ -85,6 +85,7 @@
   const EVENT_ATTACHED = "Target.attachedToTarget";
   const EVENT_DETACHED = "Target.detachedFromTarget";
   const TARGET_IFRAME = "iframe";
+  const DEFAULT_CHILD_SETUP_TIMEOUT_MS = 5000;
 
   const iframeAutoAttach = Object.freeze({
     autoAttach: true,
@@ -103,11 +104,19 @@
    * while the tab stays attached: on Chrome's detach event, with the session that announced it, or
    * on Chrome's answer that it no longer knows the session. `dialogEnded` is true for the session
    * whose open dialog was cleared with it. The end of the whole attachment does not fire it.
+   * `childSetupTimeoutMs` bounds how long each child session setup may take before timing out and
+   * ending that child.
    * A session is `{ target, targetId, identifiers }`: `target` is the CDP target for cdp(),
    * `targetId` is null for a root session, and `identifiers` is the live list of script
    * registration identifiers that belong to it.
    */
-  function create(debuggerApi, { installer, onRelease = null, onSessionGone = null, protocolVersion = "1.3" } = {}) {
+  function create(debuggerApi, {
+    installer,
+    onRelease = null,
+    onSessionGone = null,
+    protocolVersion = "1.3",
+    childSetupTimeoutMs = DEFAULT_CHILD_SETUP_TIMEOUT_MS
+  } = {}) {
     if (!debuggerApi?.attach || !debuggerApi?.detach || !debuggerApi?.sendCommand || !debuggerApi?.onEvent?.addListener) {
       throw new TypeError("debugger sessions require the Chrome debugger API");
     }
@@ -165,6 +174,7 @@
         state = {
           leases: 0,
           retained: false,
+          retainVersion: 0,
           attached: false,
           prepared: false,
           pending: Promise.resolve(),
@@ -193,16 +203,87 @@
       }
     }
 
+    // Tracks per-caller cancellation (`isCancelled` / `watchCancel`) and optional `timeoutMs` so a
+    // waiting acquire, retain, or child-wait can abort immediately and clean up timers/watchers.
+    function createSignal({ isCancelled, watchCancel, timeoutMs } = {}) {
+      const hasTimeout = Number.isFinite(timeoutMs) && timeoutMs >= 0;
+      if (typeof isCancelled !== "function" && typeof watchCancel !== "function" && !hasTimeout) return null;
+      let abortedError = null;
+      const listeners = new Set();
+      let unwatch = null;
+      let timer = null;
+      const cancelledError = () => protocol.failure(protocol.RECEIPT_FAILURE.CANCELLED, "The request was cancelled.");
+      const timeoutError = () => protocol.failure(protocol.RECEIPT_FAILURE.TIMEOUT, `The debugger session wait timed out after ${timeoutMs} ms.`);
+      function cleanup() {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        if (typeof unwatch === "function") {
+          try { unwatch(); } catch (_error) { /* ignore watcher cleanup errors */ }
+          unwatch = null;
+        }
+      }
+      function abort(error) {
+        if (abortedError) return;
+        abortedError = error;
+        cleanup();
+        for (const listener of Array.from(listeners)) {
+          try { listener(error); } catch (_error) { /* ignore listener errors */ }
+        }
+        listeners.clear();
+      }
+      if (isCancelled?.()) {
+        abortedError = cancelledError();
+      } else {
+        if (typeof watchCancel === "function") {
+          unwatch = watchCancel(() => abort(cancelledError()));
+          if (!abortedError && isCancelled?.()) abort(cancelledError());
+        }
+        if (hasTimeout && !abortedError) {
+          timer = setTimeout(() => abort(timeoutError()), timeoutMs);
+        }
+      }
+      return {
+        get error() { return abortedError; },
+        check() {
+          if (!abortedError && isCancelled?.()) abort(cancelledError());
+          if (abortedError) throw abortedError;
+        },
+        race(work) {
+          if (!abortedError && isCancelled?.()) abort(cancelledError());
+          if (abortedError) {
+            Promise.resolve(work).catch(() => {});
+            return Promise.reject(abortedError);
+          }
+          return new Promise((resolve, reject) => {
+            const onAbort = (error) => reject(error);
+            listeners.add(onAbort);
+            Promise.resolve(work).then(
+              (value) => { listeners.delete(onAbort); resolve(value); },
+              (error) => { listeners.delete(onAbort); reject(error); }
+            );
+          });
+        },
+        cleanup
+      };
+    }
+
     // Serialize Chrome lifecycle commands for one tab. Ownership and control flags
     // change immediately, so a queued enable cannot overtake a later pause/release.
-    function enqueue(tabId, state, action) {
+    function enqueue(tabId, state, action, signal = null) {
+      signal?.check();
       state.pendingCount += 1;
-      const result = state.pending.then(action).finally(() => {
+      const turn = state.pending.then(() => {
+        if (signal?.error) return;
+        signal?.check();
+        return action(signal);
+      }).finally(() => {
         state.pendingCount -= 1;
         prune(tabId, state);
       });
-      state.pending = result.catch(() => {});
-      return result;
+      state.pending = turn.catch(() => {});
+      return signal ? signal.race(turn) : turn;
     }
 
     // Whether `sent`, a command the tab's page must answer, was answered before a JavaScript dialog
@@ -302,36 +383,47 @@
     // is still registered. A failure belongs to its child and leaves with it. A setup the page
     // cannot answer because it shows a dialog is not waited on: the tab's queue stays free for the
     // call that answers the dialog, and the next attach waits for the setup again.
-    async function waitForChildren(state) {
-      for (;;) {
-        const pending = Array.from(state.children.values()).filter((record) => !record.settled);
-        if (pending.length === 0) break;
-        if (!await answeredBeforeDialog(state, Promise.all(pending.map((record) => record.setup)))) return;
-      }
-      for (const record of state.children.values()) {
-        if (record.failure) throw record.failure;
+    async function waitForChildren(state, signalOrOptions = null) {
+      const ownSignal = signalOrOptions && typeof signalOrOptions.race !== "function"
+        ? createSignal(signalOrOptions)
+        : null;
+      const signal = ownSignal ?? signalOrOptions;
+      try {
+        for (;;) {
+          signal?.check();
+          const pending = Array.from(state.children.values()).filter((record) => !record.settled);
+          if (pending.length === 0) break;
+          const all = Promise.all(pending.map((record) => record.setup));
+          const wait = signal ? signal.race(all) : all;
+          if (!await answeredBeforeDialog(state, wait)) return;
+        }
+        for (const record of state.children.values()) {
+          if (record.failure) throw record.failure;
+        }
+      } finally {
+        ownSignal?.cleanup();
       }
     }
 
     // A child frame attaches paused. It is given its own Page domain and registrations, and set to
     // auto-attach its own iframes (their attach events arrive here again). It resumes last, even
     // when setup failed, so a page is never left paused. A child that ended has nothing to resume.
-    async function setUpChild(state, record, waitingForDebugger) {
+    async function setUpChild(record, sendResume) {
       const child = record.session;
       try {
         await cdp(child.target, CDP.PAGE_ENABLE);
         await installer(child);
         await cdp(child.target, CDP.TARGET_SET_AUTO_ATTACH, iframeAutoAttach);
       } finally {
-        if (waitingForDebugger && state.children.get(child.target.sessionId) === record) {
-          await cdp(child.target, CDP.RUNTIME_RUN_IF_WAITING_FOR_DEBUGGER);
-        }
+        const resumed = sendResume();
+        if (resumed) await resumed;
       }
     }
 
     // Registers a child before its setup starts, so its own commands and the sessions it announces
     // find it. A child whose announcing session is not registered is still set up, so a paused
-    // frame is resumed; if it is dead, Chrome's answer to its first command ends it.
+    // frame is resumed; if it is dead or stalls past childSetupTimeoutMs, it is ended so
+    // waitForChildren never wedges the tab.
     function recordChild(tabId, state, parent, params) {
       const sessionId = params.sessionId;
       endSession(tabId, sessionId);
@@ -348,11 +440,42 @@
         failure: null
       };
       state.children.set(sessionId, record);
-      record.setup = untilEnded(record, setUpChild(state, record, Boolean(params.waitingForDebugger)))
+      const waitingForDebugger = Boolean(params.waitingForDebugger);
+      let resumeSent = false;
+      const sendResume = () => {
+        if (!waitingForDebugger || resumeSent || state.children.get(sessionId) !== record) return null;
+        resumeSent = true;
+        return cdp(record.session.target, CDP.RUNTIME_RUN_IF_WAITING_FOR_DEBUGGER);
+      };
+      let timer = null;
+      const timedOut = new Promise((resolve) => {
+        if (!Number.isFinite(childSetupTimeoutMs) || childSetupTimeoutMs < 0) return;
+        timer = setTimeout(() => {
+          timer = null;
+          if (state.children.get(sessionId) === record) {
+            const resumed = sendResume();
+            if (resumed) resumed.catch(() => {});
+            endSession(tabId, sessionId);
+          }
+          resolve();
+        }, childSetupTimeoutMs);
+      });
+      const setupWork = untilEnded(record, setUpChild(record, sendResume))
         .catch((error) => {
-          if (state.children.get(sessionId) === record) record.failure = error;
+          if (state.children.get(sessionId) !== record) return;
+          if (SESSION_LOST_TEXT.test(String(error?.message ?? error))) {
+            endSession(tabId, sessionId);
+            return;
+          }
+          record.failure = error;
         })
-        .then(() => { record.settled = true; });
+        .finally(() => {
+          if (timer !== null) {
+            clearTimeout(timer);
+            timer = null;
+          }
+        });
+      record.setup = Promise.race([setupWork, timedOut]).then(() => { record.settled = true; });
     }
 
     debuggerApi.onEvent.addListener((source, method, params) => {
@@ -417,27 +540,37 @@
 
     // Attaches once per attachment: Page domain, the root registration, then iframe auto-attach so
     // existing and future child frames arrive as sessions. Runtime.enable is never sent here.
-    async function ensureAttached(tabId, state) {
+    async function ensureAttached(tabId, state, signal = null) {
       if (state.closing) throw new Error("The debugger session was released.");
+      signal?.check();
+      const race = (work) => (signal ? signal.race(work) : work);
       try {
         if (!state.attached) {
-          await debuggerApi.attach({ tabId }, protocolVersion);
+          const attaching = debuggerApi.attach({ tabId }, protocolVersion);
+          attaching.then(() => {
+            if (signal?.error && !state.attached && !state.retained && state.leases === 0 && !state.dialog) {
+              debuggerApi.detach({ tabId }).catch(() => {});
+            }
+          }, () => {});
+          await race(attaching);
           state.attached = true;
-          await cdp(state.root.target, CDP.PAGE_ENABLE);
+          await race(cdp(state.root.target, CDP.PAGE_ENABLE));
           state.domains.add("Page");
         }
         if (!state.prepared) {
           const generation = state.generation;
-          await installer(state.root);
-          await cdp(state.root.target, CDP.TARGET_SET_AUTO_ATTACH, iframeAutoAttach);
+          await race(Promise.resolve().then(() => installer(state.root)));
+          await race(cdp(state.root.target, CDP.TARGET_SET_AUTO_ATTACH, iframeAutoAttach));
           if (state.generation !== generation) throw new Error("The debugger session was released during setup.");
           state.prepared = true;
         }
-        await waitForChildren(state);
-        await syncFocus(tabId, state);
+        await waitForChildren(state, signal);
+        await race(syncFocus(tabId, state));
         if (!state.attached || state.closing) throw new Error("The debugger session was released during setup.");
       } catch (error) {
-        await detachSession(tabId, state);
+        if (error !== signal?.error || !state.prepared) {
+          await detachSession(tabId, state);
+        }
         throw error;
       }
     }
@@ -451,15 +584,28 @@
      * Every successful acquire must be paired with exactly one release. A failed acquire gives its
      * lease back and rejects, so the caller owes no release.
      */
-    async function acquire(tabId) {
+    async function acquire(tabId, options) {
+      const signal = createSignal(options);
+      signal?.check();
       const state = tabState(tabId);
       state.leases += 1;
-      try {
-        await enqueue(tabId, state, () => ensureAttached(tabId, state));
-      } catch (error) {
+      let givenBack = false;
+      const giveBack = () => {
+        if (givenBack) return;
+        givenBack = true;
         state.leases = Math.max(0, state.leases - 1);
         prune(tabId, state);
+      };
+      try {
+        await enqueue(tabId, state, (activeSignal) => ensureAttached(tabId, state, activeSignal), signal);
+      } catch (error) {
+        giveBack();
+        if (error === signal?.error && state.attached && !state.retained && state.leases === 0 && !state.dialog) {
+          enqueue(tabId, state, () => settle(tabId, state)).catch(() => {});
+        }
         throw error;
+      } finally {
+        signal?.cleanup();
       }
     }
 
@@ -467,8 +613,8 @@
      * Runs `work()` inside one lease on a tab, and gives the lease back however `work` ends.
      * Resolves or rejects as `work` does. A failed acquire runs nothing and owes no release.
      */
-    async function withLease(tabId, work) {
-      await acquire(tabId);
+    async function withLease(tabId, work, options) {
+      await acquire(tabId, options);
       try {
         return await work();
       } finally {
@@ -480,10 +626,28 @@
      * Marks a tab as controlled and attaches it. A retained tab keeps its session, and its focus
      * emulation when enabled, until unretain, forget or detachAll, independent of leases.
      */
-    async function retain(tabId) {
+    async function retain(tabId, options) {
+      const signal = createSignal(options);
+      signal?.check();
       const state = tabState(tabId);
+      const wasRetained = state.retained;
+      const mark = state.retainVersion + 1;
+      state.retainVersion = mark;
       state.retained = true;
-      await enqueue(tabId, state, () => ensureAttached(tabId, state));
+      try {
+        await enqueue(tabId, state, (activeSignal) => ensureAttached(tabId, state, activeSignal), signal);
+      } catch (error) {
+        if (error === signal?.error && state.retainVersion === mark && !wasRetained) {
+          state.retained = false;
+          prune(tabId, state);
+          if (state.attached && state.leases === 0 && !state.dialog) {
+            enqueue(tabId, state, () => settle(tabId, state)).catch(() => {});
+          }
+        }
+        throw error;
+      } finally {
+        signal?.cleanup();
+      }
     }
 
     /**
@@ -493,6 +657,7 @@
     async function unretain(tabId) {
       const state = tabs.get(tabId);
       if (!state) return;
+      state.retainVersion += 1;
       state.retained = false;
       await enqueue(tabId, state, async () => {
         await syncFocus(tabId, state);
@@ -631,6 +796,7 @@
     function forget(tabId) {
       const state = tabs.get(tabId);
       if (state) {
+        state.retainVersion += 1;
         state.closing = true;
         clearAttachment(state);
       }
@@ -645,6 +811,7 @@
      */
     async function detachAll() {
       const results = await Promise.allSettled(Array.from(tabs, async ([tabId, state]) => {
+        state.retainVersion += 1;
         state.retained = false;
         state.closing = true;
         state.leases = 0;

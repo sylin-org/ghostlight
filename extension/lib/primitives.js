@@ -80,26 +80,61 @@
    */
   function createCancellations({ now = () => Date.now() } = {}) {
     const expiry = new Map();
+    const watchers = new Map();
 
     function prune() {
       const current = now();
       for (const [correlation, until] of expiry) if (until <= current) expiry.delete(correlation);
     }
 
+    /** True when a cancel for `correlation` was seen and has not expired. */
+    function isCancelled(correlation) {
+      const until = expiry.get(correlation);
+      return until !== undefined && until > now();
+    }
+
+    /**
+     * Registers `listener` to run when `cancel(correlation)` fires, or runs it at once when
+     * `correlation` is already cancelled. Returns an unwatch function.
+     */
+    function watch(correlation, listener) {
+      if (typeof listener !== "function") return () => {};
+      if (isCancelled(correlation)) {
+        try { listener(); } catch (_error) { /* a failing watcher never blocks cancellation */ }
+        return () => {};
+      }
+      let set = watchers.get(correlation);
+      if (!set) {
+        set = new Set();
+        watchers.set(correlation, set);
+      }
+      set.add(listener);
+      return () => {
+        set.delete(listener);
+        if (set.size === 0) watchers.delete(correlation);
+      };
+    }
+
+    isCancelled.watch = watch;
+
     return Object.freeze({
-      /** Remembers a cancel for `correlation`. */
+      /** Remembers a cancel for `correlation` and wakes any watchers waiting on it. */
       cancel(correlation) {
         prune();
         expiry.set(correlation, now() + CANCEL_TTL_MS);
+        const set = watchers.get(correlation);
+        if (!set) return;
+        watchers.delete(correlation);
+        for (const listener of set) {
+          try { listener(); } catch (_error) { /* a failing watcher never blocks cancellation */ }
+        }
       },
-      /** True when a cancel for `correlation` was seen and has not expired. */
-      isCancelled(correlation) {
-        const until = expiry.get(correlation);
-        return until !== undefined && until > now();
-      },
+      isCancelled,
+      watch,
       /** Forgets the cancel for `correlation`: its primitive has ended. */
       forget(correlation) {
         expiry.delete(correlation);
+        watchers.delete(correlation);
       }
     });
   }
@@ -232,7 +267,16 @@
 
     // ---- dialog and accessibility snapshot ----------------------------------------------------
 
-    async function dialogStatus(request) {
+    function leaseOptions(correlation) {
+      return {
+        isCancelled: () => cancellations.isCancelled(correlation),
+        watchCancel: typeof cancellations.watch === "function"
+          ? (listener) => cancellations.watch(correlation, listener)
+          : undefined
+      };
+    }
+
+    async function dialogStatus(request, correlation) {
       const tabId = request.tab_id;
       let dialog = lifecycle.currentDialog(tabId);
       if (!dialog) {
@@ -240,7 +284,7 @@
         dialog = await lifecycle.withLease(tabId, async () => {
           await sleep(DIALOG_SETTLE_MS);
           return lifecycle.currentDialog(tabId);
-        });
+        }, leaseOptions(correlation));
       }
       return {
         present: Boolean(dialog),
@@ -261,7 +305,7 @@
 
     // The dialog is answered on the session that raised it, so a dialog of an out-of-process frame
     // is answered too.
-    async function dialogHandle(request, fx) {
+    async function dialogHandle(request, fx, correlation) {
       const tabId = request.tab_id;
       return lifecycle.withLease(tabId, async () => {
       const dialog = lifecycle.currentDialog(tabId);
@@ -281,7 +325,7 @@
         await lifecycle.closeDialog(tabId);
         return { present: false, dialog_type: protocol.UNKNOWN_DIALOG_TYPE, handled: false, accepted: false };
       }
-      });
+      }, leaseOptions(correlation));
     }
 
     const dialogPrimitive = check.handler({
@@ -292,8 +336,8 @@
        * prompt, the bounded text its field holds. `handle` accepts or dismisses it, with the prompt
        * text when given.
        */
-      run(request, fx) {
-        return request.op.op === DIALOG_OP.STATUS ? dialogStatus(request) : dialogHandle(request, fx);
+      run(request, fx, correlation) {
+        return request.op.op === DIALOG_OP.STATUS ? dialogStatus(request, correlation) : dialogHandle(request, fx, correlation);
       }
     });
 
@@ -305,7 +349,7 @@
        * and name, at most `max_nodes`. The frame must still hold the loader the request named,
        * before and after the read.
        */
-      async run(request) {
+      async run(request, _fx, correlation) {
         const tabId = request.tab_id;
         return lifecycle.withLease(tabId, async () => {
           const snap = await inventory.snapshot(tabId);
@@ -329,7 +373,7 @@
           }
           const nodes = (raw.nodes ?? []).filter((candidate) => !candidate.ignored);
           return { nodes: nodes.slice(0, request.max_nodes).map(axFact), truncated: nodes.length > request.max_nodes };
-        });
+        }, leaseOptions(correlation));
       }
     });
 
@@ -379,13 +423,31 @@
       if (cancellations.isCancelled(correlation)) throw protocol.failure(CODE.CANCELLED, "The request was cancelled.");
     }
 
+    // Races custody acquisition against cancellation before the primitive handler begins.
+    async function raceCancelled(correlation, work) {
+      refuseCancelled(correlation);
+      if (typeof cancellations.watch !== "function") return await work;
+      let unwatch = null;
+      const cancelled = new Promise((_resolve, reject) => {
+        unwatch = cancellations.watch(correlation, () => {
+          reject(protocol.failure(CODE.CANCELLED, "The request was cancelled."));
+        });
+      });
+      Promise.resolve(work).catch(() => {});
+      try {
+        return await Promise.race([work, cancelled]);
+      } finally {
+        unwatch?.();
+      }
+    }
+
     async function execute(correlation, spec, request) {
       const fx = openEffects();
       try {
         validated(spec, request);
         refuseCancelled(correlation);
         if (spec.addresses(request)) {
-          await controlled.manage(spec.tabOf(request));
+          await raceCancelled(correlation, controlled.manage(spec.tabOf(request)));
           refuseCancelled(correlation);
         }
         const ok = await spec.run(request, fx, correlation);

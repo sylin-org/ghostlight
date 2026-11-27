@@ -1030,3 +1030,110 @@ test("a dialog watch wakes with the type when a dialog opens, and at once when o
   assert.doesNotThrow(() => lifecycle.requireNoDialog(7));
   await lifecycle.detachAll();
 });
+
+test("a wedged child setup times out, sends best-effort resume without hanging, and ends the child", async () => {
+  const chromeDebugger = fakeDebugger();
+  const gone = [];
+  const sentToChild = [];
+  const sendCommand = chromeDebugger.sendCommand;
+  chromeDebugger.sendCommand = (target, method, params) => {
+    if (target.sessionId === "child-wedged") sentToChild.push(method);
+    if (target.sessionId === "child-wedged" && (method === "Page.enable" || method === "Runtime.runIfWaitingForDebugger")) {
+      return new Promise(() => {});
+    }
+    return sendCommand(target, method, params);
+  };
+  const lifecycle = sessions.create(chromeDebugger, {
+    installer,
+    childSetupTimeoutMs: 15,
+    onSessionGone: (_tabId, sessionId) => gone.push(sessionId)
+  });
+  await lifecycle.retain(70);
+  iframeAttached(chromeDebugger, 70, "child-wedged");
+  await lifecycle.acquire(70);
+  assert.deepEqual(lifecycle.childSessions(70), []);
+  assert.deepEqual(gone, ["child-wedged"]);
+  assert.equal(sentToChild.includes("Runtime.runIfWaitingForDebugger"), true);
+  assert.equal(lifecycle.attachedCount(), 1);
+  await lifecycle.release(70);
+  await lifecycle.detachAll();
+});
+
+test("a child setup failing with Target closed ends the child without failing the tab", async () => {
+  const chromeDebugger = fakeDebugger();
+  const gone = [];
+  const sendCommand = chromeDebugger.sendCommand;
+  chromeDebugger.sendCommand = async (target, method, params) => {
+    if (target.sessionId === "child-closed" && method === "Page.enable") throw new Error("Target closed");
+    return sendCommand(target, method, params);
+  };
+  const lifecycle = sessions.create(chromeDebugger, {
+    installer,
+    onSessionGone: (_tabId, sessionId) => gone.push(sessionId)
+  });
+  await lifecycle.retain(71);
+  iframeAttached(chromeDebugger, 71, "child-closed");
+  await lifecycle.acquire(71);
+  assert.deepEqual(lifecycle.childSessions(71), []);
+  assert.deepEqual(gone, ["child-closed"]);
+  assert.equal(lifecycle.attachedCount(), 1);
+  await lifecycle.release(71);
+  await lifecycle.detachAll();
+});
+
+test("cancelling or timing out acquire, withLease, and retain rejects immediately and leaves state.pending unwedged", async () => {
+  const chromeDebugger = fakeDebugger();
+  let finishAttach;
+  const attach = chromeDebugger.attach;
+  let blockFirstAttach = true;
+  chromeDebugger.attach = async (target, version) => {
+    if (target.tabId === 72 && blockFirstAttach) {
+      blockFirstAttach = false;
+      await new Promise((resolve) => { finishAttach = resolve; });
+    }
+    return attach(target, version);
+  };
+  const lifecycle = sessions.create(chromeDebugger, { installer });
+
+  const first = lifecycle.acquire(72);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  let cancelQueued;
+  let ranWork = false;
+  const waiting = lifecycle.withLease(72, async () => { ranWork = true; }, {
+    watchCancel: (listener) => { cancelQueued = listener; return () => {}; }
+  });
+  cancelQueued();
+  await assert.rejects(waiting, { code: "cancelled" });
+  assert.equal(ranWork, false);
+
+  finishAttach();
+  await first;
+  await lifecycle.release(72);
+  assert.equal(lifecycle.attachedCount(), 0);
+
+  // Timeout during waitForChildren also rejects cleanly without tearing down an existing retained session.
+  await lifecycle.retain(73);
+  const sendCommand = chromeDebugger.sendCommand;
+  chromeDebugger.sendCommand = (target, method, params) => {
+    if (target.sessionId === "child-slow" && method === "Page.enable") return new Promise(() => {});
+    return sendCommand(target, method, params);
+  };
+  iframeAttached(chromeDebugger, 73, "child-slow");
+  await assert.rejects(lifecycle.acquire(73, { timeoutMs: 15 }), { code: "timeout" });
+  assert.notEqual(lifecycle.rootSession(73), null);
+
+  // Cancelling a retain that has not yet attached reverts retention and cleans up.
+  let cancelRetain;
+  const cancellingRetain = lifecycle.retain(74, {
+    watchCancel: (listener) => { cancelRetain = listener; return () => {}; }
+  });
+  cancelRetain();
+  await assert.rejects(cancellingRetain, { code: "cancelled" });
+  await lifecycle.acquire(74);
+  await lifecycle.release(74);
+  assert.equal(lifecycle.rootSession(74), null);
+  await lifecycle.unretain(73);
+  assert.equal(lifecycle.attachedCount(), 0);
+  await lifecycle.detachAll();
+});

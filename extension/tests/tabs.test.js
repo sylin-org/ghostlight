@@ -619,3 +619,101 @@ test("a group title's limit counts characters, so an emoji is one", () => {
   assert.doesNotThrow(() => tabs.openTab.validate(titled(protocol.GROUP_TITLE_CHARS - 2)));
   assert.throws(() => tabs.openTab.validate(titled(protocol.GROUP_TITLE_CHARS - 1)), { code: "invalid_request" });
 });
+
+test("navigate and adopt wait when tabs.update returns complete with the previous url", async () => {
+  const onUpdatedListeners = [];
+  const { tabs, chrome } = setup({
+    browser: { tabs: [tab({ id: 12, url: "https://example.com/old", title: "Old", active: true })] }
+  });
+  chrome.tabs.onUpdated = {
+    addListener(fn) { onUpdatedListeners.push(fn); },
+    removeListener(fn) {
+      const idx = onUpdatedListeners.indexOf(fn);
+      if (idx >= 0) onUpdatedListeners.splice(idx, 1);
+    }
+  };
+  let phase = 0;
+  chrome.tabs.update = async (id, properties) => {
+    const entry = chrome.tabList.find((item) => item.id === id);
+    if (properties.url) {
+      // Simulate Chrome returning the pre-commit "complete" tab before transitioning to loading.
+      const preCommit = { ...entry };
+      queueMicrotask(() => {
+        phase = 1;
+        entry.status = "loading";
+        entry.url = properties.url;
+        for (const listener of [...onUpdatedListeners]) listener(id, { status: "loading", url: properties.url }, { ...entry });
+        queueMicrotask(() => {
+          phase = 2;
+          entry.status = "complete";
+          entry.title = "Next";
+          for (const listener of [...onUpdatedListeners]) listener(id, { status: "complete" }, { ...entry });
+        });
+      });
+      return preCommit;
+    }
+    return { ...entry };
+  };
+
+  const navResult = await execute(tabs.navigate, {
+    ...goldenArgs("navigate.url"),
+    to: { to: "url", url: "https://example.com/next" }
+  });
+  assert.equal(phase, 2);
+  assert.equal(navResult.ok.tab.url, "https://example.com/next");
+  assert.equal(navResult.ok.tab.title, "Next");
+  assert.equal(onUpdatedListeners.length, 0);
+
+  phase = 0;
+  const adoptResult = await execute(tabs.openTab, {
+    ...goldenArgs("open_tab.adopt"),
+    adopt_tab_id: 12,
+    url: "https://example.com/adopted",
+    focus_window: false
+  });
+  assert.equal(phase, 2);
+  assert.equal(adoptResult.ok.tab.url, "https://example.com/adopted");
+});
+
+test("waitForReady returns immediately when a JavaScript dialog opens while loading", async () => {
+  const { tabs, chrome, lifecycle } = setup({
+    browser: { tabs: [tab({ id: 12, status: "loading", url: "" })] }
+  });
+  let reads = 0;
+  const getTab = chrome.tabs.get;
+  chrome.tabs.get = async (id) => {
+    reads += 1;
+    if (reads === 2) lifecycle.openDialog(id, { type: "alert", message: "Blocked onload" });
+    return getTab(id);
+  };
+  await lifecycle.retain(12);
+  const result = await execute(tabs.navigate, { ...goldenArgs("navigate.url"), ready_timeout_ms: 8000 });
+  assert.equal(result.failure, undefined);
+  assert.equal(result.ok.tab.tab_id, 12);
+  assert.ok(reads <= 3, `expected immediate return on dialog, got ${reads} polls`);
+  await lifecycle.closeDialog(12);
+  await lifecycle.detachAll();
+});
+
+test("discard_beforeunload does not exit waitForReady early on a beforeunload dialog", async () => {
+  const { tabs, chrome, lifecycle } = setup({
+    browser: { tabs: [tab({ id: 12, status: "loading", url: "" })] }
+  });
+  let reads = 0;
+  const getTab = chrome.tabs.get;
+  chrome.tabs.get = async (id) => {
+    reads += 1;
+    if (reads === 2) lifecycle.openDialog(id, { type: "beforeunload", message: "Leave?" });
+    if (reads === 4) {
+      const entry = chrome.tabList.find((item) => item.id === id);
+      entry.status = "complete";
+      entry.url = "https://example.com/";
+    }
+    return getTab(id);
+  };
+  const result = await execute(tabs.navigate, { ...goldenArgs("navigate.url"), discard_beforeunload: true, ready_timeout_ms: 8000 });
+  assert.equal(result.ok.tab.readiness, "complete");
+  assert.equal(result.ok.tab.url, "https://example.com/");
+  await lifecycle.closeDialog(12);
+  await lifecycle.detachAll();
+});

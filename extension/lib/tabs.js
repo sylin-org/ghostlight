@@ -273,17 +273,112 @@
       return check.requireTab(chromeApi.tabs, tabId);
     }
 
-    // Polls the tab until it is complete, or settled with a url, or the timeout passes. A cancel
-    // frame ends the wait; the effect already happened, so the caller's dispatched flag stays true.
+    function leaseOptions(correlation) {
+      return {
+        isCancelled: () => isCancelled(correlation),
+        watchCancel: typeof isCancelled.watch === "function"
+          ? (listener) => isCancelled.watch(correlation, listener)
+          : undefined
+      };
+    }
+
+    // Races an opaque promise (such as controlled.manage) against request cancellation.
+    async function raceCancelled(correlation, work) {
+      refuseCancelled(correlation);
+      if (typeof isCancelled.watch !== "function") return await work;
+      let unwatch = null;
+      const cancelled = new Promise((_resolve, reject) => {
+        unwatch = isCancelled.watch(correlation, () => {
+          reject(protocol.failure(FAILURE.CANCELLED, "The request was cancelled."));
+        });
+      });
+      Promise.resolve(work).catch(() => {});
+      try {
+        return await Promise.race([work, cancelled]);
+      } finally {
+        unwatch?.();
+      }
+    }
+
+    // After tabs.update({ url }), Chrome can briefly report the previous page as "complete"
+    // before transitioning the tab to "loading". Wait for loading/target-url, a dialog, cancel, or a brief settle.
+    async function settleNavigation(tabId, targetUrl, correlation) {
+      const onUpdated = chromeApi.tabs.onUpdated;
+      if (!onUpdated?.addListener || !onUpdated?.removeListener) {
+        await sleep(HISTORY_SETTLE_MS);
+        return;
+      }
+      let listener;
+      let unwatch = null;
+      const updated = new Promise((resolve) => {
+        listener = (id, changeInfo, tab) => {
+          if (id !== tabId) return;
+          if (changeInfo.status === STATUS_LOADING || changeInfo.url === targetUrl
+            || (tab?.status === STATUS_COMPLETE && tab?.url === targetUrl)) {
+            resolve();
+          }
+        };
+        onUpdated.addListener(listener);
+      });
+      const racers = [sleep(HISTORY_SETTLE_MS), updated];
+      if (typeof isCancelled.watch === "function") {
+        racers.push(new Promise((resolve) => { unwatch = isCancelled.watch(correlation, resolve); }));
+      }
+      const dialog = lifecycle.watchDialog?.(tabId) ?? null;
+      if (dialog) racers.push(dialog.opened);
+      try {
+        await Promise.race(racers);
+      } finally {
+        onUpdated.removeListener(listener);
+        unwatch?.();
+        dialog?.forget();
+      }
+    }
+
+    // Polls the tab until it is complete, or settled with a url, or a dialog opens, or the timeout passes.
+    // A cancel frame ends the wait; the effect already happened, so the caller's dispatched flag stays true.
     async function waitForReady(tabId, timeoutMs, correlation) {
       const deadline = now() + timeoutMs;
-      for (;;) {
-        refuseCancelled(correlation);
-        const tab = await requireTab(tabId);
-        if (tab.status === STATUS_COMPLETE) return tab;
-        if (tab.status !== STATUS_LOADING && (tab.url || tab.pendingUrl)) return tab;
-        if (now() >= deadline) throw protocol.failure(FAILURE.TIMEOUT, `The tab did not become ready in ${timeoutMs} ms.`);
-        await sleep(READY_POLL_MS);
+      const dialog = lifecycle.watchDialog?.(tabId) ?? null;
+      let openedType = null;
+      let dialogReady = false;
+      let onDialog = dialog ? dialog.opened.then((type) => {
+        dialogReady = true;
+        openedType = type;
+        return { kind: "dialog", type };
+      }) : null;
+      let unwatch = null;
+      const cancelled = typeof isCancelled.watch === "function"
+        ? new Promise((resolve) => { unwatch = isCancelled.watch(correlation, () => resolve({ kind: "cancelled" })); })
+        : null;
+      // A discarding navigation accepts beforeunload dialogs itself and waits for the new page.
+      const ignoreDialog = (type) => beforeUnloadTabs.has(tabId) && type === BEFORE_UNLOAD;
+      try {
+        for (;;) {
+          refuseCancelled(correlation);
+          const tab = await requireTab(tabId);
+          if (tab.status === STATUS_COMPLETE) return tab;
+          if (tab.status !== STATUS_LOADING && (tab.url || tab.pendingUrl)) return tab;
+          if (dialogReady) {
+            dialogReady = false;
+            onDialog = null;
+            if (!ignoreDialog(openedType)) return tab;
+          }
+          if (now() >= deadline) throw protocol.failure(FAILURE.TIMEOUT, `The tab did not become ready in ${timeoutMs} ms.`);
+          const racers = [sleep(READY_POLL_MS).then(() => ({ kind: "poll" }))];
+          if (onDialog) racers.push(onDialog);
+          if (cancelled) racers.push(cancelled);
+          const woke = await Promise.race(racers);
+          if (woke.kind === "cancelled") refuseCancelled(correlation);
+          if (woke.kind === "dialog") {
+            dialogReady = false;
+            onDialog = null;
+            if (!ignoreDialog(woke.type)) return await requireTab(tabId);
+          }
+        }
+      } finally {
+        dialog?.forget();
+        unwatch?.();
       }
     }
 
@@ -337,13 +432,17 @@
           const existing = await requireTab(args.adopt_tab_id);
           fx.watch(existing.id);
           const placed = await adoptGroupedTab(existing.id, args, fx, correlation);
-          await chromeApi.tabs.update(existing.id, args.url ? { url: args.url, active: true } : { active: true });
+          const updated = await chromeApi.tabs.update(existing.id, args.url ? { url: args.url, active: true } : { active: true });
           if (args.focus_window) await chromeApi.windows.update(placed.windowId, { focused: true });
+          if (args.url && updated?.status === STATUS_COMPLETE && updated?.url !== args.url) {
+            await settleNavigation(existing.id, args.url, correlation);
+          }
           tab = existing;
         } else {
           tab = await createGroupedTab(args, fx, correlation);
         }
-        await controlled.manage(tab.id);
+        await raceCancelled(correlation, controlled.manage(tab.id));
+        refuseCancelled(correlation);
         const ready = await waitForReady(tab.id, args.ready_timeout_ms, correlation);
         return { tab: tabFact(ready), adopted: args.adopt_tab_id !== undefined };
       }
@@ -356,7 +455,7 @@
      * which stranded an agent that moved between pages with navigate alone. With no entry that way
      * nothing is sent, and the receipt says no_history_entry.
      */
-    async function traverseHistory(tabId, direction, fx) {
+    async function traverseHistory(tabId, direction, fx, correlation) {
       await lifecycle.withLease(tabId, async () => {
         const history = await lifecycle.cdp({ tabId }, CDP.PAGE_GET_NAVIGATION_HISTORY);
         const step = direction === TARGET.BACK ? -1 : 1;
@@ -366,7 +465,7 @@
         if (!Number.isSafeInteger(entry?.id)) throw protocol.failure(FAILURE.NO_HISTORY_ENTRY, NO_ENTRY_MESSAGE[direction]);
         fx.dispatched = true;
         await lifecycle.cdp({ tabId }, CDP.PAGE_NAVIGATE_TO_HISTORY_ENTRY, { entryId: entry.id });
-      });
+      }, leaseOptions(correlation));
     }
 
     const navigate = check.handler({
@@ -390,15 +489,18 @@
         fx.watch(args.tab_id);
         const discard = args.discard_beforeunload === true;
         if (discard) {
-          await lifecycle.acquire(args.tab_id);
+          await lifecycle.acquire(args.tab_id, leaseOptions(correlation));
           beforeUnloadTabs.set(args.tab_id, (beforeUnloadTabs.get(args.tab_id) ?? 0) + 1);
         }
         try {
           if (args.to.to === TARGET.URL) {
             fx.dispatched = true;
-            await chromeApi.tabs.update(args.tab_id, { url: args.to.url, active: true });
+            const updated = await chromeApi.tabs.update(args.tab_id, { url: args.to.url, active: true });
+            if (updated?.status === STATUS_COMPLETE && updated?.url !== args.to.url) {
+              await settleNavigation(args.tab_id, args.to.url, correlation);
+            }
           } else if (args.to.to === TARGET.BACK || args.to.to === TARGET.FORWARD) {
-            await traverseHistory(args.tab_id, args.to.to, fx);
+            await traverseHistory(args.tab_id, args.to.to, fx, correlation);
             await sleep(HISTORY_SETTLE_MS);
           } else {
             fx.dispatched = true;

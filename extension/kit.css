@@ -346,6 +346,7 @@ code.gl-inline { font: 0.9em var(--mono); color: var(--al); }
    --------------------------------------------------------------------------- */
 .gl-setup { position: relative; display: flex; flex-direction: column; min-height: 100%; }
 .gl-setup.gl-stage { min-height: 100vh; overflow: visible; }
+.text-large #setup-root .gl-setup.gl-stage { min-height: calc(100vh / 1.15); }
 .gl-setup__top { display: flex; align-items: center; padding: 18px 32px; border-bottom: 1px solid var(--line); }
 .gl-wordmark { font: 500 15px/1 var(--sans); letter-spacing: .01em; color: var(--ink); }
 /* The quiet link at the right of the top bar. */

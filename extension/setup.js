@@ -49,6 +49,21 @@
   let announceTimer = null;
   let latestSequence = 0;
   let appliedSequence = 0;
+  let pollTimer = null;
+
+  function isReady(model) {
+    return model?.state === STATE.MET;
+  }
+
+  function syncPolling() {
+    const shouldPoll = !document.hidden && !isReady(current);
+    if (shouldPoll && pollTimer === null) {
+      pollTimer = setInterval(() => { refresh(); }, POLL_MS);
+    } else if (!shouldPoll && pollTimer !== null) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
 
   function element(tag, className, text) {
     const node = document.createElement(tag);
@@ -277,6 +292,7 @@
     }
     current = model;
     signature = next;
+    syncPolling();
   }
 
   async function request(message) {
@@ -326,8 +342,14 @@
     chrome.runtime.onMessage.addListener((message) => {
       if (message?.kind === MESSAGE.UI_STATE_CHANGED) refresh();
     });
-    document.addEventListener("visibilitychange", () => { if (current) renderFallback(current); });
-    setInterval(refresh, POLL_MS);
+    document.addEventListener("visibilitychange", () => {
+      if (current) renderFallback(current);
+      syncPolling();
+      if (!document.hidden) refresh();
+    });
+    globalThis.addEventListener?.("focus", () => {
+      if (!document.hidden) refresh();
+    });
     await refresh();
   }
 
