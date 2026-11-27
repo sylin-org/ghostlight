@@ -22,12 +22,38 @@ Only `main` and `dev`, locally and on the remote (AGENTS.md, Branches). `main` h
 2.0.0 product and its public state (e789913b). `dev` holds all work toward the next release.
 Older branch heads are kept as `archive/` tags.
 
-## In flight: delight-2.1 (ADR-0208)
+## Landed on dev: delight-2.1 (ADR-0208)
 
-Opened 2026-11-27 ([BOOTSTRAP](tasks/delight-2.1/BOOTSTRAP.md),
+Opened and closed on `dev` on 2026-11-27 ([BOOTSTRAP](tasks/delight-2.1/BOOTSTRAP.md),
 [LEDGER](tasks/delight-2.1/LEDGER.md), [ADR-0208](adr/0208-delight-first-simplification.md)):
-holistic architecture, agent UX, human UX, and extension quality pass, retiring pre-2.0 (`1.x`)
-installation migration and removing schema and document bureaucracy.
+
+- **1.x migration retired.** Deleted `install/migration.rs`, `install/version_directories.rs`, and
+  retired Firefox/dev/1.x relay shims while keeping `crates/relay` and `crates/edge` frozen at
+  relay protocol 5.
+- **Model surface and document ergonomics.** Relaxed schema shapes that strict MCP clients rejected,
+  added recursive nested input normalization, `F1`-`F12` + `Insert` + chorded `strokes`, subtree
+  `root` on `browser_inspect` and `browser_find`, `offset` and `total_chars` paging on
+  `browser_read`, `submit_selector` on `browser_fill_form`, matched `target` return on
+  `browser_wait`, 30 s default budget + `"$prev"` + `flow_tab` tracking on `browser_flow`, child
+  `about:blank`/`about:srcdoc` authority inheritance from the nearest web-addressed ancestor, and
+  honest absence waits over readable documents.
+- **Core, desktop, workbench, and CLI.** Hardened Win32 ACE-to-SID bounds in `win-peer`, fixed
+  `bridge` `Sink` lifecycle with `Weak<Sink>`, fixed Windows Store AppContainer and `private_view`
+  false `native_host_unavailable` recovery, added screenshot and tab-close checks to policy replay,
+  blocked managed-policy sequence rollback from cache, moved the Windows file picker onto a worker
+  thread, cached diagnostics directory scans in `Live::refresh`, preserved `hosts.deny` and focus in
+  the Policy editor, fixed `Ctrl+K` search and accessibility gaps, and cleaned up CLI `--json`,
+  `--help`, `npx ghostlight` TTY behavior, and `scripts/get.ps1`.
+- **Extension (packaged files changed, freeze record regenerated).** Bounded child iframe setup,
+  added per-caller cancellation across `sessions.js` queues, fixed `tabs.js` pre-commit navigation
+  races, and replaced 1.5 s `setInterval` polling in `options.js` and `setup.js` with event-driven
+  renders. The next release will carry a new Chrome Web Store submission alongside the binary bump.
+- **Modularity.** Split `language/outcome.rs`, `assets/content.js`, `workbench/mod.rs`, and
+  `protocol4/wire.rs` into focused submodules and deduplicated `DescribeTargets` and recording
+  helpers in `work/`.
+- **Owed live checks.** Live Chrome for Testing (`tests/frame-browser-journey.mjs`,
+  `tests/nested-frame-browser-journey.mjs`) and deployed `~/.ghostlight` verification when the
+  owner chooses to deploy on this machine.
 
 ## Released in 2.0.3: the document seam (ADR-0207)
 
