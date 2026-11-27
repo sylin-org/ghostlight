@@ -51,9 +51,11 @@ use crate::workbench::{
     WorkbenchPresentationError, WorkbenchPresentationPort, WorkbenchTrayPort,
 };
 
-/// How long a link or a folder may take to open before the act counts as failed. A file dialog
-/// has no limit: it waits for the person.
+/// How long a link or a folder may take to open before the act counts as failed.
 const OPEN_PATIENCE: Duration = Duration::from_secs(10);
+
+/// How long a file dialog may wait for the person before timing out cleanly instead of hanging.
+const PICK_FILE_PATIENCE: Duration = Duration::from_secs(300);
 
 /// The service's one desktop place.
 #[derive(Default)]
@@ -508,7 +510,7 @@ impl WorkbenchNativeActs for ShellRoute {
                 let act = NativeAct::PickFile {
                     title: title.to_owned(),
                 };
-                match stream.ask(act, None)? {
+                match stream.ask(act, Some(PICK_FILE_PATIENCE))? {
                     ActOutcome::Picked { path } => Ok(Some(PathBuf::from(path))),
                     ActOutcome::Cancelled => Ok(None),
                     ActOutcome::Done | ActOutcome::Failed => Err(

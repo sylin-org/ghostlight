@@ -35,6 +35,18 @@
      */
     let draft = null;
     let applied = null;
+    let ruleKeySeq = 0;
+
+    const nextRuleKey = () => `r${++ruleKeySeq}`;
+
+    function nextRuleId(rules) {
+      let max = 0;
+      for (const rule of rules) {
+        const match = /^rule-(\d+)$/.exec(String(rule?.id ?? ""));
+        if (match) max = Math.max(max, Number(match[1]));
+      }
+      return `rule-${max + 1}`;
+    }
 
     /**
      * Draw the compiled policy.
@@ -171,13 +183,16 @@
      */
     function draftFrom(view) {
       const layer = view.layers.find((entry) => entry.kind === "user");
-      if (!layer) return { rules: [], settings: emptySettings(), dirty: false, open: true };
+      if (!layer) return { name: "Your rules", rules: [], settings: emptySettings(), dirty: false, open: true };
       return {
+        name: layer.policy_name || "Your rules",
         dirty: false,
         open: false,
         rules: layer.rules.map((rule) => ({
+          _key: nextRuleKey(),
           id: rule.id,
           hosts: rule.allow.join(", "),
+          deny: Array.isArray(rule.deny) ? rule.deny.join(", ") : "",
           description: rule.description || "",
           allowed: new Set(rule.allowed)
         })),
@@ -239,8 +254,31 @@
      * that is only ever authored as `false` (ADR-0122 A3), but a person should never have to hold
      * that inversion in their head to use the page. The startup choice branches to a closed select.
      */
+    function captureSettingFocus() {
+      const container = el["setting-groups"];
+      const active = document?.activeElement;
+      if (!active || !container?.contains?.(active)) return null;
+      if (active.dataset?.restriction !== undefined) {
+        return { attr: "data-restriction", value: active.dataset.restriction };
+      }
+      if (active.dataset?.settingChoice !== undefined) {
+        return { attr: "data-setting-choice", value: active.dataset.settingChoice };
+      }
+      return null;
+    }
+
+    function restoreSettingFocus(saved) {
+      if (!saved) return;
+      const target = [...(el["setting-groups"].querySelectorAll?.(`[${saved.attr}]`) ?? [])]
+        .find((node) => node.getAttribute?.(saved.attr) === saved.value
+          || (saved.attr === "data-restriction" && node.dataset?.restriction === saved.value)
+          || (saved.attr === "data-setting-choice" && node.dataset?.settingChoice === saved.value));
+      target?.focus?.({ preventScroll: true });
+    }
+
     function renderSettings() {
       if (!draft) return;
+      const savedFocus = captureSettingFocus();
       el["setting-groups"].innerHTML = SETTING_GROUPS.map((group, at) => {
         // What a group cannot promise leads it, under its heading, and each switch it covers is
         // described by it too.
@@ -253,6 +291,7 @@
       }).join("");
       el["sacred-hosts"].value = draft.settings.sacred;
       refreshSacred();
+      restoreSettingFocus(savedFocus);
     }
 
     /**
@@ -423,7 +462,65 @@
      * whose it is. Opening a line is what reveals detail, so the common case -- reading what
      * applies -- stays a single glance instead of a page of repeated headings.
      */
-    function renderRules() {
+    function captureRuleFocus() {
+      const container = el["rule-list"];
+      const active = document?.activeElement;
+      if (!active || !container?.contains?.(active)) return null;
+      const key = active.closest?.("[data-rule-key]")?.dataset?.ruleKey ?? active.dataset?.ruleToggle;
+      if (!key) return null;
+      if (active.dataset?.ruleToggle !== undefined) return { key, kind: "toggle" };
+      if (active.dataset?.ruleAction !== undefined) return { key, kind: "action", value: active.dataset.ruleAction };
+      if (active.dataset?.field !== undefined) {
+        return {
+          key,
+          kind: "field",
+          value: active.dataset.field,
+          selectionStart: active.selectionStart,
+          selectionEnd: active.selectionEnd,
+        };
+      }
+      if (active.dataset?.capability !== undefined) return { key, kind: "capability", value: active.dataset.capability };
+      return null;
+    }
+
+    function restoreRuleFocus(saved, previousIndex) {
+      if (!saved) return;
+      const container = el["rule-list"];
+      let card = container?.querySelector?.(`[data-rule-key="${saved.key}"]`);
+      if (!card) {
+        const toggles = [...(container?.querySelectorAll?.("[data-rule-toggle]") ?? [])];
+        const fallback = toggles[Math.min(previousIndex, toggles.length - 1)] ?? el["add-rule"];
+        fallback?.focus?.({ preventScroll: true });
+        return;
+      }
+      let target = null;
+      if (saved.kind === "toggle") target = card.querySelector?.("[data-rule-toggle]");
+      else if (saved.kind === "field") target = card.querySelector?.(`[data-field="${saved.value}"]`);
+      else if (saved.kind === "capability") target = card.querySelector?.(`[data-capability="${saved.value}"]`);
+      else if (saved.kind === "action") {
+        target = card.querySelector?.(`[data-rule-action="${saved.value}"]`);
+        if (target?.disabled) {
+          const sibling = saved.value === "up" ? "down" : saved.value === "down" ? "up" : null;
+          target = (sibling ? card.querySelector?.(`[data-rule-action="${sibling}"]`) : null)
+            ?? card.querySelector?.("[data-rule-toggle]");
+        }
+      }
+      target ??= card.querySelector?.("[data-rule-toggle]");
+      target?.focus?.({ preventScroll: true });
+      if (saved.kind === "field" && typeof saved.selectionStart === "number" && target?.setSelectionRange) {
+        try {
+          target.setSelectionRange(saved.selectionStart, saved.selectionEnd ?? saved.selectionStart);
+        } catch (_) {
+          // Non-selectable input types ignore selection ranges.
+        }
+      }
+    }
+
+    function renderRules({ suppressFocus = false } = {}) {
+      const savedFocus = suppressFocus ? null : captureRuleFocus();
+      const previousIndex = savedFocus && draft
+        ? draft.rules.findIndex((rule) => rule._key === savedFocus.key)
+        : 0;
       const organization = (applied?.layers ?? []).filter((layer) => layer.kind === "organization");
       const rows = organization.flatMap((layer) =>
         layer.rules.map((rule) => organizationRow(rule, layer)));
@@ -437,6 +534,7 @@
         renderSettings();
       }
       editorReady();
+      if (savedFocus) restoreRuleFocus(savedFocus, Math.max(0, previousIndex));
     }
 
     /** The sentence a rule reads as, which is the whole row when it is closed. */
@@ -476,14 +574,16 @@
     }
 
     function userRow(rule, index) {
-      const key = `mine:${index}`;
+      const key = rule._key;
       const open = opened.has(key);
       const capabilities = CAPABILITY_ORDER.filter((capability) => rule.allowed.has(capability));
-      const sentence = sentenceFor(splitHosts(rule.hosts), [], capabilities);
+      const allow = splitHosts(rule.hosts);
+      const deny = splitHosts(rule.deny);
+      const sentence = sentenceFor(allow, deny, capabilities);
       // A screen that cannot write the rules reads this person's own as it reads an organization's.
       if (!can(ACT.applyPolicy)) {
         return readOnlyRow(key, sentence, applied?.layers?.find((layer) => layer.kind === "user")?.title ?? "",
-          ruleDetail(rule.description, splitHosts(rule.hosts), [], rule.id ?? ""));
+          ruleDetail(rule.description, allow, deny, rule.id ?? ""));
       }
       const shadow = shadowedBy(index);
       return `<article class="rule rule-mine${open ? " open" : ""}${shadow ? " rule-inert" : ""}"`
@@ -513,6 +613,9 @@
         + `<input class="hosts" type="text" data-rule="${index}" data-field="hosts"`
         + ` value="${escapeHtml(rule.hosts)}" placeholder="example.com, *.example.com" spellcheck="false">`
         + `<span>agents may</span></div>`
+        + `<div class="rule-line"><span>Except</span>`
+        + `<input class="hosts rule-deny" type="text" data-rule="${index}" data-field="deny"`
+        + ` value="${escapeHtml(rule.deny || "")}" placeholder="admin.example.com (optional)" spellcheck="false"></div>`
         + `<div class="cap-boxes">${boxes}</div>`
         + (readback
           ? `<p class="readback">Matches ${escapeHtml(readback)}.</p>`
@@ -524,6 +627,7 @@
         + `<input class="why" type="text" data-rule="${index}" data-field="description"`
         + ` value="${escapeHtml(rule.description)}" placeholder="What is this rule for? (optional)" maxlength="200">`
         + `<button class="link-button" type="button" data-rule="${index}" data-rule-action="up"${index === 0 ? " disabled" : ""}>Move up</button>`
+        + `<button class="link-button" type="button" data-rule="${index}" data-rule-action="down"${index >= draft.rules.length - 1 ? " disabled" : ""}>Move down</button>`
         + `<button class="link-button" type="button" data-rule="${index}" data-rule-action="remove">Remove</button>`
         + `</div></div>`;
     }
@@ -531,12 +635,21 @@
     /** Which rows are open. Disposable view state, and the only thing this list remembers. */
     const opened = new Set();
 
+    function resolveRuleKey(key) {
+      if (typeof key === "string" && key.startsWith("mine:") && draft) {
+        const index = Number(key.slice(5));
+        if (Number.isInteger(index) && draft.rules[index]?._key) return draft.rules[index]._key;
+      }
+      return key;
+    }
+
     function toggleRule(key) {
-      if (opened.has(key)) opened.delete(key);
-      else opened.add(key);
-      renderRules();
-      if (opened.has(key)) {
-        el["rule-list"].querySelector(`[data-rule-key="${key}"] .hosts`)?.focus();
+      const targetKey = resolveRuleKey(key);
+      if (opened.has(targetKey)) opened.delete(targetKey);
+      else opened.add(targetKey);
+      renderRules({ suppressFocus: opened.has(targetKey) });
+      if (opened.has(targetKey)) {
+        el["rule-list"].querySelector(`[data-rule-key="${targetKey}"] .hosts`)?.focus();
       }
     }
 
@@ -576,13 +689,19 @@
       const rule = draft.rules[index];
       const patterns = splitHosts(rule.hosts);
       if (!patterns.length) return null;
+      const ruleDeny = splitHosts(rule.deny);
       for (let earlier = 0; earlier < index; earlier += 1) {
         const above = draft.rules[earlier];
         const covers = [...rule.allowed].every((capability) => above.allowed.has(capability));
         const hosts = splitHosts(above.hosts);
-        if (covers && patterns.every((pattern) => hosts.some((broad) => patternCovers(broad, pattern)))) {
-          return earlier + 1;
+        if (!covers || !patterns.every((pattern) => hosts.some((broad) => patternCovers(broad, pattern)))) {
+          continue;
         }
+        const aboveDeny = splitHosts(above.deny);
+        const carvedOut = aboveDeny.some((exc) =>
+          !ruleDeny.some((ownExc) => patternCovers(ownExc, exc))
+          && patterns.some((pattern) => patternCovers(pattern, exc) || patternCovers(exc, pattern)));
+        if (!carvedOut) return earlier + 1;
       }
       return null;
     }
@@ -595,11 +714,32 @@
     function documentBody(source) {
       const open = { ...OPEN_RULE, allowed: new Set(CAPABILITY_ORDER) };
       const rules = source.rules.length || !source.open ? source.rules : [open];
+      const usedIds = new Set();
+      let maxSuffix = 0;
+      for (const rule of rules) {
+        const match = /^rule-(\d+)$/.exec(String(rule?.id ?? ""));
+        if (match) maxSuffix = Math.max(maxSuffix, Number(match[1]));
+      }
+      const uniqueIdFor = (candidate) => {
+        if (candidate && /^[A-Za-z0-9._-]+$/.test(candidate) && !usedIds.has(candidate)) {
+          usedIds.add(candidate);
+          return candidate;
+        }
+        do {
+          maxSuffix += 1;
+          candidate = `rule-${maxSuffix}`;
+        } while (usedIds.has(candidate));
+        usedIds.add(candidate);
+        return candidate;
+      };
       return {
-        grants: rules.map((rule, index) => {
+        grants: rules.map((rule) => {
+          const hosts = { allow: splitHosts(rule.hosts) };
+          const deny = splitHosts(rule.deny);
+          if (deny.length) hosts.deny = deny;
           const grant = {
-            id: rule.id && /^[A-Za-z0-9._-]+$/.test(rule.id) ? rule.id : `rule-${index + 1}`,
-            hosts: { allow: splitHosts(rule.hosts) },
+            id: uniqueIdFor(rule.id),
+            hosts,
             allowed: CAPABILITY_ORDER.filter((capability) => rule.allowed.has(capability))
           };
           if (rule.description.trim()) grant.description = rule.description.trim();
@@ -622,7 +762,7 @@
       const unchanged = Boolean(user) && JSON.stringify(body) === JSON.stringify(documentBody(draftFrom(applied)));
       return JSON.stringify({
         schema: 4,
-        name: "Your rules",
+        name: draft.name || "Your rules",
         version: unchanged ? user.version : new Date().toISOString().slice(0, 10),
         grants: body.grants,
         config: body.config
@@ -649,12 +789,21 @@
     }
 
     function editRule(index, field, value) {
-      if (!draft?.rules[index]) return;
-      draft.rules[index][field] = value;
+      const rule = draft?.rules[index];
+      if (!rule) return;
+      rule[field] = value;
       draft.dirty = true;
       el["discard-policy"].hidden = false;
       editorReady();
-      if (field === "hosts") refreshRuleHints(index);
+      const card = el["rule-list"].querySelector(`[data-rule-key="${rule._key}"]`);
+      const header = card?.querySelector?.(".rule-sentence");
+      if (header) {
+        const capabilities = CAPABILITY_ORDER.filter((capability) => rule.allowed.has(capability));
+        header.innerHTML = sentenceFor(splitHosts(rule.hosts), splitHosts(rule.deny), capabilities);
+      }
+      if (field === "hosts" || field === "deny") {
+        for (let i = 0; i < draft.rules.length; i += 1) refreshRuleHints(i);
+      }
     }
 
     /**
@@ -664,9 +813,10 @@
      * depend on what was just typed are the only thing that changes while a person is typing.
      */
     function refreshRuleHints(index) {
-      const card = el["rule-list"].querySelector(`[data-rule-key="mine:${index}"]`);
-      if (!card) return;
       const rule = draft.rules[index];
+      if (!rule) return;
+      const card = el["rule-list"].querySelector(`[data-rule-key="${rule._key}"]`);
+      if (!card) return;
       const patterns = splitHosts(rule.hosts);
       const readback = card.querySelector(".readback");
       if (readback) {
@@ -675,6 +825,7 @@
         readback.classList.toggle("readback-empty", !text);
       }
       const shadow = shadowedBy(index);
+      card.classList?.toggle?.("rule-inert", Boolean(shadow));
       let note = card.querySelector(".rule-note");
       if (shadow && !note) {
         note = document.createElement("p");
@@ -698,16 +849,16 @@
     }
 
     function ruleAction(index, action) {
-      if (!draft) return;
+      if (!draft?.rules[index]) return;
       if (action === "remove") {
-        draft.rules.splice(index, 1);
-        opened.delete(`mine:${index}`);
-      }
-      if (action === "up" && index > 0) {
+        const [removed] = draft.rules.splice(index, 1);
+        if (removed) opened.delete(removed._key);
+      } else if (action === "up" && index > 0) {
         const [moved] = draft.rules.splice(index, 1);
         draft.rules.splice(index - 1, 0, moved);
-        opened.delete(`mine:${index}`);
-        opened.add(`mine:${index - 1}`);
+      } else if (action === "down" && index < draft.rules.length - 1) {
+        const [moved] = draft.rules.splice(index, 1);
+        draft.rules.splice(index + 1, 0, moved);
       }
       draft.dirty = true;
       renderRules();
@@ -715,23 +866,32 @@
 
     function addRule(seed) {
       if (!draft) return;
+      const key = nextRuleKey();
       draft.rules.push({
-        id: `rule-${draft.rules.length + 1}`,
+        _key: key,
+        id: nextRuleId(draft.rules),
         hosts: seed || "",
+        deny: "",
         description: "",
         allowed: new Set(["read"])
       });
       draft.dirty = true;
       // A rule you just asked for opens on its own; anything else is a second click for nothing.
-      opened.add(`mine:${draft.rules.length - 1}`);
-      renderRules();
-      const inputs = el["rule-list"].querySelectorAll(".hosts");
-      inputs[inputs.length - 1]?.focus();
+      opened.add(key);
+      renderRules({ suppressFocus: true });
+      el["rule-list"].querySelector(`[data-rule-key="${key}"] .hosts`)?.focus();
     }
 
     function discardDraft() {
       if (!applied) return;
+      const openIds = new Set((draft?.rules ?? [])
+        .filter((rule) => opened.has(rule._key) && rule.id)
+        .map((rule) => rule.id));
       draft = draftFrom(applied);
+      opened.clear();
+      for (const rule of draft.rules) {
+        if (rule.id && openIds.has(rule.id)) opened.add(rule._key);
+      }
       renderRules();
       previewCleared();
       el["editor-status"].textContent = "Back to the rules that are applied.";

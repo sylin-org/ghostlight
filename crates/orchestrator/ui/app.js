@@ -128,7 +128,16 @@ const icons = globalThis.GhostlightIcons.create({
   scope: document,
   load: (address) => transport.image(address)
 });
-new MutationObserver(() => icons.settle()).observe(document.body, { childList: true, subtree: true });
+new MutationObserver((mutations) => {
+  for (const mutation of mutations) {
+    for (const node of mutation.addedNodes) {
+      if (node.nodeType === 1) {
+        icons.settle();
+        return;
+      }
+    }
+  }
+}).observe(document.body, { childList: true, subtree: true });
 
 /*
  * The setup view.
@@ -504,6 +513,7 @@ async function applyPolicy() {
 }
 
 async function removePolicy() {
+  if (!(await view.confirmPolicyRemoval())) return;
   await writePolicy(() => transport.removePolicy(policyEtag), sayFailure);
 }
 
@@ -728,15 +738,21 @@ async function recheckFrom(button) {
   }
 }
 
+let searchTurn = 0;
+
 async function search(query) {
+  const turn = ++searchTurn;
   const trimmed = query.trim();
   if (!trimmed) {
-    view.searchResults([]);
+    view.clearSearchResults();
     return;
   }
   try {
-    view.searchResults(await transport.search(trimmed));
+    const hits = await transport.search(trimmed);
+    if (turn !== searchTurn) return;
+    view.searchResults(hits);
   } catch (error) {
+    if (turn !== searchTurn) return;
     view.searchFailed(failureWords(error));
   }
 }
@@ -976,12 +992,21 @@ function wire() {
     ["[data-continue]", (node) => { continueInWindow(node.dataset.address || undefined); }],
     ["[data-destination]", (node) => { openDestination(node.dataset.destination); }],
     ["[data-copy-connection]", (node) => { copyConnectionId(node.dataset.copyConnection); }],
-    // A hit goes where what it found is shown, and an action At a glance lists opens there.
+    // A hit goes where what it found is shown, and reveals the matching item where available.
     ["[data-search-view]", (node) => {
-      const where = parseAddress(node.dataset.searchView) ?? parseAddress(DEFAULT_VIEW);
+      const { searchView, searchId, searchKind, searchTitle } = node.dataset;
+      const where = parseAddress(searchView) ?? parseAddress(DEFAULT_VIEW);
       go(where.view, where.section ?? undefined);
       view.closePalette();
-      view.showAction(node.dataset.searchId);
+      if (searchKind === "installation") {
+        view.showAgent(searchId);
+      } else if (searchKind === "session") {
+        view.showGlanceAgent(searchId);
+      } else if ((searchKind === "history" || searchKind === "action") && !view.showAction(searchId)) {
+        const limit = globalThis.GhostlightWords?.FEED_LIMIT ?? 200;
+        const label = searchTitle || "That action";
+        view.toast(`${label} is older than the ${limit} recent actions shown here.`);
+      }
     }],
     // A click on the palette's backdrop, not inside its box, closes it.
     ["#palette", (node, event) => { if (event.target === node) view.closePalette(); }],

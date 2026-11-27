@@ -1106,6 +1106,19 @@
       paintConnections(lastConnections);
     }
 
+    /** Open the At a glance summary and select the agent card matching `sessionOrAgentId`. */
+    function showGlanceAgent(sessionOrAgentId) {
+      const session = sessionFor(sessionOrAgentId);
+      const agentId = session?.agent?.id ?? sessionOrAgentId;
+      if (!agentId) return;
+      glanceAgent = agentId;
+      openPage.add(GLANCE_KEY);
+      if (lastConnections) paintConnections(lastConnections);
+      const target = el.connections.querySelector(`#${GLANCE_CARD_ID}`)
+        ?? [...el.connections.querySelectorAll("[data-glance-agent]")].find((node) => node.dataset.glanceAgent === agentId);
+      target?.scrollIntoView?.({ block: "nearest" });
+    }
+
     function links() {
       el["about-links"].innerHTML = DESTINATIONS.map(([heading, rows]) => {
         const items = rows.map(([destination, title, blurb]) =>
@@ -1397,12 +1410,17 @@
         ? hits.map((hit) => {
           const second = rowBy(hit.detail, hit.timestamp_ms ? agoSaid(hit.timestamp_ms) : "");
           const outcome = OUTCOME_WORD[hit.outcome] ?? "";
-          return `<button class="hit" type="button" data-search-view="${escapeHtml(hit.view)}" data-search-id="${escapeHtml(hit.id)}">`
+          return `<button class="hit" type="button" data-search-view="${escapeHtml(hit.view)}" data-search-kind="${escapeHtml(hit.kind)}" data-search-id="${escapeHtml(hit.id)}" data-search-title="${escapeHtml(hit.title)}">`
             + `<span class="hit-kind">${escapeHtml(HIT_KIND[hit.kind] ?? words(hit.kind))}</span>`
             + `<span><strong>${escapeHtml(hit.title)}</strong><small>${escapeHtml(second)}</small></span>`
             + `<span class="hit-outcome${outcome ? ` ${escapeHtml(hit.outcome)}` : ""}">${escapeHtml(outcome)}</span></button>`;
         }).join("")
         : `<div class="palette-empty">${escapeHtml(SEARCH_FOUND_NOTHING)}</div>`;
+    }
+
+    /** Clear palette results cleanly when the search query is emptied. */
+    function clearSearchResults() {
+      el["palette-results"].innerHTML = "";
     }
 
     /** Say in the palette that the search failed, in `sentence`, never an exception's text. */
@@ -1441,6 +1459,15 @@
     function confirmFix(name, file) {
       const asked = confirmFixWords(name, file);
       return confirmHarnessChange(asked.title, asked.detail, asked.action);
+    }
+
+    /** Ask before deleting the person's own rules file. */
+    function confirmPolicyRemoval() {
+      return confirmHarnessChange(
+        "Remove your rules?",
+        "Ghostlight goes back to whatever applies without them. Nothing else changes.",
+        "Remove"
+      );
     }
 
     const answerConfirmation = (confirmed) => {
@@ -1513,13 +1540,13 @@
       hero, row, drop, promote, rebuildFeed, queueCount,
       context, closed, chip, reconnecting, leaving,
       band, collections, navigate, writeAddress, showing: () => current, showingSection: () => currentSection, toast,
-      showAgent,
+      showAgent, showGlanceAgent,
       policy, draftDocument, draftIsDirty, editRule, toggleCapability, ruleAction, addRule, toggleRule,
       setPermission, setChoice, setSacred,
       discardDraft, renderRules, previewResult, previewCleared, editorStatus,
       loadFailed, loaded,
-      openPalette, closePalette, paletteOpen, paletteQuery, searchResults, searchFailed, showAction,
-      confirmRemoval, confirmFix, answerConfirmation,
+      openPalette, closePalette, paletteOpen, paletteQuery, searchResults, clearSearchResults, searchFailed, showAction,
+      confirmRemoval, confirmFix, confirmPolicyRemoval, answerConfirmation,
       tickElapsed, tickAges, armCard
     });
   }

@@ -31,6 +31,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, TryLockError};
+use std::time::{Duration, Instant};
 
 use super::parts::{
     self, ActivityPart, ConnectionsPart, ControlsFacts, ControlsPart, HintedPart, OrganizationView,
@@ -45,7 +46,7 @@ use super::{
 use crate::browser::adapter::RuntimeControlState;
 use crate::browser::recovery::BrowserRecovery;
 use crate::browser::BrowserPort;
-use crate::diagnostics::DiagnosticsHub;
+use crate::diagnostics::{DiagnosticsHub, DiagnosticsReport};
 use crate::governance::effective::PolicyChip;
 use crate::governance::manifest::BrowserStartup;
 use crate::governance::{AuthoritySnapshot, GovernanceDiagnostics, GovernanceFacade};
@@ -347,6 +348,18 @@ fn count_connections<'a>(
     counts
 }
 
+/// How often background refreshes re-scan diagnostics disk usage when a screen is attached.
+const DIAGNOSTICS_REFRESH_INTERVAL: Duration = Duration::from_secs(10);
+
+/// Last observed diagnostics report and when it was read from disk.
+struct CachedDiagnostics {
+    report: DiagnosticsReport,
+    active: bool,
+    refreshed_at: Instant,
+}
+
+pub(super) type SseProbe = Arc<dyn Fn() -> bool + Send + Sync>;
+
 /// The live parts of one workbench.
 pub(super) struct Live {
     projection: WorkbenchProjection,
@@ -354,6 +367,8 @@ pub(super) struct Live {
     governance: GovernanceFacade,
     browser: Arc<dyn BrowserPort>,
     diagnostics: Arc<DiagnosticsHub>,
+    diagnostics_cache: Mutex<CachedDiagnostics>,
+    sse_probe: Mutex<Option<SseProbe>>,
     web: Arc<OnceLock<WebFacts>>,
     started_at_ms: u64,
     published: Mutex<Published>,
@@ -380,6 +395,11 @@ impl Live {
         web: Arc<OnceLock<WebFacts>>,
         harnesses: HarnessRegistry,
     ) -> Arc<Self> {
+        let initial_diagnostics = CachedDiagnostics {
+            report: diagnostics.report(),
+            active: diagnostics.directory().is_some(),
+            refreshed_at: Instant::now(),
+        };
         let live = Arc::new(Self {
             projection: projection.clone(),
             workspaces,
@@ -401,6 +421,8 @@ impl Live {
             governance,
             browser,
             diagnostics,
+            diagnostics_cache: Mutex::new(initial_diagnostics),
+            sse_probe: Mutex::new(None),
             web,
             started_at_ms: super::unix_ms(),
             published: Mutex::default(),
@@ -559,8 +581,15 @@ impl Live {
 
     /// The controls part of one look, as the window sees it.
     pub fn controls(&self, gathered: &Gathered) -> ControlsPart {
+        self.controls_with_report(gathered, &self.cached_diagnostics(false))
+    }
+
+    fn controls_with_report(
+        &self,
+        gathered: &Gathered,
+        report: &DiagnosticsReport,
+    ) -> ControlsPart {
         let facts = self.web.get();
-        let report = self.diagnostics.report();
         let user_home = parts::user_home();
         ControlsPart::of(&ControlsFacts {
             runtime_state: gathered.runtime_state,
@@ -569,10 +598,52 @@ impl Live {
                 watching: facts.watching.is_on(),
                 url: facts.address.url(),
             }),
-            diagnostics: &report,
+            diagnostics: report,
             counts: gathered.counts(),
             user_home: user_home.as_deref(),
         })
+    }
+
+    /// Attach a probe reporting whether at least one SSE client stream is currently open.
+    pub fn attach_sse_probe(&self, probe: SseProbe) {
+        *lock(&self.sse_probe) = Some(probe);
+    }
+
+    /// Update the cached diagnostics report after an explicit toggle, prune, or notification.
+    pub fn set_diagnostics_report(&self, report: DiagnosticsReport) {
+        {
+            let mut cached = lock(&self.diagnostics_cache);
+            cached.active = report.layer != "off";
+            cached.report = report;
+            cached.refreshed_at = Instant::now();
+        }
+        self.refresh();
+    }
+
+    fn sse_connected(&self) -> bool {
+        lock(&self.sse_probe).as_ref().is_some_and(|probe| probe())
+    }
+
+    /// Cached diagnostics report; scans disk again only when activation toggled or at most once
+    /// per [`DIAGNOSTICS_REFRESH_INTERVAL`] during background refreshes with a connected screen.
+    fn cached_diagnostics(&self, allow_periodic_refresh: bool) -> DiagnosticsReport {
+        let active = self.diagnostics.directory().is_some();
+        {
+            let cached = lock(&self.diagnostics_cache);
+            if cached.active == active
+                && !(allow_periodic_refresh
+                    && cached.refreshed_at.elapsed() >= DIAGNOSTICS_REFRESH_INTERVAL
+                    && self.sse_connected())
+            {
+                return cached.report.clone();
+            }
+        }
+        let report = self.diagnostics.report();
+        let mut cached = lock(&self.diagnostics_cache);
+        cached.report = report.clone();
+        cached.active = self.diagnostics.directory().is_some();
+        cached.refreshed_at = Instant::now();
+        report
     }
 
     /// The setup part of one look, as the window sees it.
@@ -772,7 +843,7 @@ impl Live {
                     self.projection
                         .publish(WorkbenchChange::ConnectionsChanged { connections });
                 }
-                let controls = self.controls(&gathered);
+                let controls = self.controls_with_report(&gathered, &self.cached_diagnostics(true));
                 if published.controls.as_ref() != Some(&controls) {
                     published.controls = Some(controls.clone());
                     self.projection.publish(WorkbenchChange::ControlsChanged {

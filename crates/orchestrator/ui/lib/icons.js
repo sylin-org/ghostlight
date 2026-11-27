@@ -20,38 +20,49 @@
   const { ICON_ATTRIBUTE } = globalThis.GhostlightWords;
   /** The selector of an image that waits for its source. */
   const WAITING = `img[${ICON_ATTRIBUTE}]:not([src])`;
+  /** How long a failed icon fetch waits before a later redraw retries it. */
+  const RETRY_AFTER_MS = 5000;
 
   /**
    * Images for the images below `scope`.
    *
    * `load(address)` answers a source an image can draw, or throws. A failure leaves the image on
-   * its tile and is not asked again, so a missing image costs nothing and never loops.
+   * its tile without permanently caching null, backing off before any later retry.
    */
   function create({ scope, load }) {
-    /** The source of each address that was loaded, or null for one that could not be. */
+    /** The source of each address that loaded cleanly. */
     const sources = new Map();
-    const asked = new Set();
+    const inFlight = new Set();
+    const retryAfter = new Map();
 
     /** Give every waiting image whose source is known that source, and ask for the ones that are not. */
     function settle() {
+      const now = Date.now();
       for (const image of scope.querySelectorAll(WAITING)) {
         const address = image.getAttribute(ICON_ATTRIBUTE);
         if (sources.has(address)) {
-          const source = sources.get(address);
-          if (source !== null) image.setAttribute("src", source);
-        } else {
+          image.setAttribute("src", sources.get(address));
+        } else if (!inFlight.has(address) && (retryAfter.get(address) ?? 0) <= now) {
           ask(address);
         }
       }
     }
 
     async function ask(address) {
-      if (asked.has(address)) return;
-      asked.add(address);
+      if (inFlight.has(address)) return;
+      inFlight.add(address);
       try {
-        sources.set(address, await load(address));
+        const dataUrl = await load(address);
+        if (dataUrl) {
+          sources.set(address, dataUrl);
+          retryAfter.delete(address);
+        } else {
+          retryAfter.set(address, Date.now() + RETRY_AFTER_MS);
+        }
       } catch {
-        sources.set(address, null);
+        retryAfter.set(address, Date.now() + RETRY_AFTER_MS);
+      } finally {
+        inFlight.delete(address);
       }
       settle();
     }

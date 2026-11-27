@@ -84,15 +84,15 @@ pub fn prepare_profile(directory: &Path) -> io::Result<()> {
 }
 
 /// Applies every webview setting that keeps the window on its page: new windows denied,
-/// downloads refused, no zoom hotkeys, no autofill, the clipboard on so the page can copy text,
-/// the night ground, and devtools only in debug builds. The caller adds the navigation rule. This
-/// is checked live, not in `cargo test`.
+/// downloads refused, zoom hotkeys enabled, no autofill, the clipboard on so the page can copy
+/// text, the night ground, and devtools only in debug builds. The caller adds the navigation rule.
+/// This is checked live, not in `cargo test`.
 pub fn harden(builder: WebViewBuilder<'_>) -> WebViewBuilder<'_> {
     builder
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_download_started_handler(|_, _| false)
         .with_devtools(cfg!(debug_assertions))
-        .with_hotkeys_zoom(false)
+        .with_hotkeys_zoom(true)
         .with_clipboard(true)
         .with_general_autofill_enabled(false)
         .with_background_color(GROUND)

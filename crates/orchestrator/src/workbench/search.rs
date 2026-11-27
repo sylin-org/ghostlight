@@ -13,6 +13,36 @@ use super::{parts, PageAddress, WorkbenchFacade};
 
 const SEARCH_LIMIT: usize = 100;
 
+const SEARCH_SETTINGS_SCREEN: words::SearchPage = words::SearchPage {
+    title: "Settings -- This screen",
+    detail: "Density, text size, and motion for this screen",
+};
+
+const SEARCH_SETTINGS_SHARING: words::SearchPage = words::SearchPage {
+    title: "Settings -- Sharing",
+    detail: "Letting other screens watch and copying the address",
+};
+
+const SEARCH_SETTINGS_BROWSER_WORK: words::SearchPage = words::SearchPage {
+    title: "Settings -- Browser work",
+    detail: "Pausing agents, resuming, and starting a new session",
+};
+
+const SEARCH_SETTINGS_NOTIFICATIONS: words::SearchPage = words::SearchPage {
+    title: "Settings -- Notifications",
+    detail: "System notifications and sending a test notice",
+};
+
+const SEARCH_SETTINGS_DIAGNOSTICS: words::SearchPage = words::SearchPage {
+    title: "Settings -- Diagnostics",
+    detail: "Process diagnostics logging and the log folder",
+};
+
+const SEARCH_ABOUT: words::SearchPage = words::SearchPage {
+    title: "About",
+    detail: "Version, connected counts, license, updates, guides, and support links",
+};
+
 impl WorkbenchFacade {
     /// Search what the window shows: its pages, the work in flight, the agents and browsers
     /// connected now, the agents on this computer, the browser-work setting, the checks, and the
@@ -37,6 +67,21 @@ impl WorkbenchFacade {
             (&words::SEARCH_STATUS, PageAddress::Status),
             (&words::SEARCH_POLICY, PageAddress::Policy),
             (&words::SEARCH_SETTINGS, PageAddress::Settings),
+            (&SEARCH_SETTINGS_SCREEN, PageAddress::SettingsScreen),
+            (&SEARCH_SETTINGS_SHARING, PageAddress::SettingsSharing),
+            (
+                &SEARCH_SETTINGS_BROWSER_WORK,
+                PageAddress::SettingsBrowserWork,
+            ),
+            (
+                &SEARCH_SETTINGS_NOTIFICATIONS,
+                PageAddress::SettingsNotifications,
+            ),
+            (
+                &SEARCH_SETTINGS_DIAGNOSTICS,
+                PageAddress::SettingsDiagnostics,
+            ),
+            (&SEARCH_ABOUT, PageAddress::About),
         ] {
             if hits.finds(&[page.title, page.detail]) {
                 hits.push(SearchHit::new(

@@ -161,6 +161,11 @@ impl EventHub {
         lock(&self.subscribers).clear();
     }
 
+    /// Whether at least one stream is currently open.
+    pub fn has_subscribers(&self) -> bool {
+        !lock(&self.subscribers).is_empty()
+    }
+
     /// How many streams are open for `context`.
     #[cfg(test)]
     pub fn open_streams(&self, context: WebContext) -> usize {

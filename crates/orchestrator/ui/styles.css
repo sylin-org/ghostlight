@@ -530,7 +530,8 @@ button.glance-chip[aria-expanded="true"] { border-color: var(--line-2); backgrou
   border: 1px solid var(--line-2); border-radius: 6px; background: rgba(0, 0, 0, .18); color: var(--ink); font-size: 12px;
 }
 .agents-search input::placeholder { color: var(--ink-4); }
-.agents-search input:focus { outline: 0; border-color: rgba(var(--argb), .5); }
+.agents-search input:focus { border-color: rgba(var(--argb), .5); }
+.agents-search input:focus:not(:focus-visible) { outline: 0; }
 .agents-search kbd { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); pointer-events: none; }
 .agents-search input:not(:placeholder-shown) + kbd { display: none; }
 /* Positioned so the screen-reader words inside each entry stay inside the rail's own scroll. */
@@ -923,7 +924,7 @@ kbd { padding: 2px 6px; border: 1px solid var(--line-2); border-radius: 4px; col
 .tcg .orb-trust { color: var(--a); }
 .tcg .card-rules { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink-3); }
 .tcg .card-foot { border-top: 1px solid var(--line-2); padding: 7px 0 9px; display: flex; align-items: center; gap: 8px; }
-.tcg .card-foot .flavor { font-size: 9.5px; font-style: italic; color: #6a6f80; }
+.tcg .card-foot .flavor { font-size: 9.5px; font-style: italic; color: var(--ink-4); }
 /* Sheen and foil. Both ride --mx/--my/--holo, which the pointer sets and releases. */
 .tcg .holo, .tcg .holo2 {
   position: absolute; inset: 0; z-index: 4; border-radius: 18px;
@@ -1035,7 +1036,8 @@ kbd { padding: 2px 6px; border: 1px solid var(--line-2); border-radius: 4px; col
   border: 1px solid var(--line-2); border-radius: 6px;
   background: rgba(0, 0, 0, .18); color: var(--ink); font: 400 12px/1 var(--mono);
 }
-.rule-detail input[type="text"]:focus { outline: 0; border-color: rgba(var(--argb), .5); }
+.rule-detail input[type="text"]:focus { border-color: rgba(var(--argb), .5); }
+.rule-detail input[type="text"]:focus:not(:focus-visible) { outline: 0; }
 .cap-boxes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .cap-box {
   display: inline-flex; align-items: center; gap: 6px;
@@ -1124,7 +1126,8 @@ kbd { padding: 2px 6px; border: 1px solid var(--line-2); border-radius: 4px; col
   border: 1px solid var(--line-2); border-radius: 6px;
   background: rgba(0, 0, 0, .18); color: var(--ink); font: 400 12px/1 var(--mono);
 }
-#sacred-hosts:focus { outline: 0; border-color: rgba(var(--argb), .5); }
+#sacred-hosts:focus { border-color: rgba(var(--argb), .5); }
+#sacred-hosts:focus:not(:focus-visible) { outline: 0; }
 
 /* One quiet composition row, with receipt and permission detail on demand. */
 .row-history { grid-column: 2 / -1; min-width: 0; }

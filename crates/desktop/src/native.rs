@@ -10,7 +10,9 @@
 //! An act is answered through a callback, because a file dialog is not always finished when it is
 //! asked for. On Linux the dialog is a GTK one that belongs to the event-loop thread, which must
 //! stay free to run GTK: the dialog is shown, the call returns, and the answer comes from the
-//! dialog's own response. Windows shows its dialog modally and answers before it returns.
+//! dialog's own response. On Windows the dialog runs on a dedicated worker thread and sends the
+//! chosen path back through the callback, so the window event loop never blocks while the dialog is
+//! open.
 //!
 //! The shell starts a process only while the session is not ending
 //! ([`Session::may_start_process`]), and a link or a folder is opened without a console
@@ -46,6 +48,10 @@ const SECURE_SCHEME: &str = "https://";
 /// The name of the thread that shows one notice, so a slow notification service never holds the
 /// window.
 const NOTICE_THREAD_NAME: &str = "ghostlight-desktop-notice";
+
+/// The name of the thread that runs a Windows file dialog off the event-loop thread.
+#[cfg(windows)]
+const FILE_DIALOG_THREAD_NAME: &str = "ghostlight-file-dialog";
 
 /// Name the process [`SHELL_APP_ID`]. Call it before any window is made. A refusal is one line on
 /// standard error, as every shell error is.
@@ -90,11 +96,11 @@ pub fn section_url(origin: &str, address: &str) -> Option<String> {
 
 /// Where the result of one act goes. It is called exactly once, on the thread that carried the
 /// act out, possibly after the call that started the act has returned.
-pub type Answer = Box<dyn FnOnce(ActOutcome)>;
+pub type Answer = Box<dyn FnOnce(ActOutcome) + Send>;
 
 /// Where the file the person chose goes, or `None` when they closed the dialog. Called exactly
-/// once, on the thread that asked, possibly after [`Computer::pick_file`] has returned.
-pub type Chosen = Box<dyn FnOnce(Option<PathBuf>)>;
+/// once, possibly on a worker thread after [`Computer::pick_file`] has returned.
+pub type Chosen = Box<dyn FnOnce(Option<PathBuf>) + Send>;
 
 /// What only this computer can do, as [`carry_out`] asks for it.
 pub trait Computer {
@@ -173,11 +179,25 @@ impl Computer for ThisComputer<'_> {
 
     #[cfg(windows)]
     fn pick_file(&self, title: &str, chosen: Chosen) {
-        let dialog = rfd::FileDialog::new().set_title(title);
-        chosen(match self.parent {
-            Some(parent) => dialog.set_parent(parent).pick_file(),
-            None => dialog.pick_file(),
-        });
+        use std::sync::{Arc, Mutex};
+
+        let title = title.to_owned();
+        let callback = Arc::new(Mutex::new(Some(chosen)));
+        let worker_callback = Arc::clone(&callback);
+        let spawned = std::thread::Builder::new()
+            .name(FILE_DIALOG_THREAD_NAME.to_owned())
+            .spawn(move || {
+                let picked = rfd::FileDialog::new().set_title(&title).pick_file();
+                if let Some(chosen) = worker_callback.lock().ok().and_then(|mut slot| slot.take()) {
+                    chosen(picked);
+                }
+            });
+        if let Err(error) = spawned {
+            eprintln!("ghostlight-desktop: {error}");
+            if let Some(chosen) = callback.lock().ok().and_then(|mut slot| slot.take()) {
+                chosen(None);
+            }
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -240,8 +260,7 @@ fn notify(title: &str, body: &str) -> Result<(), notify_rust::error::Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
-    use std::rc::Rc;
+    use std::sync::{Arc, Mutex};
 
     use super::*;
     use crate::session::fake::FakeSession;
@@ -250,30 +269,31 @@ mod tests {
     /// keeps the dialog's callback until the test finishes the dialog.
     #[derive(Default)]
     struct Recording {
-        asked: RefCell<Vec<String>>,
+        asked: Mutex<Vec<String>>,
         refuses: bool,
         chooses: Option<PathBuf>,
         defers: bool,
-        pending: RefCell<Option<Chosen>>,
+        pending: Mutex<Option<Chosen>>,
     }
 
     impl Computer for Recording {
         fn open_url(&self, url: &str) -> io::Result<()> {
-            self.asked.borrow_mut().push(format!("url {url}"));
+            self.asked.lock().unwrap().push(format!("url {url}"));
             self.answer()
         }
 
         fn open_folder(&self, path: &Path) -> io::Result<()> {
             self.asked
-                .borrow_mut()
+                .lock()
+                .unwrap()
                 .push(format!("folder {}", path.display()));
             self.answer()
         }
 
         fn pick_file(&self, title: &str, chosen: Chosen) {
-            self.asked.borrow_mut().push(format!("pick {title}"));
+            self.asked.lock().unwrap().push(format!("pick {title}"));
             if self.defers {
-                *self.pending.borrow_mut() = Some(chosen);
+                *self.pending.lock().unwrap() = Some(chosen);
             } else {
                 chosen(self.chooses.clone());
             }
@@ -295,14 +315,14 @@ mod tests {
         act: &NativeAct,
         session: &dyn Session,
         computer: &dyn Computer,
-    ) -> Rc<RefCell<Vec<ActOutcome>>> {
-        let outcomes = Rc::new(RefCell::new(Vec::new()));
-        let sink = Rc::clone(&outcomes);
+    ) -> Arc<Mutex<Vec<ActOutcome>>> {
+        let outcomes = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&outcomes);
         carry_out(
             act,
             session,
             computer,
-            Box::new(move |outcome| sink.borrow_mut().push(outcome)),
+            Box::new(move |outcome| sink.lock().unwrap().push(outcome)),
         );
         outcomes
     }
@@ -310,7 +330,7 @@ mod tests {
     /// The one outcome `act` is answered with straight away.
     fn outcome_of(act: &NativeAct, session: &dyn Session, computer: &dyn Computer) -> ActOutcome {
         let outcomes = answered(act, session, computer);
-        let outcomes = outcomes.borrow();
+        let outcomes = outcomes.lock().unwrap();
         assert_eq!(outcomes.len(), 1, "answered exactly once");
         outcomes[0].clone()
     }
@@ -397,7 +417,7 @@ mod tests {
         assert_eq!(outcome_of(&link, &session, &computer), ActOutcome::Done);
         assert_eq!(outcome_of(&folder, &session, &computer), ActOutcome::Done);
         assert_eq!(
-            *computer.asked.borrow(),
+            *computer.asked.lock().unwrap(),
             ["url https://example.com/a", "folder logs"]
         );
     }
@@ -437,7 +457,10 @@ mod tests {
         ] {
             assert_eq!(outcome_of(&act, &session, &computer), ActOutcome::Failed);
         }
-        assert!(computer.asked.borrow().is_empty(), "nothing was started");
+        assert!(
+            computer.asked.lock().unwrap().is_empty(),
+            "nothing was started"
+        );
 
         a_link_and_a_folder_are_opened_and_reported_done();
         an_open_the_computer_refuses_is_reported_failed();
@@ -460,7 +483,7 @@ mod tests {
             };
             assert_eq!(outcome_of(&act, &session, &computer), ActOutcome::Failed);
         }
-        assert!(computer.asked.borrow().is_empty());
+        assert!(computer.asked.lock().unwrap().is_empty());
     }
 
     fn a_picked_file_is_reported_with_its_path_and_a_closed_dialog_is_cancelled() {
@@ -478,7 +501,7 @@ mod tests {
                 path: "chosen.json".to_owned()
             }
         );
-        assert_eq!(*picks.asked.borrow(), ["pick Choose"]);
+        assert_eq!(*picks.asked.lock().unwrap(), ["pick Choose"]);
         assert_eq!(
             outcome_of(&act, &session, &Recording::default()),
             ActOutcome::Cancelled
@@ -499,17 +522,18 @@ mod tests {
         };
         let outcomes = answered(&act, &session, &computer);
         assert!(
-            outcomes.borrow().is_empty(),
+            outcomes.lock().unwrap().is_empty(),
             "the call returned with the dialog still open"
         );
         let chosen = computer
             .pending
-            .borrow_mut()
+            .lock()
+            .unwrap()
             .take()
             .expect("dialog is open");
         chosen(Some(PathBuf::from("later.json")));
         assert_eq!(
-            *outcomes.borrow(),
+            *outcomes.lock().unwrap(),
             [ActOutcome::Picked {
                 path: "later.json".to_owned()
             }]

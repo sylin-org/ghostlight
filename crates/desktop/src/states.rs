@@ -4,9 +4,9 @@
 //! When the shell has no workbench to show it says what is happening, in four states: Starting,
 //! Updating, Restarting and Stopped. This module holds the words of each state and the one
 //! built-in document that draws them. The document takes the state's words and buttons as
-//! parameters. It runs no script, loads nothing and registers no scheme: a button is a link to a
-//! fixed address, and [`navigation`] is the webview's whole navigation rule. A press is refused as
-//! a navigation and acted on by the shell, so the page needs no IPC handler.
+//! parameters, loads nothing and registers no scheme: each button carries its fixed destination and
+//! a minimal click listener triggers a navigation that [`navigation`] refuses and hands to the
+//! shell, so the page needs no IPC handler.
 //!
 //! The ground is the workbench ground, the type follows the workbench kit, the motion stops under
 //! the system's reduced-motion setting, and a forced-colors block hands every colour to the
@@ -54,7 +54,7 @@ const DOCUMENT: &str = r#"<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Ghostlight</title>
 <style>
 :root { color-scheme: dark; --bg: {ground}; --ink: {ink}; --ink-2: {ink_2}; --a: {accent}; --danger: {danger}; }
@@ -70,12 +70,13 @@ main { display: grid; justify-items: center; gap: 18px; padding: 24px; text-alig
 .stopped .mark { background: var(--danger); }
 h1 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 300; letter-spacing: -.01em; }
 .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-a.button {
+button.button {
   display: inline-block; padding: 5px 16px; border: 1px solid rgba(255, 255, 255, .14);
-  border-radius: 7px; color: var(--ink-2); text-decoration: none;
+  border-radius: 7px; background: transparent; color: var(--ink-2); font: inherit;
+  cursor: pointer; appearance: none;
 }
-a.button:hover { border-color: rgba(255, 255, 255, .22); color: var(--ink); background: rgba(255, 255, 255, .035); }
-a.button:focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
+button.button:hover { border-color: rgba(255, 255, 255, .22); color: var(--ink); background: rgba(255, 255, 255, .035); }
+button.button:focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
 @keyframes breathe { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) {
   .working .mark { animation: none; }
@@ -83,9 +84,9 @@ a.button:focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
 @media (forced-colors: active) {
   .mark, .stopped .mark { background: Highlight; forced-color-adjust: none; }
   h1 { color: CanvasText; }
-  a.button { border-color: ButtonBorder; color: ButtonText; }
-  a.button:hover { border-color: Highlight; background: Canvas; color: ButtonText; }
-  a.button:focus-visible { outline-color: Highlight; }
+  button.button { border-color: ButtonBorder; color: ButtonText; }
+  button.button:hover { border-color: Highlight; background: Canvas; color: ButtonText; }
+  button.button:focus-visible { outline-color: Highlight; }
 }
 </style>
 </head>
@@ -95,6 +96,7 @@ a.button:focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
 <h1>{words}</h1>
 <div class="buttons">{buttons}</div>
 </main>
+<script>document.addEventListener("click",function(e){var b=e.target&&e.target.closest("button[data-url]");if(b&&b.dataset.url)location.href=b.dataset.url;});</script>
 </body>
 </html>
 "#;
@@ -202,7 +204,7 @@ pub fn document(screen: StateScreen) -> String {
         .iter()
         .map(|button| {
             format!(
-                "<a class=\"button\" href=\"{}\">{}</a>",
+                "<button class=\"button\" type=\"button\" data-url=\"{}\">{}</button>",
                 button.address(),
                 escape(button.label())
             )
