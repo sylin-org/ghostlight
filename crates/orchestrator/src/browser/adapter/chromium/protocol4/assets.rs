@@ -18,7 +18,7 @@ use super::wire::Assets;
 const WORLD: &str = include_str!("assets/world.js");
 
 /// Every page source the include marker may name, by file name.
-const SOURCES: [(&str, &str); 5] = [
+const SOURCES: [(&str, &str); 8] = [
     ("page-shared.js", include_str!("assets/page-shared.js")),
     ("sensor.js", include_str!("assets/sensor.js")),
     (
@@ -26,6 +26,15 @@ const SOURCES: [(&str, &str); 5] = [
         include_str!("assets/presentation-css.js"),
     ),
     ("presentation.js", include_str!("assets/presentation.js")),
+    (
+        "content-semantics.js",
+        include_str!("assets/content-semantics.js"),
+    ),
+    (
+        "content-identity.js",
+        include_str!("assets/content-identity.js"),
+    ),
+    ("content-forms.js", include_str!("assets/content-forms.js")),
     ("content.js", include_str!("assets/content.js")),
 ];
 

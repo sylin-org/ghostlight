@@ -35,8 +35,10 @@ const CODES_OPEN: &str = "const ERROR_CODES = Object.freeze({";
 const PROBLEMS_OPEN: &str = "const FIELD_PROBLEMS = Object.freeze({";
 /// Where each of those frozen tables closes.
 const TABLE_CLOSE: &str = "});";
-/// How `content.js` tests the kind of the message it dispatches.
-const DISPATCH_TEST: &str = "message.kind === \"";
+/// Where `content.js` opens its table of dispatched world message handlers.
+const HANDLERS_OPEN: &str = "const HANDLERS = Object.freeze({";
+/// Where the `HANDLERS` table in `content.js` closes.
+const HANDLERS_CLOSE: &str = "\n  });";
 /// Where `content.js` opens its table of the routes a wrong-tool problem names.
 const ROUTES_OPEN: &str = "const WRONG_TOOL_ROUTES = Object.freeze({";
 /// Where `content.js` opens its list of the page areas an item can belong to.
@@ -662,8 +664,26 @@ fn quoted_after(source: &str, marker: &str) -> BTreeSet<String> {
         .collect()
 }
 
+fn handler_names(source: &str, open: &str, close: &str) -> BTreeSet<String> {
+    let start = source.find(open).expect("the opening marker") + open.len();
+    let end = start + source[start..].find(close).expect("the closing marker");
+    let mut names = BTreeSet::new();
+    for line in source[start..end].lines() {
+        let Some(rest) = line.strip_prefix("    ") else {
+            continue;
+        };
+        if rest.starts_with(' ') || rest.starts_with("//") || rest.starts_with('}') {
+            continue;
+        }
+        let rest = rest.strip_prefix("async ").unwrap_or(rest);
+        let name = rest.split('(').next().expect("a handler name").trim();
+        assert!(names.insert(name.to_owned()), "duplicate handler {name}");
+    }
+    names
+}
+
 fn content_js_dispatches_exactly_the_kinds_the_service_builds() {
-    let dispatched = quoted_after(CONTENT_JS, DISPATCH_TEST);
+    let dispatched = handler_names(CONTENT_JS, HANDLERS_OPEN, HANDLERS_CLOSE);
     assert_eq!(dispatched, set(WorldKind::ALL.map(WorldKind::as_str)));
 }
 

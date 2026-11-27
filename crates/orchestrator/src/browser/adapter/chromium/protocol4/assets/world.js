@@ -49,7 +49,7 @@ const ERROR_CODES = Object.freeze({
   payloadMismatch: "payload_mismatch",
   pageException: "page_exception"
 });
-/*@include page-shared.js sensor.js presentation-css.js presentation.js content.js*/
+/*@include page-shared.js sensor.js presentation-css.js presentation.js content-semantics.js content-identity.js content-forms.js content.js*/
 const failure = (e) => {
   const known = Object.values(ERROR_CODES).includes(e?.code);
   const error = { code: known ? e.code : ERROR_CODES.pageException, message: shared.bounded(e?.message ?? e, 500) };

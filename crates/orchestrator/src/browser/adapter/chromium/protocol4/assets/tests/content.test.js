@@ -3116,7 +3116,13 @@ test("a pre-effect refusal in a multi-field fill leaves the earlier fields alone
 
 test("the dispatched kinds equal the vocabulary's world kinds exactly", () => {
   const source = bundle.read("content.js");
-  const dispatched = [...source.matchAll(/message\.kind === "([a-z_]+)"/g)].map((match) => match[1]);
+  const open = "const HANDLERS = Object.freeze({";
+  const start = source.indexOf(open);
+  assert.notEqual(start, -1, "content.js defines HANDLERS");
+  const end = source.indexOf("\n  });", start + open.length);
+  assert.notEqual(end, -1, "HANDLERS closes cleanly");
+  const table = source.slice(start + open.length, end);
+  const dispatched = [...table.matchAll(/^    (?:async )?([a-z_]+)\(/gm)].map((match) => match[1]);
   assert.equal(new Set(dispatched).size, dispatched.length, "no kind is dispatched twice");
   assert.deepEqual([...dispatched].sort(), [...vocabulary.world_message_kinds].sort());
 });
