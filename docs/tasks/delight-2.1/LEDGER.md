@@ -5,10 +5,14 @@ Governed by [BOOTSTRAP.md](BOOTSTRAP.md) and
 
 ## RESUME HERE
 
-- **State**: Closed 2026-11-27 on `dev`. Wave 1 and Wave 2 are landed and verified (`463 / 500`
-  Rust tests, 534 extension tests, 275 page-asset tests, 16 guard tests, 211 workbench tests,
-  7 end-to-end process and surface journeys, repository integrity, and public-surface guards all
-  green). Packaged `extension/` files changed (`extension/lib/sessions.js`,
+- **State**: Closed and deployed live on `dev` (2026-11-27). Wave 1 and Wave 2 are landed,
+  deployed in place via `scripts/dev-loop.ps1`, and verified live (`463 / 500` Rust tests, 534
+  extension tests, 275 page-asset tests, 16 guard tests, 211 workbench tests, 7 isolated process
+  and surface journeys, `tests/live-journey.mjs` across all 23 tools on live Chrome, and all 8
+  `delight-2.1` live browser checks green). Live deployment caught and fixed `lean.rs` stripping
+  `status`/`effect`/`repeat_safe` from completed `browser_flow` step rows and updated stale
+  `recording_` handle references in `tests/live-journey.mjs` and `tests/installed-journey.mjs`.
+  Packaged `extension/` files changed (`extension/lib/sessions.js`,
   `extension/lib/primitives.js`, `extension/lib/tabs.js`, `extension/options.js`,
   `extension/setup.js`); `tests/golden/extension-2.0.0.files.sha256` is regenerated for the next
   Chrome Web Store submission. `crates/relay` and `crates/edge` stay untouched at relay protocol 5.

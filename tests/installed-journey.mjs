@@ -883,20 +883,19 @@ check("record", "(16) record: start, status, stop, return to client, download, a
   const tab = await t.openFixture("/upload");
   const tag = t.tag;
   const started = await t.succeed("browser_record", { action: "start", tab });
-  const recording = started.facts.recording;
-  assert.match(recording, /^recording_/, JSON.stringify(started.facts));
-  const status = await t.succeed("browser_record", { action: "status", recording });
+  assert.equal(started.facts.state, "recording", JSON.stringify(started.facts));
+  const status = await t.succeed("browser_record", { action: "status" });
   assert.ok(status.facts, JSON.stringify(status));
   await t.succeed("browser_hover", { tab, target: await t.targetNamed(tab, "Evidence file") });
   await t.succeed("browser_wait", { tab, condition: "duration", value: "1200" });
-  await t.succeed("browser_record", { action: "stop", recording });
-  const returned = await t.succeed("browser_record", { action: "save", recording }, { timeoutMs: 90000 });
+  await t.succeed("browser_record", { action: "stop" });
+  const returned = await t.succeed("browser_record", { action: "save" }, { timeoutMs: 90000 });
   assert.ok(returned.raw.content.some((item) => item.type === "image" && item.mimeType === "image/gif"), "no GIF came back to the client");
-  const downloaded = await t.succeed("browser_record", { action: "save", recording, download: true }, { timeoutMs: 90000 });
+  const downloaded = await t.succeed("browser_record", { action: "save", download: true }, { timeoutMs: 90000 });
   assert.ok(!downloaded.raw.content.some((item) => item.type === "image"), "a download must not return the image");
-  await t.succeed("browser_record", { action: "save", recording, target: await t.targetNamed(tab, "Evidence file") }, { timeoutMs: 90000 });
+  await t.succeed("browser_record", { action: "save", target: await t.targetNamed(tab, "Evidence file") }, { timeoutMs: 90000 });
   assert.equal(await t.evalIn(tag, "document.getElementById('file').files[0]?.type"), "image/gif");
-  await t.succeed("browser_record", { action: "discard", recording });
+  await t.succeed("browser_record", { action: "discard" });
 });
 
 check("diagnose", "(17) diagnose console and network on a logging page", async (t) => {

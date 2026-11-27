@@ -181,20 +181,10 @@ fn lean_envelope(envelope: &mut Value) {
         .and_then(|facts| facts.get_mut(STEPS))
         .and_then(Value::as_array_mut);
     for row in rows.into_iter().flatten() {
-        let step_result = row.get(STEP_RESULT).cloned();
         if let Some(row_fields) = row.as_object_mut() {
             omit(row_fields, &ROW_OMISSIONS);
             if row_fields.get("cause").is_some_and(Value::is_null) {
                 row_fields.remove("cause");
-            }
-            if let Some(result_fields) = step_result.as_ref().and_then(Value::as_object) {
-                for key in ["status", "effect", "repeat_safe"] {
-                    if row_fields.get(key) == result_fields.get(key)
-                        && result_fields.get(key).is_some()
-                    {
-                        row_fields.remove(key);
-                    }
-                }
             }
         }
         if let Some(result) = row.get_mut(STEP_RESULT) {
@@ -363,6 +353,9 @@ mod tests {
                     },
                     "steps": [{
                         "step": 1,
+                        "status": "succeeded",
+                        "effect": "none",
+                        "repeat_safe": true,
                         "result": {
                             "status": "succeeded",
                             "effect": "none",

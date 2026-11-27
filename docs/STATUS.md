@@ -51,9 +51,16 @@ Opened and closed on `dev` on 2026-11-27 ([BOOTSTRAP](tasks/delight-2.1/BOOTSTRA
 - **Modularity.** Split `language/outcome.rs`, `assets/content.js`, `workbench/mod.rs`, and
   `protocol4/wire.rs` into focused submodules and deduplicated `DescribeTargets` and recording
   helpers in `work/`.
-- **Owed live checks.** Live Chrome for Testing (`tests/frame-browser-journey.mjs`,
-  `tests/nested-frame-browser-journey.mjs`) and deployed `~/.ghostlight` verification when the
-  owner chooses to deploy on this machine.
+- **Deployed and checked live.** Deployed in place on the owner's Windows machine via
+  `scripts/dev-loop.ps1` (`Channel: development`); all 5 connected MCP clients and the connected
+  browser resumed across the swap, and `tests/live-journey.mjs` (all 23 tools, local fixtures, GIF
+  recording, and the live `sylin.org` framed form) plus the `delight-2.1` live browser checks
+  (`browser_flow` `"$prev"` + tab tracking, subtree `root`, `browser_read` `offset` paging,
+  `<button role="combobox">` widget routing, `submit_selector`, `text_absent`, `F2` + chorded
+  `strokes`, and `about:srcdoc` child inheritance) passed end to end.
+- **Owed live checks.** Chrome for Testing isolated extension journeys (`tests/frame-browser-journey.mjs`,
+  `tests/nested-frame-browser-journey.mjs`) and unpacked reload of `extension/` if exercising the
+  updated service-worker queue cancellation before the next store submission.
 
 ## Released in 2.0.3: the document seam (ADR-0207)
 

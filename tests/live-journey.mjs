@@ -362,17 +362,17 @@ try {
   await succeed("browser_scroll", { tab: localTab, target: target("Keyboard draft") });
   check("tab zoom and scrolling change the visible browser state");
 
-  const recording = (await succeed("browser_record", { tab: localTab, action: "start" })).facts.recording;
-  assert.ok(recording);
+  const startedRecording = await succeed("browser_record", { tab: localTab, action: "start" });
+  assert.equal(startedRecording.facts.state, "recording");
   try {
     await succeed("browser_scroll", { tab: localTab, direction: "down", amount: "small" });
     await succeed("browser_wait", { tab: localTab, condition: "duration", value: "1200" });
-    await succeed("browser_record", { recording, action: "stop" });
-    const saved = await request("tools/call", { name: "browser_record", arguments: { recording, action: "save" } }, 45000);
+    await succeed("browser_record", { action: "stop" });
+    const saved = await request("tools/call", { name: "browser_record", arguments: { action: "save" } }, 45000);
     assert.equal(structured(saved).status, "succeeded");
     const gif = saved.result.content.find(item => item.type === "image" && item.mimeType === "image/gif");
     assert.ok(gif); assert.match(Buffer.from(gif.data, "base64").subarray(0, 6).toString(), /^GIF8[79]a$/);
-  } finally { await succeed("browser_record", { recording, action: "discard" }); }
+  } finally { await succeed("browser_record", { action: "discard" }); }
   check("browser-owned recording returns a GIF and discards captured bytes");
   await succeed("browser_navigate", { tab: localTab, url: `http://localhost:${localPort}/` });
   await succeed("browser_history", { tab: localTab, action: "back" });
