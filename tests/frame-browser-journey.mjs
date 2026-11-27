@@ -303,8 +303,10 @@ try {
   assert.equal(result.status, "succeeded", JSON.stringify(result)); assert.equal(result.facts.matches.length, 0, JSON.stringify(result));
   assert.equal(result.facts.coverage.excluded_documents, 1); check("denied-only match yields scoped empty search");
   result = await call("browser_wait", { tab, condition: "text_absent", value: "Project name", timeout_ms: 100 });
-  assert.equal(result.status, "failed", JSON.stringify(result)); assert.equal(result.facts.coverage?.excluded_documents, 1, JSON.stringify(result));
-  check("absence across excluded content remains unproven");
+  assert.equal(result.status, "succeeded", JSON.stringify(result));
+  assert.equal(result.facts.satisfied, true, JSON.stringify(result));
+  assert.equal(result.facts.coverage?.excluded_documents, 1, JSON.stringify(result));
+  check("absence across inspected content succeeds with coverage qualification");
   result = await call("browser_read", { tab, max_chars: 500 });
   assert.equal(result.facts.coverage.limited_by_size, true); assert.equal(result.facts.coverage.excluded_documents, 1);
   check("size ceiling and policy exclusion remain separate");
@@ -381,6 +383,11 @@ try {
   assert.equal(result.status, "blocked", JSON.stringify(result)); assert.equal(result.effect, "none");
   check("complete screenshot coordinates do not grant action inside an excluded document");
   await rawPage(`${frameElement}.src='about:blank'; true`); await delay(200);
+  result = await call("browser_read", { tab });
+  assert.equal(result.status, "succeeded", JSON.stringify(result));
+  assert.equal(result.facts.coverage?.excluded_documents ?? 0, 0); assert.equal(result.facts.coverage?.unavailable_documents ?? 0, 0);
+  check("about:blank child frame inherits parent authority without unavailable coverage");
+  await rawPage(`${frameElement}.src='data:text/html,opaque'; true`); await delay(200);
   result = await call("browser_read", { tab });
   assert.equal(result.status, "succeeded", JSON.stringify(result));
   assert.equal(result.facts.coverage.excluded_documents, 0); assert.equal(result.facts.coverage.unavailable_documents, 1);

@@ -55,7 +55,10 @@ pub use choices::{
     OnError, PointerButton, RecordAction, ScrollAmount, ScrollDirection,
 };
 pub use decode::{base64_decoded_len, decode, decode_reading};
-pub(crate) use decode::{decode_flow_step, SCROLL_AMOUNT_DEFAULT, SCROLL_DIRECTION_DEFAULT};
+pub(crate) use decode::{
+    decode_flow_step, split_stroke, DecodedCall, PREV_STEP_REF, SCROLL_AMOUNT_DEFAULT,
+    SCROLL_DIRECTION_DEFAULT,
+};
 use decode::{HISTORY_RELOAD, WHEEL_DIRECTIONS};
 pub use handle::HandleKind;
 pub use operation::*;
@@ -131,6 +134,7 @@ const NAMED_KEYS: &[&str] = &[
     "Escape",
     "Backspace",
     "Delete",
+    "Insert",
     "ArrowUp",
     "ArrowDown",
     "ArrowLeft",
@@ -140,6 +144,18 @@ const NAMED_KEYS: &[&str] = &[
     "PageUp",
     "PageDown",
     "Space",
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
 ];
 
 /// A model-language validation failure before work starts.
@@ -227,16 +243,26 @@ mod tests {
             backward.is_ok(),
             "a backward reference decodes: {backward:?}"
         );
+        let prev = decode(
+            "browser_flow",
+            json!({"steps":[
+                {"tool":"browser_find","arguments":{"text":"Next"}},
+                {"tool":"browser_click","arguments":{"target":{"flow_ref":{"step":"$prev","pointer":"/facts/matches/0/target"}}}}
+            ]}),
+        );
+        assert!(prev.is_ok(), "a $prev reference decodes: {prev:?}");
 
         let reference = |step: &str, pointer: &str| json!({"max_chars":{"flow_ref":{"step":step,"pointer":pointer}}});
         for steps in [
             json!([{"id":"","tool":"browser_tabs"}]),
+            json!([{"id":"$prev","tool":"browser_tabs"}]),
             json!([{"tool":"browser_tabs"},{"id":"step_1","tool":"browser_tabs"}]),
             json!([
                 {"id":"dup","tool":"browser_tabs","arguments":{"action":"list"}},
                 {"id":"dup","tool":"browser_read","arguments":{}}
             ]),
             json!([{"tool":"browser_tabs","typo":true}]),
+            json!([{"id":"a","tool":"browser_read","arguments":reference("$prev", "/x")}]),
             json!([
                 {"id":"a","tool":"browser_read","arguments":reference("b", "/x")},
                 {"id":"b","tool":"browser_tabs","arguments":{"action":"list"}}
@@ -318,7 +344,8 @@ mod tests {
         ];
         for (tool, arguments, expected) in rows {
             let operation = decode_flow_step(tool, arguments.clone(), Some(flow_tab))
-                .unwrap_or_else(|error| panic!("{tool} {arguments}: {error}"));
+                .unwrap_or_else(|error| panic!("{tool} {arguments}: {error}"))
+                .operation;
             assert_eq!(tab_of(&operation), expected, "{tool} {arguments}");
         }
     }
@@ -369,6 +396,7 @@ mod tests {
             direction_of(
                 decode_flow_step("browser_scroll", wheel.clone(), Some("tab_x"))
                     .expect("a wheel step decodes")
+                    .operation
             ),
             Some(SCROLL_DIRECTION_DEFAULT)
         );

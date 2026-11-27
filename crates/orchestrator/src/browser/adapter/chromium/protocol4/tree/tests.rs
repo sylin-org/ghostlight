@@ -87,12 +87,18 @@ fn an_inventory_becomes_one_tree_in_document_order_with_only_web_pages_addressab
 
     let mut blocked = frame("B", "b1", Some("T"), "https://b.test/");
     blocked.unreachable = true;
+    let mut blocked_blank = frame("U", "u1", Some("T"), "about:blank");
+    blocked_blank.unreachable = true;
     let pages = FrameTree::describe(&inventory(
         vec![
             frame("T", "t1", None, "HTTPS://top.test/"),
             frame("A", "a1", Some("T"), "about:blank"),
+            frame("A1", "a2", Some("A"), "ABOUT:SRCDOC#nested"),
             blocked,
+            blocked_blank,
             frame("C", "c1", Some("T"), "http://c.test/"),
+            frame("D", "d1", Some("T"), "data:text/html,opaque"),
+            frame("D1", "d2", Some("D"), "about:blank"),
         ],
         &[],
     ))
@@ -100,13 +106,36 @@ fn an_inventory_becomes_one_tree_in_document_order_with_only_web_pages_addressab
     .tree;
     for (id, addressable) in [
         ("T.t1", true),
-        ("A.a1", false),
+        ("A.a1", true),
+        ("A1.a2", true),
         ("B.b1", false),
+        ("U.u1", false),
         ("C.c1", true),
+        ("D.d1", false),
+        ("D1.d2", false),
     ] {
         assert_eq!(pages.supported_ref(id).is_some(), addressable, "{id}");
         assert!(pages.real_ref(id).is_some(), "{id} is still in the tree");
     }
+
+    let top_blank = FrameTree::describe(&inventory(
+        vec![
+            frame("T", "t1", None, "about:blank"),
+            frame("A", "a1", Some("T"), "about:blank"),
+        ],
+        &[],
+    ))
+    .unwrap()
+    .tree;
+    assert_eq!(top_blank.supported_ref("T.t1"), None);
+    assert_eq!(top_blank.supported_ref("A.a1"), None);
+    assert!(inheritable_blank("about:blank"));
+    assert!(inheritable_blank("ABOUT:BLANK#frag"));
+    assert!(inheritable_blank("about:srcdoc"));
+    assert!(inheritable_blank("About:SrcDoc#top"));
+    assert!(!inheritable_blank("about:blank?q=1"));
+    assert!(!inheritable_blank("about:blankfoo"));
+    assert!(!inheritable_blank("data:text/html,opaque"));
 
     an_inventory_that_is_not_one_tree_places_what_reaches_the_top();
 }

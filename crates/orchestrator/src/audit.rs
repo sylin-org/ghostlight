@@ -641,6 +641,7 @@ mod tests {
             "none",
             &Outcome::TextRead {
                 words: 3,
+                truncated: false,
                 host: Some("example.com".into()),
             }
             .audit(),

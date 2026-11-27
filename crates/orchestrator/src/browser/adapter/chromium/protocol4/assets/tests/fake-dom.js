@@ -139,6 +139,12 @@ function createFakeDom({ top = true } = {}) {
     querySelectorAll(selector) { return descendantsOf(this, selector); }
   }
 
+  class StyleDeclaration {
+    setProperty(name, value, _priority) {
+      this[name] = value;
+    }
+  }
+
   class HTMLElement {
     constructor(tagName = "DIV") {
       this.nodeType = 1;
@@ -156,7 +162,7 @@ function createFakeDom({ top = true } = {}) {
       this.clientHeight = 30;
       this.events = [];
       this.listeners = new Map();
-      this.style = {};
+      this.style = new StyleDeclaration();
       this.id = "";
       this.textContent = "";
       this.parentNode = null;

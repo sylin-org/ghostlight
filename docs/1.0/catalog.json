@@ -101,9 +101,7 @@
           "type": "integer"
         },
         "url": {
-          "format": "uri",
           "maxLength": 4096,
-          "pattern": "^https?://",
           "type": "string"
         }
       },
@@ -241,7 +239,6 @@
     "name": "browser_read",
     "description": "Read visible page text, including open shadow roots and frames, or one target. To act, get handles from browser_inspect or browser_find.",
     "inputSchema": {
-      "additionalProperties": false,
       "examples": [
         {},
         {
@@ -263,6 +260,12 @@
             "article"
           ],
           "type": "string"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Character offset to continue reading.",
+          "minimum": 0,
+          "type": "integer"
         },
         "tab": {
           "description": "Omit when unambiguous.",
@@ -300,7 +303,6 @@
     "name": "browser_inspect",
     "description": "Inspect controls or page structure for fresh target_ handles. Scope document returns the outline as a bounded tree, without handles. Form controls also carry their value and what they accept: options, type, limits, hint and group.",
     "inputSchema": {
-      "additionalProperties": false,
       "examples": [
         {},
         {
@@ -322,14 +324,13 @@
           "type": "integer"
         },
         "root": {
-          "description": "Subtree root for document scope.",
+          "description": "Subtree root.",
           "maxLength": 160,
           "pattern": "^target_.+$",
           "type": "string"
         },
         "scope": {
-          "default": "controls",
-          "description": "document: a {kind, label, children} tree, a snapshot handle, and a diff against the previous snapshot when root and max_depth match.",
+          "description": "controls (the default); document: a {kind, label, children} tree, a snapshot handle, and a diff against the previous snapshot when root and max_depth match.",
           "enum": [
             "controls",
             "structure",
@@ -369,7 +370,6 @@
     "name": "browser_find",
     "description": "Find targets by visible or accessible text and get fresh target_ handles. Fastest when you know the label. Option text finds its dropdown.",
     "inputSchema": {
-      "additionalProperties": false,
       "examples": [
         {
           "text": "Submit"
@@ -381,6 +381,12 @@
           "maximum": 50,
           "minimum": 1,
           "type": "integer"
+        },
+        "root": {
+          "description": "Subtree root.",
+          "maxLength": 160,
+          "pattern": "^target_.+$",
+          "type": "string"
         },
         "scope": {
           "default": "any",
@@ -429,9 +435,8 @@
   },
   {
     "name": "browser_screenshot",
-    "description": "Capture the viewport, full page, one target, or a magnified region; returns a view_ handle for coordinate calls.",
+    "description": "Capture the viewport, full page, one target, or a magnified region; returns a view_ handle for coordinate calls and an image_ handle in facts.image for browser_upload.source_image.",
     "inputSchema": {
-      "additionalProperties": false,
       "examples": [
         {},
         {
@@ -527,11 +532,7 @@
       "properties": {
         "button": {
           "default": "primary",
-          "enum": [
-            "primary",
-            "middle",
-            "secondary"
-          ],
+          "description": "primary (or left), secondary (or right), or middle.",
           "type": "string"
         },
         "click_count": {
@@ -560,20 +561,14 @@
               "type": "string"
             }
           },
-          "required": [
-            "condition"
-          ],
+          "required": [],
           "type": "object"
         },
         "modifiers": {
           "default": [],
+          "description": "Alt (opt/option), Control (ctrl), Meta (cmd/command/win/super), or Shift.",
           "items": {
-            "enum": [
-              "Alt",
-              "Control",
-              "Meta",
-              "Shift"
-            ]
+            "type": "string"
           },
           "type": "array",
           "uniqueItems": true
@@ -821,7 +816,7 @@
   },
   {
     "name": "browser_fill_form",
-    "description": "Fill 1 to 30 fields in one call; needs write even for unsent drafts. Nothing submits unless submit_target names the control. A value a control cannot take is refused before any field changes, with what it accepts. For credentials, set user_authorized_credentials only on the user's explicit instruction.",
+    "description": "Fill 1 to 30 fields in one call; needs write even for unsent drafts. Nothing submits unless submit_target or submit_selector names the control. A value a control cannot take is refused before any field changes, with what it accepts. For credentials, set user_authorized_credentials only on the user's explicit instruction.",
     "inputSchema": {
       "additionalProperties": false,
       "examples": [
@@ -855,9 +850,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "condition"
-          ],
+          "required": [],
           "type": "object"
         },
         "fields": {
@@ -941,6 +934,44 @@
           "minItems": 1,
           "type": "array"
         },
+        "submit_selector": {
+          "additionalProperties": false,
+          "description": "Lookup needs read.",
+          "properties": {
+            "exact": {
+              "default": false,
+              "type": "boolean"
+            },
+            "name": {
+              "description": "Accessible name, case-insensitive substring unless exact.",
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "role": {
+              "enum": [
+                "button",
+                "link",
+                "checkbox",
+                "radio",
+                "textbox",
+                "searchbox",
+                "combobox",
+                "listbox",
+                "slider",
+                "spinbutton",
+                "tab",
+                "menuitem",
+                "option"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
         "submit_target": {
           "description": "Clicked after filling; may cause an external effect.",
           "maxLength": 160,
@@ -1022,9 +1053,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "condition"
-          ],
+          "required": [],
           "type": "object"
         },
         "focused": {
@@ -1157,26 +1186,20 @@
               "type": "string"
             }
           },
-          "required": [
-            "condition"
-          ],
+          "required": [],
           "type": "object"
         },
         "key": {
-          "description": "A character, a named key (Enter, Tab, Escape, Backspace, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown, Space), a chord like ctrl+a, or keys separated by spaces.",
+          "description": "A character, a named key (Enter, Tab, Escape, Backspace, Delete, Insert, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown, Space, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12), a chord like ctrl+a, or keys separated by spaces.",
           "maxLength": 200,
           "minLength": 1,
           "type": "string"
         },
         "modifiers": {
           "default": [],
+          "description": "Alt (opt/option), Control (ctrl), Meta (cmd/command/win/super), or Shift.",
           "items": {
-            "enum": [
-              "Alt",
-              "Control",
-              "Meta",
-              "Shift"
-            ]
+            "type": "string"
           },
           "type": "array",
           "uniqueItems": true
@@ -1189,7 +1212,7 @@
           "type": "integer"
         },
         "strokes": {
-          "description": "Replaces key.",
+          "description": "Replaces key; each entry may be a key or chord like ctrl+a.",
           "items": {
             "maxLength": 200,
             "minLength": 1,
@@ -1310,7 +1333,6 @@
     "name": "browser_wait",
     "description": "Wait for one observable page condition. A false condition is a failed result, not an unknown effect.",
     "inputSchema": {
-      "additionalProperties": false,
       "examples": [
         {},
         {
@@ -1702,6 +1724,27 @@
               "tool": "browser_read"
             }
           ]
+        },
+        {
+          "steps": [
+            {
+              "arguments": {
+                "text": "Next"
+              },
+              "tool": "browser_find"
+            },
+            {
+              "arguments": {
+                "target": {
+                  "flow_ref": {
+                    "pointer": "/facts/matches/0/target",
+                    "step": "$prev"
+                  }
+                }
+              },
+              "tool": "browser_click"
+            }
+          ]
         }
       ],
       "properties": {
@@ -1719,7 +1762,7 @@
             "additionalProperties": false,
             "properties": {
               "arguments": {
-                "description": "That tool's arguments. Any value may be a reference object: {\"flow_ref\":{\"step\":\"earlier_id\",\"pointer\":\"/facts/...\"}}.",
+                "description": "That tool's arguments. Any value may be a reference object: {\"flow_ref\":{\"step\":\"earlier_id\",\"pointer\":\"/facts/...\"}} (or \"$prev\" for the previous step).",
                 "type": "object"
               },
               "id": {
@@ -1748,7 +1791,7 @@
           "type": "string"
         },
         "timeout_ms": {
-          "default": 8000,
+          "default": 30000,
           "maximum": 30000,
           "minimum": 100,
           "type": "integer"
@@ -1830,7 +1873,6 @@
     "name": "browser_diagnose",
     "description": "Read opt-in console and network observations for a tab. Observation begins with the first call, so reload or reproduce to capture earlier activity. Sensitive request data is never collected.",
     "inputSchema": {
-      "additionalProperties": false,
       "examples": [
         {},
         {
@@ -1901,9 +1943,8 @@
   },
   {
     "name": "policy_explain",
-    "description": "Explain the authority in force: one line per capability with its deciding layer, the rules behind them, permanent ceilings, and each layer's document. Available under every authority; use it to learn why a call was refused or what is allowed.",
+    "description": "Explain the authority in force: one line per capability with its deciding layer, the rules behind them, and permanent ceilings. Available under every authority; use it to learn why a call was refused or what is allowed.",
     "inputSchema": {
-      "additionalProperties": false,
       "examples": [
         {}
       ],

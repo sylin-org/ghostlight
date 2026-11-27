@@ -320,6 +320,8 @@ pub struct ReadPage {
     pub mode: Option<ReadMode>,
     #[serde(default = "default_max_chars")]
     pub max_chars: usize,
+    #[serde(default)]
+    pub offset: usize,
     #[serde(default = "default_timeout")]
     pub timeout_ms: u64,
 }
@@ -355,7 +357,7 @@ pub struct InspectPage {
     pub tab: Option<String>,
     #[serde(default = "default_inspect_kind")]
     pub scope: InspectScope,
-    /// Optional subtree root for document scope.
+    /// Optional subtree root target.
     #[serde(default)]
     pub root: Option<String>,
     /// Optional bounded depth for document scope.
@@ -378,6 +380,9 @@ pub struct Find {
     pub tab: Option<String>,
     #[serde(default = "default_find_kind")]
     pub scope: FindScope,
+    /// Optional subtree root target.
+    #[serde(default)]
+    pub root: Option<String>,
     #[serde(default = "default_max_results")]
     pub max_results: usize,
     #[serde(default = "default_timeout")]
@@ -574,6 +579,8 @@ pub struct FillForm {
     pub tab: Option<String>,
     #[serde(default)]
     pub submit_target: Option<String>,
+    #[serde(default)]
+    pub submit_selector: Option<SemanticSelector>,
     /// Optional expectation checked after the applied effect.
     #[serde(default)]
     pub expect: Option<Postcondition>,
@@ -779,7 +786,7 @@ pub struct RunFlow {
     pub on_error: OnError,
     #[serde(default)]
     pub tab: Option<String>,
-    #[serde(default = "default_timeout")]
+    #[serde(default = "default_flow_timeout")]
     pub timeout_ms: u64,
 }
 
@@ -852,6 +859,9 @@ fn default_timeout() -> u64 {
 }
 fn default_fill_timeout() -> u64 {
     DEFAULT_FILL_TIMEOUT_MS
+}
+fn default_flow_timeout() -> u64 {
+    MAX_TIMEOUT_MS
 }
 fn default_record_timeout() -> u64 {
     DEFAULT_RECORD_TIMEOUT_MS

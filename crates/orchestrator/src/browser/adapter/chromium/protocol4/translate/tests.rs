@@ -194,6 +194,7 @@ fn a_strict_guard_mismatch_before_any_effect_is_a_page_change() {
                     tab_id: 12,
                     locator: None,
                     max_chars: 100,
+                    offset: 0,
                 },
             ),
         ),
@@ -282,6 +283,7 @@ fn nested_document_execution_is_a_protocol_failure_and_sends_nothing() {
             tab_id: 12,
             locator: None,
             max_chars: 10,
+            offset: 0,
         },
     );
     let describe = BrowserCommand::DescribeDocuments {
@@ -312,9 +314,11 @@ fn a_content_command_without_a_scope_is_a_protocol_error() {
             tab_id: 12,
             locator: None,
             max_chars: 10,
+            offset: 0,
         },
         BrowserCommand::Find {
             tab_id: 12,
+            locator: None,
             text: "Save".into(),
             kind: FindScope::Any,
             max_results: 5,
@@ -493,6 +497,7 @@ fn a_targeted_read_in_an_iframe_reports_the_tabs_url_and_host() {
                         tab_id: 12,
                         locator: Some(locator.into()),
                         max_chars: 100,
+                        offset: 0,
                     },
                 ),
             )
@@ -506,6 +511,7 @@ fn a_targeted_read_in_an_iframe_reports_the_tabs_url_and_host() {
             tab_id: 12,
             text: "Inside".into(),
             truncated: false,
+            total_chars: None,
             title: String::new(),
             url: TOP.into(),
         },
@@ -517,6 +523,7 @@ fn a_targeted_read_in_an_iframe_reports_the_tabs_url_and_host() {
             tab_id: 12,
             text: "Outside".into(),
             truncated: false,
+            total_chars: None,
             title: "Top page".into(),
             url: "https://example.com/moved".into(),
         },
@@ -537,6 +544,7 @@ fn a_document_change_on_a_one_locator_call_is_a_navigated_target() {
             tab_id: 12,
             locator: Some("C:c1:locator_a1_2".into()),
             max_chars: 100,
+            offset: 0,
         }),
         Err(BrowserError::stale(StaleReason::Navigated))
     );
@@ -569,6 +577,7 @@ fn a_document_change_on_a_one_locator_call_is_a_navigated_target() {
                         tab_id: 12,
                         locator: Some("C:c1:locator_a1_2".into()),
                         max_chars: 100,
+                        offset: 0,
                     },
                 ),
             ),
@@ -586,6 +595,7 @@ fn a_document_change_on_a_one_locator_call_is_a_navigated_target() {
         for command in [
             BrowserCommand::Find {
                 tab_id: 12,
+                locator: None,
                 text: "Save".into(),
                 kind: FindScope::Any,
                 max_results: 5,
@@ -594,6 +604,7 @@ fn a_document_change_on_a_one_locator_call_is_a_navigated_target() {
                 tab_id: 12,
                 mode: ReadMode::Article,
                 max_chars: 100,
+                offset: 0,
             },
             BrowserCommand::InspectTree {
                 tab_id: 12,

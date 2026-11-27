@@ -24,6 +24,16 @@ const RETIRED_TOOLS: &[(&str, &str)] = &[
     ),
 ];
 
+/// What `decode_flow_step` returns: the decoded operation and how its values were read.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct DecodedCall {
+    pub operation: Operation,
+    pub reading: Reading,
+}
+
+/// Relative reference to the immediately preceding flow step.
+pub(crate) const PREV_STEP_REF: &str = "$prev";
+
 /// Decode and validate one catalog invocation.
 pub fn decode(name: &str, input: Value) -> Result<Operation, LanguageError> {
     decode_reading(name, input).map(|(operation, _)| operation)
@@ -81,6 +91,7 @@ fn decode_tool(tool: Tool, input: Value) -> Result<Operation, LanguageError> {
                 "target",
                 "mode",
                 "max_chars",
+                "offset",
                 "timeout_ms",
             ],
             |value: &ReadPage| {
@@ -120,6 +131,7 @@ fn decode_tool(tool: Tool, input: Value) -> Result<Operation, LanguageError> {
                 "text",
                 "tab",
                 "scope",
+                "root",
                 "max_results",
                 "timeout_ms",
             ],
@@ -127,6 +139,7 @@ fn decode_tool(tool: Tool, input: Value) -> Result<Operation, LanguageError> {
                 validate_text(&value.text, SEARCH_TEXT_CHARS, "text")?;
                 validate_timeout(value.timeout_ms)?;
                 validate_optional_handle(value.tab.as_deref(), HandleKind::Tab)?;
+                validate_optional_handle(value.root.as_deref(), HandleKind::Target)?;
                 validate_within(value.max_results, FIND_RESULTS, "max_results")?;
                 Ok(())
             },
@@ -207,6 +220,7 @@ fn decode_tool(tool: Tool, input: Value) -> Result<Operation, LanguageError> {
                 "fields",
                 "tab",
                 "submit_target",
+                "submit_selector",
                 "user_authorized_credentials",
                 "expect",
                 "timeout_ms",
@@ -450,38 +464,41 @@ fn decode_history(input: Value) -> Result<Operation, LanguageError> {
 }
 
 fn decode_window(input: Value) -> Result<Operation, LanguageError> {
-    let value: WindowRequest = parse(
-        input,
-        &["action", "tab", "percent", "width", "height", "timeout_ms"],
-        |value: &WindowRequest| {
-            validate_choice(&value.action, &["zoom", "resize"], "action")?;
-            validate_timeout(value.timeout_ms)?;
-            validate_optional_handle(value.tab.as_deref(), HandleKind::Tab)?;
-            match value.action.as_str() {
-                "zoom" => {
-                    let percent = value.percent.ok_or_else(|| {
-                        LanguageError::Invalid(format!(
-                            "action zoom needs percent: the zoom level as a whole number, {} to {}",
-                            ZOOM_PERCENT.min, ZOOM_PERCENT.max
-                        ))
-                    })?;
-                    validate_within(usize::from(percent), ZOOM_PERCENT, "percent")?;
-                }
-                "resize" => {
-                    let width = value
-                        .width
-                        .ok_or_else(|| LanguageError::Invalid(RESIZE_NEEDS_SIZE.into()))?;
-                    let height = value
-                        .height
-                        .ok_or_else(|| LanguageError::Invalid(RESIZE_NEEDS_SIZE.into()))?;
-                    validate_within(width as usize, WINDOW_WIDTH, "width")?;
-                    validate_within(height as usize, WINDOW_HEIGHT, "height")?;
-                }
-                _ => unreachable!("validated action"),
+    let fields = &["action", "tab", "percent", "width", "height", "timeout_ms"];
+    ensure_fields(&input, fields)?;
+    if !has_field(&input, "action") {
+        return Err(LanguageError::Invalid(
+            "missing field `action`: choose one of zoom, resize".into(),
+        ));
+    }
+    let value: WindowRequest = parse(input, fields, |value: &WindowRequest| {
+        validate_choice(&value.action, &["zoom", "resize"], "action")?;
+        validate_timeout(value.timeout_ms)?;
+        validate_optional_handle(value.tab.as_deref(), HandleKind::Tab)?;
+        match value.action.as_str() {
+            "zoom" => {
+                let percent = value.percent.ok_or_else(|| {
+                    LanguageError::Invalid(format!(
+                        "action zoom needs percent: the zoom level as a whole number, {} to {}",
+                        ZOOM_PERCENT.min, ZOOM_PERCENT.max
+                    ))
+                })?;
+                validate_within(usize::from(percent), ZOOM_PERCENT, "percent")?;
             }
-            Ok(())
-        },
-    )?;
+            "resize" => {
+                let width = value
+                    .width
+                    .ok_or_else(|| LanguageError::Invalid(RESIZE_NEEDS_SIZE.into()))?;
+                let height = value
+                    .height
+                    .ok_or_else(|| LanguageError::Invalid(RESIZE_NEEDS_SIZE.into()))?;
+                validate_within(width as usize, WINDOW_WIDTH, "width")?;
+                validate_within(height as usize, WINDOW_HEIGHT, "height")?;
+            }
+            _ => unreachable!("validated action"),
+        }
+        Ok(())
+    })?;
     Ok(if value.action == "zoom" {
         Operation::SetZoom(SetZoom {
             percent: value.percent.expect("validated percent"),
@@ -704,6 +721,9 @@ fn names_its_tab(input: &Value) -> bool {
         value
             .get("selector")
             .is_some_and(|selector| !selector.is_null())
+            || value
+                .get("submit_selector")
+                .is_some_and(|selector| !selector.is_null())
     };
     let fields = input
         .get("fields")
@@ -717,22 +737,30 @@ fn names_its_tab(input: &Value) -> bool {
         || fields.iter().any(|field| named(field, "target"))
 }
 
-/// Decode an ordinary flow child, inheriting the batch tab for tab-scoped work unless every
-/// tab-scoped part of it is a target or view handle, which already says which tab it is in.
+/// Decode an ordinary flow child, normalizing its inputs first and then inheriting the batch tab
+/// for tab-scoped work unless every tab-scoped part of it is a target or view handle.
 pub(crate) fn decode_flow_step(
     tool: &str,
-    mut input: Value,
+    input: Value,
     tab: Option<&str>,
-) -> Result<Operation, LanguageError> {
+) -> Result<DecodedCall, LanguageError> {
+    if let Some((_, refusal)) = RETIRED_TOOLS.iter().find(|(retired, _)| *retired == tool) {
+        return Err(LanguageError::Invalid((*refusal).into()));
+    }
+    let Some(parsed_tool) = Tool::named(tool) else {
+        return Err(LanguageError::UnknownTool(tool.into()));
+    };
+    let mut reading = Reading::default();
+    let mut input = values::read_call(parsed_tool, input, &mut reading)?;
     let uses_tab = !names_its_tab(&input)
-        && match tool {
-            "policy_explain" => false,
-            "browser_tabs" => input
+        && match parsed_tool {
+            Tool::PolicyExplain => false,
+            Tool::Tabs => input
                 .get("action")
                 .and_then(Value::as_str)
                 .is_some_and(|action| matches!(action, "focus" | "close")),
-            "browser_record" => input.get("action").and_then(Value::as_str) == Some("start"),
-            "browser_navigate" => input.get("new_tab") != Some(&Value::Bool(true)),
+            Tool::Record => input.get("action").and_then(Value::as_str) == Some("start"),
+            Tool::Navigate => input.get("new_tab") != Some(&Value::Bool(true)),
             _ => true,
         };
     if uses_tab {
@@ -742,7 +770,9 @@ pub(crate) fn decode_flow_step(
                 .or_insert_with(|| Value::String(tab.into()));
         }
     }
-    decode(tool, input)
+    let operation = decode_tool(parsed_tool, input)
+        .map_err(|error| with_suggestion(error, values::fields_of(parsed_tool)))?;
+    Ok(DecodedCall { operation, reading })
 }
 
 fn validate_flow(value: &RunFlow) -> Result<(), LanguageError> {
@@ -757,6 +787,11 @@ fn validate_flow(value: &RunFlow) -> Result<(), LanguageError> {
     let mut seen: Vec<&str> = Vec::with_capacity(value.steps.len());
     for (index, step) in value.steps.iter().enumerate() {
         validate_text(&step.id, FLOW_STEP_ID_CHARS, "id")?;
+        if step.id == PREV_STEP_REF {
+            return Err(LanguageError::Invalid(format!(
+                "step id `{PREV_STEP_REF}` is reserved"
+            )));
+        }
         if seen.contains(&step.id.as_str()) {
             return Err(LanguageError::Invalid(format!(
                 "step id `{}` is not unique",
@@ -808,7 +843,12 @@ fn validate_flow_references(
                             "flow_ref requires `step` and `pointer` strings".into(),
                         )
                     })?;
-                if !earlier.contains(&parsed.step.as_str()) {
+                let valid_target = if parsed.step == PREV_STEP_REF {
+                    !earlier.is_empty()
+                } else {
+                    earlier.contains(&parsed.step.as_str())
+                };
+                if !valid_target {
                     return Err(LanguageError::Invalid(format!(
                         "step {index} references `{}`, which is missing or later",
                         parsed.step
@@ -920,7 +960,7 @@ fn validate_screenshot(value: &TakeScreenshot) -> Result<(), LanguageError> {
             validate_extent(
                 extent.ok_or_else(|| {
                     LanguageError::Invalid(
-                        "region capture needs width and height: the rectangle size in CSS pixels"
+                        "region capture needs width and height: the rectangle size in image pixels"
                             .into(),
                     )
                 })?,
@@ -1034,7 +1074,15 @@ fn validate_scroll(value: &ScrollPage) -> Result<(), LanguageError> {
 fn validate_fill(value: &FillForm) -> Result<(), LanguageError> {
     validate_within(value.fields.len(), FILL_FIELDS, "fields")?;
     validate_optional_handle(value.tab.as_deref(), HandleKind::Tab)?;
+    if value.submit_target.is_some() && value.submit_selector.is_some() {
+        return Err(LanguageError::Invalid(
+            "submit_target and submit_selector cannot be combined".into(),
+        ));
+    }
     validate_optional_handle(value.submit_target.as_deref(), HandleKind::Target)?;
+    if let Some(selector) = &value.submit_selector {
+        validate_selector(selector)?;
+    }
     validate_expect(&value.expect)?;
     validate_timeout(value.timeout_ms)?;
     for field in &value.fields {
@@ -1294,7 +1342,7 @@ fn validate_press_key(value: &PressKey) -> Result<(), LanguageError> {
         }
         validate_within(value.strokes.len(), KEY_STROKES, "strokes")?;
         for stroke in &value.strokes {
-            validate_key(stroke)?;
+            validate_stroke(stroke)?;
         }
         validate_within(usize::from(value.repeat), KEY_REPEAT, "repeat")?;
     }
@@ -1523,6 +1571,31 @@ fn validate_key(value: &str) -> Result<(), LanguageError> {
             NAMED_KEYS.join(", ")
         )))
     }
+}
+
+/// Split one canonical stroke (`"Control+a"`, `"Control++"`, or `"Enter"`) into held modifier
+/// names and the key name.
+pub(crate) fn split_stroke(stroke: &str) -> (Vec<&str>, &str) {
+    if NAMED_KEYS.contains(&stroke) || stroke.chars().count() == 1 {
+        return (Vec::new(), stroke);
+    }
+    let split = match stroke.strip_suffix("++") {
+        Some(held) => Some((held, "+")),
+        None => stroke.rsplit_once('+'),
+    };
+    match split {
+        Some((held, key)) if !held.is_empty() => (held.split('+').collect(), key),
+        _ => (Vec::new(), stroke),
+    }
+}
+
+fn validate_stroke(value: &str) -> Result<(), LanguageError> {
+    let (modifiers, key) = split_stroke(value);
+    if !modifiers.is_empty() {
+        let owned: Vec<String> = modifiers.into_iter().map(str::to_owned).collect();
+        validate_modifiers(&owned)?;
+    }
+    validate_key(key)
 }
 
 fn has_duplicates(values: &[String]) -> bool {

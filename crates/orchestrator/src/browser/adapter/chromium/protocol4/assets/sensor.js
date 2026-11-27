@@ -45,7 +45,7 @@ const sensor = (() => {
     const clearTimeoutFn = options.clearTimeout ?? clearTimeout;
     const Observer = options.MutationObserver ?? (typeof MutationObserver !== "undefined" ? MutationObserver : null);
 
-    if (!doc) return initial;
+    if (!doc || !(maxWaitMs > 0)) return initial;
 
     return new Promise((resolve, reject) => {
       let quietTimer = null;
@@ -191,10 +191,20 @@ const sensor = (() => {
     }
 
     function hasRunningFiniteAnimations() {
-      if (!doc || typeof doc.getAnimations !== "function") return false;
+      const useTarget = Boolean(target && target !== doc && typeof target.getAnimations === "function");
+      if (!useTarget && typeof doc?.getAnimations !== "function") return false;
       try {
-        const anims = typeof target?.getAnimations === "function" ? target.getAnimations() : doc.getAnimations();
-        return anims.some((anim) => {
+        let anims;
+        if (useTarget) {
+          try {
+            anims = target.getAnimations({ subtree: true });
+          } catch (_err) {
+            anims = target.getAnimations();
+          }
+        } else {
+          anims = doc.getAnimations();
+        }
+        return (anims || []).some((anim) => {
           if (anim.playState !== "running" && anim.playState !== "pending") return false;
           const effect = anim.effect;
           const timing = effect && typeof effect.getTiming === "function" ? effect.getTiming() : null;

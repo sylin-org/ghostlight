@@ -117,6 +117,18 @@ fn addressable(url: &str) -> bool {
     })
 }
 
+/// Whether `url` is a blank or srcdoc document (`about:blank` / `about:srcdoc`, with optional
+/// `#...` fragment) that inherits its embedding parent's origin in HTML.
+#[must_use]
+pub fn inheritable_blank(url: &str) -> bool {
+    const BASES: [&str; 2] = ["about:blank", "about:srcdoc"];
+    BASES.iter().any(|base| {
+        url.get(..base.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(base))
+            && matches!(url.as_bytes().get(base.len()), None | Some(b'#'))
+    })
+}
+
 /// The documents of one tab: the top, and every other document under its parent, in depth-first
 /// order.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -183,7 +195,7 @@ impl FrameTree {
                 children[*parent].push(index);
             }
         }
-        let mut nodes = Vec::with_capacity(frames.len().min(DOCUMENT_LIMIT));
+        let mut nodes: Vec<Node> = Vec::with_capacity(frames.len().min(DOCUMENT_LIMIT));
         let mut pending = vec![(top, None)];
         while let Some((index, parent)) = pending.pop() {
             if nodes.len() == DOCUMENT_LIMIT {
@@ -191,6 +203,12 @@ impl FrameTree {
             }
             let frame = &frames[index];
             let placed = nodes.len();
+            let parent_is_supported = parent.is_some_and(|parent_index: usize| {
+                matches!(&nodes[parent_index].slot, Slot::Real(doc) if doc.supported)
+            });
+            let supported = !frame.unreachable
+                && (addressable(&frame.url)
+                    || (parent.is_some() && inheritable_blank(&frame.url) && parent_is_supported));
             nodes.push(Node {
                 slot: Slot::Real(TreeDocument {
                     doc: FrameRef {
@@ -198,7 +216,7 @@ impl FrameTree {
                         loader_id: frame.loader_id.clone(),
                     },
                     url: frame.url.clone(),
-                    supported: !frame.unreachable && addressable(&frame.url),
+                    supported,
                 }),
                 parent,
             });

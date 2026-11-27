@@ -184,6 +184,7 @@ fn an_audit_failure_keeps_the_outcome_and_require_audit_refuses_later_work() {
         "none",
         &Outcome::TextRead {
             words: 1,
+            truncated: false,
             host: None,
         }
         .audit(),

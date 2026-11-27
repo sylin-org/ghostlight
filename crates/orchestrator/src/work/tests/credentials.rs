@@ -289,6 +289,7 @@ fn credential_input_needs_the_users_word_on_each_call() {
         tab_id: 7,
         text: "ordinary page".into(),
         truncated: false,
+        total_chars: None,
         title: "Example".into(),
         url: "https://example.com/".into(),
     }));

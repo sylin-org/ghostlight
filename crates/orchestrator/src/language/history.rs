@@ -97,9 +97,9 @@ impl OutcomeClass {
     pub const fn step_cause(self, refusal: Option<&AuditRefusal>) -> Option<StepCause> {
         let fallback = match self {
             Self::Succeeded => return None,
-            // The person's setting kept the tab, and the flow stops for them as for any other
-            // request for their attention.
-            Self::Kept => return Some(StepCause::AttentionRequired),
+            // The person's setting kept the tab; it is an operational refusal, not an attention
+            // wait, so a flow leaves the tab open and continues.
+            Self::Kept => return Some(StepCause::TabKept),
             // A refused secret was never typed, so the flow goes on as past a failed step.
             Self::NeedsYou => return Some(StepCause::Failed),
             Self::Refused => StepCause::PolicyBlocked,
@@ -128,7 +128,7 @@ const fn held_back_by(cause: StepCause) -> OutcomeClass {
         | StepCause::Paused
         | StepCause::SessionEnded
         | StepCause::AuditUnavailable => OutcomeClass::Refused,
-        StepCause::AttentionRequired => OutcomeClass::Kept,
+        StepCause::AttentionRequired | StepCause::TabKept => OutcomeClass::Kept,
         StepCause::InvalidArguments
         | StepCause::MissingReference
         | StepCause::Failed
@@ -580,6 +580,7 @@ mod tests {
         for (allowed, cause, class) in [
             (true, StepCause::Failed, OutcomeClass::NeedsYou),
             (true, StepCause::AttentionRequired, OutcomeClass::Kept),
+            (true, StepCause::TabKept, OutcomeClass::Kept),
             (true, StepCause::Paused, OutcomeClass::Refused),
             (false, StepCause::Deadline, OutcomeClass::Refused),
         ] {
@@ -607,7 +608,7 @@ mod tests {
         );
         assert_eq!(
             OutcomeClass::Kept.step_cause(kept.refusal()),
-            Some(StepCause::AttentionRequired)
+            Some(StepCause::TabKept)
         );
     }
 }

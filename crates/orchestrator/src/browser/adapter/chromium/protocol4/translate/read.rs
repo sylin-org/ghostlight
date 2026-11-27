@@ -40,9 +40,13 @@ pub fn read_text(
     tab_id: u64,
     locator: Option<&str>,
     max_chars: usize,
+    offset: usize,
 ) -> Result<BrowserOutcome, BrowserError> {
     let (doc, local) = scope.target(locator)?;
-    let plan = scope.call(&doc, world::read_text(local.as_deref(), None, max_chars))?;
+    let plan = scope.call(
+        &doc,
+        world::read_text_from(local.as_deref(), None, max_chars, offset),
+    )?;
     let answers = one(l, scope, tab_id, plan)?;
     let text: Text = value(&answers[0])?;
     let tree = scope.tree();
@@ -55,12 +59,13 @@ pub fn read_text(
         tab_id,
         text: text.text,
         truncated: text.truncated,
+        total_chars: text.total_chars,
         title,
         url,
     })
 }
 
-/// List controls or structure of every readable document under one ceiling.
+/// List controls or structure of every readable document (or one target's subtree) under one ceiling.
 ///
 /// # Errors
 ///
@@ -69,9 +74,21 @@ pub fn inspect(
     l: &mut Link<'_>,
     scope: &mut Scope,
     tab_id: u64,
+    locator: Option<&str>,
     kind: InspectScope,
     max_items: usize,
 ) -> Result<BrowserOutcome, BrowserError> {
+    if let Some(locator) = locator {
+        let (doc, local) = scope.target(Some(locator))?;
+        return targets_in(
+            l,
+            scope,
+            tab_id,
+            &[doc],
+            |ask| world::inspect_under(local.as_deref(), kind.as_str(), ask),
+            max_items,
+        );
+    }
     targets(
         l,
         scope,
@@ -81,7 +98,7 @@ pub fn inspect(
     )
 }
 
-/// Find targets by visible text in every readable document under one ceiling.
+/// Find targets by visible text in every readable document (or one target's subtree) under one ceiling.
 ///
 /// # Errors
 ///
@@ -90,10 +107,22 @@ pub fn find(
     l: &mut Link<'_>,
     scope: &mut Scope,
     tab_id: u64,
+    locator: Option<&str>,
     text: &str,
     kind: FindScope,
     max_results: usize,
 ) -> Result<BrowserOutcome, BrowserError> {
+    if let Some(locator) = locator {
+        let (doc, local) = scope.target(Some(locator))?;
+        return targets_in(
+            l,
+            scope,
+            tab_id,
+            &[doc],
+            |ask| world::find_under(local.as_deref(), text, kind.as_str(), ask),
+            max_results,
+        );
+    }
     targets(
         l,
         scope,
@@ -144,8 +173,20 @@ fn targets(
     maximum: usize,
 ) -> Result<BrowserOutcome, BrowserError> {
     let docs = scope.content_docs();
+    targets_in(l, scope, tab_id, &docs, message, maximum)
+}
+
+/// Ask `docs` for targets with one message, and fold what they found.
+fn targets_in(
+    l: &mut Link<'_>,
+    scope: &mut Scope,
+    tab_id: u64,
+    docs: &[FrameRef],
+    message: impl Fn(usize) -> Message,
+    maximum: usize,
+) -> Result<BrowserOutcome, BrowserError> {
     let ask = maximum.min(merge::TARGETS_PER_DOCUMENT);
-    let plans = plan_each(scope, &docs, |_| message(ask))?;
+    let plans = plan_each(scope, docs, |_| message(ask))?;
     let answers = within_frames(
         l,
         scope,
@@ -194,6 +235,7 @@ pub fn read_document(
     tab_id: u64,
     read_mode: ReadMode,
     max_chars: usize,
+    offset: usize,
 ) -> Result<BrowserOutcome, BrowserError> {
     let docs = scope.content_docs();
     let top = scope.top();
@@ -202,7 +244,7 @@ pub fn read_document(
     if read_mode == ReadMode::Article && top_readable {
         let plan = scope.call(
             &top,
-            world::read_text(None, Some(ReadMode::Article.as_str()), max_chars),
+            world::read_text_from(None, Some(ReadMode::Article.as_str()), max_chars, offset),
         )?;
         let answers = one(l, scope, tab_id, plan)?;
         if let Ok(article) = value::<Article>(&answers[0]) {
@@ -212,6 +254,7 @@ pub fn read_document(
             top_answer = Some(Text {
                 text: String::new(),
                 truncated: false,
+                total_chars: article.total_chars,
                 title: article.title,
                 url: article.url,
             });
@@ -225,7 +268,7 @@ pub fn read_document(
     };
     let plan = scope.call(
         first,
-        world::read_text(None, Some(ReadMode::Visible.as_str()), max_chars),
+        world::read_text_from(None, Some(ReadMode::Visible.as_str()), max_chars, offset),
     )?;
     let answers = one(l, scope, tab_id, plan)?;
     let (first_text, first_failure) = match value::<Text>(&answers[0]) {
@@ -259,11 +302,15 @@ pub fn read_document(
     }
     let skipped = !unread.is_empty();
     let merged = merge::text_sections(sections.iter().map(Option::as_ref), max_chars, skipped);
+    let total_chars = sections.iter().flatten().try_fold(0usize, |sum, section| {
+        section.total_chars.map(|count| sum.saturating_add(count))
+    });
     let (title, url) = top_answer.map_or_else(Default::default, |top| (top.title, top.url));
     Ok(BrowserOutcome::Text {
         tab_id,
         text: merged.text,
         truncated: merged.truncated,
+        total_chars,
         title,
         url,
     })

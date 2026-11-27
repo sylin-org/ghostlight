@@ -56,12 +56,13 @@ const SELECT_ALL_CODE: &str = "KeyA";
 const SELECT_ALL_KEY_CODE: u16 = 65;
 
 /// The named keys, with their legacy virtual key codes. A named key's physical code is its name.
-const NAMED_KEYS: [(&str, u16); 14] = [
+const NAMED_KEYS: [(&str, u16); 27] = [
     ("Enter", 13),
     ("Tab", 9),
     ("Escape", 27),
     ("Backspace", 8),
     ("Delete", 46),
+    ("Insert", 45),
     ("ArrowUp", 38),
     ("ArrowDown", 40),
     ("ArrowLeft", 37),
@@ -71,6 +72,18 @@ const NAMED_KEYS: [(&str, u16); 14] = [
     ("PageUp", 33),
     ("PageDown", 34),
     ("Space", 32),
+    ("F1", 112),
+    ("F2", 113),
+    ("F3", 114),
+    ("F4", 115),
+    ("F5", 116),
+    ("F6", 117),
+    ("F7", 118),
+    ("F8", 119),
+    ("F9", 120),
+    ("F10", 121),
+    ("F11", 122),
+    ("F12", 123),
 ];
 
 /// The characters typed with Shift, with the unshifted key that types them.

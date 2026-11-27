@@ -2,7 +2,9 @@
 //! default call time, in catalog order. The catalog, the decoder, settlement and the operation
 //! names read it, so "is this a tool?" has one answer.
 
-use super::bounds::{DEFAULT_FILL_TIMEOUT_MS, DEFAULT_RECORD_TIMEOUT_MS, DEFAULT_TIMEOUT_MS};
+use super::bounds::{
+    DEFAULT_FILL_TIMEOUT_MS, DEFAULT_RECORD_TIMEOUT_MS, DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS,
+};
 
 /// One advertised tool.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -147,6 +149,7 @@ impl Tool {
     pub const fn default_timeout_ms(self) -> u64 {
         match self {
             Self::FillForm => DEFAULT_FILL_TIMEOUT_MS,
+            Self::Flow => MAX_TIMEOUT_MS,
             Self::Record => DEFAULT_RECORD_TIMEOUT_MS,
             _ => DEFAULT_TIMEOUT_MS,
         }

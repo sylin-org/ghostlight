@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 
 use crate::language::composition::StepCause;
 use crate::language::history::{CompositionKind, StepReceipt};
-use crate::language::{OnError, Operation, RunFlow};
+use crate::language::{decode_flow_step, DecodedCall, OnError, Operation, RunFlow, PREV_STEP_REF};
 use crate::workspace::{TabHandle, WorkspaceLease};
 
 use super::result::{Readiness, UnexecutedStatus};
@@ -35,19 +35,24 @@ impl ApplicationExecutor {
         // A flow that names no tab gets one when a step opens a tab: the steps after that mean
         // the tab this flow opened last, however many other tabs the session holds.
         let mut flow_tab = value.tab.clone();
+        let mut prev_id: Option<String> = None;
         for (index, step) in value.steps.iter().enumerate() {
             let position = index + 1;
             if progress.stop_at_boundary(context, position) {
                 break;
             }
-            let prepared = substitute_references(&step.arguments, &envelopes)
+            let prepared = substitute_references(&step.arguments, &envelopes, prev_id.as_deref())
                 .map_err(|error| (StepCause::MissingReference, error))
                 .and_then(|arguments| {
-                    crate::language::decode_flow_step(&step.tool, arguments, flow_tab.as_deref())
+                    decode_flow_step(&step.tool, arguments, flow_tab.as_deref())
                         .map_err(|error| (StepCause::InvalidArguments, error.to_string()))
                 });
-            let decoded = match prepared {
-                Ok(operation) => operation,
+            prev_id = Some(step.id.clone());
+            let DecodedCall {
+                operation: decoded,
+                reading,
+            } = match prepared {
+                Ok(call) => call,
                 Err((cause, error)) => {
                     progress.not_started(position, cause);
                     let storage = self.record_preparation(
@@ -74,8 +79,8 @@ impl ApplicationExecutor {
                     continue;
                 }
             };
-            let before = (value.tab.is_none() && opens_tab(&decoded)).then(|| handles(lease));
-            let terminal = self.run_child(
+            let before = opens_tab(&decoded).then(|| handles(lease));
+            let mut terminal = self.run_child(
                 context,
                 lease,
                 &decoded,
@@ -86,12 +91,26 @@ impl ApplicationExecutor {
                     preparation_failed: false,
                 },
             );
+            reading.report(&mut terminal.result.facts);
             if let Some(before) = before {
                 if let Some(opened) = handles(lease)
                     .into_iter()
                     .find(|handle| !before.contains(handle))
                 {
                     flow_tab = Some(opened.as_str().to_owned());
+                }
+            }
+            if terminal.result.status == Status::Succeeded {
+                match &decoded {
+                    Operation::ActivateTab(focus) => {
+                        flow_tab = Some(focus.tab.clone());
+                    }
+                    Operation::CloseTab(close)
+                        if flow_tab.as_deref() == Some(close.tab.as_str()) =>
+                    {
+                        flow_tab = None;
+                    }
+                    _ => {}
                 }
             }
             let cause = progress.record(position, &terminal);
@@ -151,6 +170,7 @@ fn handles(lease: &WorkspaceLease) -> Vec<TabHandle> {
 fn substitute_references(
     input: &Value,
     envelopes: &HashMap<String, Value>,
+    prev_step: Option<&str>,
 ) -> Result<Value, String> {
     match input {
         Value::Object(object) => {
@@ -158,26 +178,36 @@ fn substitute_references(
                 let parsed: crate::language::ResultReference =
                     serde_json::from_value(reference.clone())
                         .map_err(|_| "invalid flow_ref".to_string())?;
+                let step_key = if parsed.step == PREV_STEP_REF {
+                    prev_step
+                        .map(str::to_owned)
+                        .ok_or_else(|| "reference to `$prev` before any earlier step".to_string())?
+                } else {
+                    parsed.step
+                };
                 let envelope = envelopes
-                    .get(&parsed.step)
-                    .ok_or_else(|| format!("reference to missing step `{}`", parsed.step))?;
+                    .get(&step_key)
+                    .ok_or_else(|| format!("reference to missing step `{step_key}`"))?;
                 let resolved = envelope.pointer(&parsed.pointer).cloned().ok_or_else(|| {
                     format!(
-                        "pointer `{}` did not resolve inside step `{}`",
-                        parsed.pointer, parsed.step
+                        "pointer `{}` did not resolve inside step `{step_key}`",
+                        parsed.pointer
                     )
                 })?;
                 return Ok(resolved);
             }
             let mut replaced = Map::new();
             for (key, nested) in object {
-                replaced.insert(key.clone(), substitute_references(nested, envelopes)?);
+                replaced.insert(
+                    key.clone(),
+                    substitute_references(nested, envelopes, prev_step)?,
+                );
             }
             Ok(Value::Object(replaced))
         }
         Value::Array(items) => items
             .iter()
-            .map(|item| substitute_references(item, envelopes))
+            .map(|item| substitute_references(item, envelopes, prev_step))
             .collect::<Result<Vec<_>, _>>()
             .map(Value::Array),
         other => Ok(other.clone()),

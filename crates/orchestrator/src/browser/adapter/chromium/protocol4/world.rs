@@ -323,11 +323,27 @@ impl Message {
 /// Read page text, from one target or the whole document. `mode` is `article` or `visible`.
 #[must_use]
 pub fn read_text(locator: Option<&str>, mode: Option<&str>, max_chars: usize) -> Message {
+    read_text_from(locator, mode, max_chars, 0)
+}
+
+/// Read page text from a character offset, from one target or the whole document.
+#[must_use]
+pub fn read_text_from(
+    locator: Option<&str>,
+    mode: Option<&str>,
+    max_chars: usize,
+    offset: usize,
+) -> Message {
     Message::new(
         WorldKind::ReadText,
         Content,
         Read,
-        json!({"locator": locator, "mode": mode, "max_chars": max_chars}),
+        json!({
+            "locator": locator,
+            "mode": mode,
+            "max_chars": max_chars,
+            "offset": (offset > 0).then_some(offset),
+        }),
     )
     .settling()
 }
@@ -335,11 +351,17 @@ pub fn read_text(locator: Option<&str>, mode: Option<&str>, max_chars: usize) ->
 /// List controls or structure of one inspection kind.
 #[must_use]
 pub fn inspect(inspect_kind: &str, max_items: usize) -> Message {
+    inspect_under(None, inspect_kind, max_items)
+}
+
+/// List controls or structure of one inspection kind, optionally scoped below a target locator.
+#[must_use]
+pub fn inspect_under(locator: Option<&str>, inspect_kind: &str, max_items: usize) -> Message {
     Message::new(
         WorldKind::Inspect,
         Content,
         Read,
-        json!({"inspect_kind": inspect_kind, "max_items": max_items}),
+        json!({"locator": locator, "inspect_kind": inspect_kind, "max_items": max_items}),
     )
     .settling()
 }
@@ -359,11 +381,22 @@ pub fn inspect_tree(locator: Option<&str>, max_depth: usize, max_nodes: usize) -
 /// Find targets by visible text.
 #[must_use]
 pub fn find(text: &str, find_kind: &str, max_results: usize) -> Message {
+    find_under(None, text, find_kind, max_results)
+}
+
+/// Find targets by visible text, optionally scoped below a target locator.
+#[must_use]
+pub fn find_under(
+    locator: Option<&str>,
+    text: &str,
+    find_kind: &str,
+    max_results: usize,
+) -> Message {
     Message::new(
         WorldKind::Find,
         Content,
         Read,
-        json!({"text": text, "find_kind": find_kind, "max_results": max_results}),
+        json!({"locator": locator, "text": text, "find_kind": find_kind, "max_results": max_results}),
     )
     .settling()
 }
@@ -956,6 +989,9 @@ pub struct Text {
     /// Whether the text was cut at its bound.
     #[serde(default)]
     pub truncated: bool,
+    /// Total character length of the underlying text when the page reports it.
+    #[serde(default)]
+    pub total_chars: Option<usize>,
     /// The document's title.
     #[serde(default)]
     pub title: String,
@@ -972,6 +1008,9 @@ pub struct Article {
     /// Whether the text was cut at its bound.
     #[serde(default)]
     pub truncated: bool,
+    /// Total character length of the underlying text when the page reports it.
+    #[serde(default)]
+    pub total_chars: Option<usize>,
     /// Whether the document holds an article.
     pub article_found: bool,
     /// The document's title.
@@ -990,6 +1029,7 @@ impl Article {
             tab_id,
             text: self.text,
             truncated: self.truncated,
+            total_chars: self.total_chars,
             title: self.title,
             url: self.url,
         }

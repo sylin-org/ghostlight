@@ -299,6 +299,7 @@ const KEY_NAMES: &[(&str, &str)] = &[
     ("pgdn", "PageDown"),
     ("pagedn", "PageDown"),
     ("del", "Delete"),
+    ("ins", "Insert"),
     ("spacebar", "Space"),
 ];
 /// A duration wait's default unit is the millisecond; these suffixes say otherwise.
@@ -324,6 +325,9 @@ pub(super) fn read_call(
     for (field, value) in &mut call {
         read_value(field, value, reading);
     }
+    if let Some(Value::Object(expect)) = call.get_mut("expect") {
+        read_expect(expect, reading);
+    }
     match tool {
         Tool::Tabs => read_tabs(&mut call, reading),
         Tool::Navigate => read_navigate(&mut call, reading),
@@ -337,9 +341,6 @@ pub(super) fn read_call(
         Tool::Dialog => read_dialog(&mut call, reading),
         Tool::Record => read_record(&mut call, reading),
         _ => {}
-    }
-    if let Some(Value::Object(expect)) = call.get_mut("expect") {
-        read_expect(expect, reading);
     }
     if only_observes(tool, &call) {
         let unknown: Vec<String> = call
@@ -459,6 +460,41 @@ fn read_value(field: &str, value: &mut Value, reading: &mut Reading) {
             };
             *value = Value::String(word);
         }
+    } else if field == "offset" {
+        if let Some(number) = count(value) {
+            *value = json!(number);
+        }
+    } else if field == "selector" || field == "submit_selector" {
+        read_selector(value);
+    } else if field == "fields" {
+        if let Value::Array(fields) = value {
+            let allowed = [
+                "target".to_owned(),
+                "selector".to_owned(),
+                "value".to_owned(),
+            ];
+            for item in fields.iter_mut() {
+                if let Some(obj) = item.as_object_mut() {
+                    rename_fields(obj, &allowed);
+                    if let Some(selector) = obj.get_mut("selector") {
+                        read_selector(selector);
+                    }
+                }
+            }
+        }
+    } else if field == "files" {
+        if let Value::Array(files) = value {
+            let allowed = [
+                "name".to_owned(),
+                "media_type".to_owned(),
+                "data_base64".to_owned(),
+            ];
+            for item in files.iter_mut() {
+                if let Some(obj) = item.as_object_mut() {
+                    rename_fields(obj, &allowed);
+                }
+            }
+        }
     } else if field == "modifiers" {
         read_modifiers(value, reading);
     } else if field == "paths" {
@@ -473,6 +509,27 @@ fn read_value(field: &str, value: &mut Value, reading: &mut Reading) {
             if paths.len() != before {
                 reading.adjust(field, value.clone());
             }
+        }
+    }
+}
+
+fn read_selector(value: &mut Value) {
+    let Some(obj) = value.as_object_mut() else {
+        return;
+    };
+    let allowed = ["name".to_owned(), "role".to_owned(), "exact".to_owned()];
+    rename_fields(obj, &allowed);
+    if let Some(role) = obj
+        .get_mut("role")
+        .as_deref()
+        .and_then(Value::as_str)
+        .map(|s| s.trim().to_ascii_lowercase())
+    {
+        obj.insert("role".into(), Value::String(role));
+    }
+    if let Some(exact) = obj.get_mut("exact") {
+        if let Some(flag_value) = flag(exact) {
+            *exact = Value::Bool(flag_value);
         }
     }
 }
@@ -649,7 +706,7 @@ fn set(call: &mut Map<String, Value>, reading: &mut Reading, field: &str, value:
 }
 
 fn read_tabs(call: &mut Map<String, Value>, reading: &mut Reading) {
-    if !call.contains_key("action") && !call.contains_key("tab") {
+    if !call.contains_key("action") {
         call.insert("action".into(), json!("list"));
     }
     drop_unless(call, reading, "tab", "action", &["focus", "close"]);
@@ -707,11 +764,14 @@ fn read_window(call: &mut Map<String, Value>, reading: &mut Reading) {
 }
 
 fn read_inspect(call: &mut Map<String, Value>, reading: &mut Reading) {
-    let points_into = call.contains_key("root") || call.contains_key("max_depth");
-    if points_into && !call.contains_key("scope") {
-        call.insert("scope".into(), json!("document"));
+    if !call.contains_key("scope") {
+        let inferred = if call.contains_key("max_depth") {
+            "document"
+        } else {
+            "controls"
+        };
+        call.insert("scope".into(), json!(inferred));
     }
-    drop_unless(call, reading, "root", "scope", &["document"]);
     drop_unless(call, reading, "max_depth", "scope", &["document"]);
 }
 
@@ -828,6 +888,22 @@ fn read_scroll(call: &mut Map<String, Value>, reading: &mut Reading) {
     }
 }
 
+/// A stroke in `strokes`: either a key name/character or a chord like `ctrl+a` normalized to
+/// `Control+a`.
+fn canonical_stroke(written: &str) -> Option<String> {
+    if let Some(named) = key(written) {
+        return Some(named);
+    }
+    let (modifiers, named) = chord(written)?;
+    let mut unique = Vec::new();
+    for modifier in modifiers {
+        if !unique.contains(&modifier) {
+            unique.push(modifier);
+        }
+    }
+    Some(format!("{}+{named}", unique.join("+")))
+}
+
 fn read_keys(call: &mut Map<String, Value>, reading: &mut Reading) {
     if let Some(Value::String(written)) = call.get("key").cloned() {
         if let Some(named) = key(&written) {
@@ -855,8 +931,8 @@ fn read_keys(call: &mut Map<String, Value>, reading: &mut Reading) {
     }
     if let Some(Value::Array(strokes)) = call.get_mut("strokes") {
         for stroke in strokes.iter_mut() {
-            if let Some(named) = stroke.as_str().and_then(key) {
-                *stroke = json!(named);
+            if let Some(normalized) = stroke.as_str().and_then(canonical_stroke) {
+                *stroke = json!(normalized);
             }
         }
     }
@@ -887,13 +963,28 @@ fn wait_inputs(condition: WaitCondition) -> &'static [&'static str] {
     }
 }
 
+/// Whether `value` is an explicit duration (a JSON number, or a string with a unit such as
+/// `2s` or `500ms`), never a plain digit string such as `"2026"`.
+fn explicit_duration_ms(value: &Value) -> Option<u64> {
+    match value {
+        Value::Number(_) => duration_ms(value),
+        Value::String(text) => {
+            let lower = text.trim().to_ascii_lowercase();
+            let has_unit = lower.ends_with("ms")
+                || SECOND_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix));
+            has_unit.then(|| duration_ms(value)).flatten()
+        }
+        _ => None,
+    }
+}
+
 /// The condition a wait's other fields imply when it names none.
 fn implied_condition(call: &Map<String, Value>) -> WaitCondition {
     if call.contains_key("selector") {
         return WaitCondition::SelectorPresent;
     }
     match call.get("value") {
-        Some(value) if duration_ms(value).is_some() => WaitCondition::Duration,
+        Some(value) if explicit_duration_ms(value).is_some() => WaitCondition::Duration,
         Some(Value::String(text))
             if text.trim_start().starts_with("http://")
                 || text.trim_start().starts_with("https://") =>
@@ -943,8 +1034,23 @@ fn read_wait(call: &mut Map<String, Value>, reading: &mut Reading) {
 }
 
 fn read_expect(expect: &mut Map<String, Value>, reading: &mut Reading) {
+    let allowed = ["condition".to_owned(), "value".to_owned()];
+    rename_fields(expect, &allowed);
     if let Some(written) = expect.get("condition").and_then(word) {
         expect.insert("condition".into(), json!(written));
+    } else if !expect.contains_key("condition") {
+        let inferred = match expect.get("value") {
+            Some(Value::String(text))
+                if text.trim_start().starts_with("http://")
+                    || text.trim_start().starts_with("https://")
+                    || text.trim_start().starts_with('/') =>
+            {
+                WaitCondition::UrlContains.as_str()
+            }
+            Some(value) if !value.is_null() => WaitCondition::TextPresent.as_str(),
+            _ => WaitCondition::LoadReady.as_str(),
+        };
+        expect.insert("condition".into(), json!(inferred));
     }
     if expect.get("condition").and_then(Value::as_str) == Some(WaitCondition::LoadReady.as_str())
         && expect.remove("value").is_some()
@@ -997,7 +1103,7 @@ mod tests {
     /// named, and what stays strict is still refused with its fix.
     #[test]
     fn a_familiar_call_means_its_canonical_call_and_only_authority_stays_strict() {
-        let same: [(&str, Value, Value); 24] = [
+        let same: [(&str, Value, Value); 31] = [
             // The three calls the session's agent was refused.
             (
                 "browser_press_key",
@@ -1050,6 +1156,41 @@ mod tests {
                 "browser_wait",
                 json!({"value":"Ready"}),
                 json!({"condition":"text_present","value":"Ready"}),
+            ),
+            (
+                "browser_wait",
+                json!({"value":"2026"}),
+                json!({"condition":"text_present","value":"2026"}),
+            ),
+            (
+                "browser_inspect",
+                json!({"root":"target_1"}),
+                json!({"scope":"controls","root":"target_1"}),
+            ),
+            (
+                "browser_inspect",
+                json!({"max_depth":3}),
+                json!({"scope":"document","max_depth":3}),
+            ),
+            (
+                "browser_press_key",
+                json!({"strokes":["ctrl+a","Backspace"]}),
+                json!({"strokes":["Control+a","Backspace"]}),
+            ),
+            (
+                "browser_click",
+                json!({"selector":{"Name":"Save","Role":"Button","Exact":"true"},"expect":{"value":"/done"}}),
+                json!({"selector":{"name":"Save","role":"button","exact":true},"expect":{"condition":"url_contains","value":"/done"}}),
+            ),
+            (
+                "browser_upload",
+                json!({"target":"target_1","files":[{"name":"a.txt","mediaType":"text/plain","dataBase64":"SGk="}]}),
+                json!({"target":"target_1","files":[{"name":"a.txt","media_type":"text/plain","data_base64":"SGk="}]}),
+            ),
+            (
+                "browser_tabs",
+                json!({"tab":"tab_1"}),
+                json!({"action":"list"}),
             ),
             (
                 "browser_wait",
@@ -1165,5 +1306,6 @@ mod tests {
         assert!(unknown.contains("This tool takes") && unknown.contains("click_count"));
         assert!(refusal("browser_scroll", json!({"amount":"huge"})).contains("small, medium"));
         assert!(refusal("browser_history", json!({})).contains("back, forward"));
+        assert!(refusal("browser_window", json!({})).contains("zoom, resize"));
     }
 }

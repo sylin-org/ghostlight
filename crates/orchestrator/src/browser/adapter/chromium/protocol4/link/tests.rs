@@ -99,7 +99,7 @@ fn rows() -> Vec<Row> {
     let example = "https://example.com/";
     let navigated = |to: Value, discard: bool| {
         json!({"name": "navigate", "args": {"tab_id": 12, "to": to,
-               "discard_beforeunload": discard, "ready_timeout_ms": 8000}})
+               "discard_beforeunload": discard, "ready_timeout_ms": 25000}})
     };
     let save = || BrowserCommand::ExportRecording {
         recording_id: "recording_1".into(),
@@ -145,7 +145,7 @@ fn rows() -> Vec<Row> {
             },
             primitive: json!({"name": "open_tab", "args": {"url": example,
                 "group_key": "g_ac9879c3b8d67871", "group_title": GROUP_TITLE,
-                "focus_window": true, "ready_timeout_ms": 8000}}),
+                "focus_window": true, "ready_timeout_ms": 25000}}),
             receipt: effect(json!({"tab": tab(example), "adopted": false}), &[example]),
             outcome: BrowserOutcome::TabOpened {
                 tab: physical_tab(example),
@@ -161,7 +161,7 @@ fn rows() -> Vec<Row> {
             },
             primitive: json!({"name": "open_tab", "args": {"url": example,
                 "group_key": "g_ac9879c3b8d67871", "group_title": GROUP_TITLE,
-                "adopt_tab_id": 12, "focus_window": false, "ready_timeout_ms": 8000}}),
+                "adopt_tab_id": 12, "focus_window": false, "ready_timeout_ms": 25000}}),
             receipt: effect(json!({"tab": tab(example), "adopted": true}), &[example]),
             outcome: BrowserOutcome::TabOpened {
                 tab: physical_tab(example),

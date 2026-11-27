@@ -182,6 +182,7 @@ fn flow_ran() -> Vec<AuditRecord> {
         "none",
         &Outcome::TextRead {
             words: 120,
+            truncated: false,
             host: Some("example.com".into()),
         }
         .audit()

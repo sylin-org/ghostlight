@@ -323,6 +323,7 @@ fn what_a_request_reached_is_within_what_was_admitted() {
         tab_id: 1,
         text: String::new(),
         truncated: true,
+        total_chars: None,
         title: String::new(),
         url: String::new(),
     };

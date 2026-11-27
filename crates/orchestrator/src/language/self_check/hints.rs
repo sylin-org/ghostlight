@@ -610,6 +610,7 @@ fn composition_samples() -> Vec<CompositionProgress> {
         StepCause::InvalidArguments,
         StepCause::MissingReference,
         StepCause::PolicyBlocked,
+        StepCause::TabKept,
         StepCause::Paused,
         StepCause::SessionEnded,
         StepCause::AttentionRequired,
@@ -625,6 +626,7 @@ fn composition_samples() -> Vec<CompositionProgress> {
             | StepCause::InvalidArguments
             | StepCause::MissingReference
             | StepCause::PolicyBlocked
+            | StepCause::TabKept
             | StepCause::Paused
             | StepCause::SessionEnded
             | StepCause::AttentionRequired
@@ -727,10 +729,17 @@ fn outcome_samples() -> Vec<Outcome> {
         Outcome::TabClosed,
         Outcome::TextRead {
             words: 0,
+            truncated: false,
             host: host(),
         },
         Outcome::TextRead {
             words: 120,
+            truncated: false,
+            host: host(),
+        },
+        Outcome::TextRead {
+            words: 120,
+            truncated: true,
             host: host(),
         },
         Outcome::Captured {
@@ -888,14 +897,16 @@ fn outcome_samples() -> Vec<Outcome> {
             });
         }
         for key in [LeftOutKey::Content, LeftOutKey::Aside, LeftOutKey::Chrome] {
-            let mut left_out = LeftOut::default();
-            left_out.add(key, 96);
-            samples.push(Outcome::TargetsListed {
-                noun,
-                count: 80,
-                host: host(),
-                left_out,
-            });
+            for count in [20, 80, 200] {
+                let mut left_out = LeftOut::default();
+                left_out.add(key, 96);
+                samples.push(Outcome::TargetsListed {
+                    noun,
+                    count,
+                    host: host(),
+                    left_out,
+                });
+            }
         }
     }
     for finding in findings() {
@@ -967,9 +978,6 @@ fn refusal_samples() -> Vec<Refusal> {
         },
         Refusal::LandingDeniedUnknown {
             code: crate::governance::ReasonCode::HostDenied,
-        },
-        Refusal::FilesUnreadable {
-            problem: crate::language::outcome::FileProblem::Unavailable,
         },
         Refusal::CaptureTooLarge,
         Refusal::TabNotShowing,
@@ -1043,6 +1051,19 @@ fn refusal_samples() -> Vec<Refusal> {
             cause,
             code: cause.decision_code(),
         });
+    }
+    for problem in [
+        crate::language::outcome::FileProblem::Unavailable,
+        crate::language::outcome::FileProblem::NotAFile,
+        crate::language::outcome::FileProblem::FileTooLarge,
+        crate::language::outcome::FileProblem::UploadTooLarge,
+        crate::language::outcome::FileProblem::ReadFailed,
+        crate::language::outcome::FileProblem::Changed,
+        crate::language::outcome::FileProblem::InvalidName,
+        crate::language::outcome::FileProblem::NotBase64,
+        crate::language::outcome::FileProblem::StaleCapture,
+    ] {
+        samples.push(Refusal::FilesUnreadable { problem });
     }
     samples
 }

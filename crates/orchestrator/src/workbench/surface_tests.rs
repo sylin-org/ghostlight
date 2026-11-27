@@ -293,6 +293,7 @@ fn every_closed_name_the_page_and_the_service_exchange_is_one_both_know() {
             "read",
             &crate::language::outcome::Outcome::TextRead {
                 words: 3,
+                truncated: false,
                 host: None,
             }
             .audit(),

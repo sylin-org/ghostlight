@@ -143,6 +143,7 @@ fn a_read_on(invocation: &str, workspace: &str, host: &str) -> AuditRecord {
         "none",
         &crate::language::outcome::Outcome::TextRead {
             words: 12,
+            truncated: false,
             host: Some(host.into()),
         }
         .audit(),

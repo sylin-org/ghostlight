@@ -43,6 +43,8 @@ struct Measured {
     elapsed_ms: u64,
     /// The page's readiness when the wait ended.
     readiness: crate::browser::adapter::BrowserReadiness,
+    /// Matched target handle for a satisfied selector wait.
+    target: Option<String>,
 }
 
 impl ApplicationExecutor {
@@ -120,16 +122,27 @@ impl ApplicationExecutor {
             .map(|(target, value)| (target.handle.as_str().to_owned(), value.clone()))
             .collect();
         let selected = selected.expect("validated non-empty fields");
-        let submit = match value.submit_target.as_deref() {
-            Some(handle) => match self.resolve_target(context, lease, value.tab.as_deref(), handle)
-            {
+        let submit = if let Some(handle) = value.submit_target.as_deref() {
+            match self.resolve_target(context, lease, value.tab.as_deref(), handle) {
                 Ok((tab, _)) if tab.handle != selected.handle => {
                     return self.workspace_failure(context, WorkspaceError::FieldsOnSeveralTabs)
                 }
                 Ok((_, target)) => Some(target),
                 Err(error) => return self.workspace_failure(context, error),
-            },
-            None => None,
+            }
+        } else if let Some(selector) = &value.submit_selector {
+            match self.resolve_semantic(context, lease, Some(selected.handle.as_str()), selector) {
+                Ok((tab, target)) => {
+                    if tab.handle != selected.handle {
+                        return self
+                            .workspace_failure(context, WorkspaceError::FieldsOnSeveralTabs);
+                    }
+                    Some(target)
+                }
+                Err(terminal) => return *terminal,
+            }
+        } else {
+            None
         };
         let decision = self.authorize(context, context.requirements, Some(selected.url.as_str()));
         if !decision.allowed {
@@ -736,13 +749,21 @@ impl ApplicationExecutor {
                                 Some(selected.physical_id),
                             );
                         }
+                        let (chord_modifiers, key_name) = crate::language::split_stroke(stroke);
+                        let mut modifiers: Vec<String> =
+                            chord_modifiers.into_iter().map(str::to_owned).collect();
+                        for modifier in &value.modifiers {
+                            if !modifiers.contains(modifier) {
+                                modifiers.push(modifier.clone());
+                            }
+                        }
                         match self.dispatch(
                             context,
                             BrowserCommand::PressKey(PhysicalPressKey {
                                 tab_id: selected.physical_id,
                                 locator: locator.clone(),
-                                key: stroke.clone(),
-                                modifiers: value.modifiers.clone(),
+                                key: key_name.to_owned(),
+                                modifiers,
                             }),
                         ) {
                             Ok(receipt @ BrowserOutcome::KeyPressed { .. }) => {
@@ -863,6 +884,7 @@ impl ApplicationExecutor {
                             satisfied: true,
                             elapsed_ms,
                             readiness: selected.readiness,
+                            target: None,
                         },
                     );
                 }
@@ -881,6 +903,7 @@ impl ApplicationExecutor {
                             context.deadline.saturating_duration_since(started),
                         );
                     let mut satisfied = false;
+                    let mut matched_target: Option<String> = None;
                     loop {
                         if context.cancellation.is_cancelled() {
                             return self.browser_failure(
@@ -902,6 +925,15 @@ impl ApplicationExecutor {
                             }),
                         ) {
                             Ok(BrowserOutcome::Targets { targets, .. }) if !targets.is_empty() => {
+                                match lease.register_targets(selected, &targets[..1]) {
+                                    Ok(mapped) => {
+                                        matched_target = mapped
+                                            .into_iter()
+                                            .next()
+                                            .map(|(handle, _)| handle.as_str().to_owned());
+                                    }
+                                    Err(error) => return self.workspace_failure(context, error),
+                                }
                                 satisfied = true;
                                 break;
                             }
@@ -936,6 +968,7 @@ impl ApplicationExecutor {
                             satisfied,
                             elapsed_ms,
                             readiness: selected.readiness,
+                            target: matched_target,
                         },
                     );
                 }
@@ -973,6 +1006,7 @@ impl ApplicationExecutor {
                                 satisfied,
                                 elapsed_ms,
                                 readiness: browser_readiness,
+                                target: None,
                             },
                         )
                     }
@@ -1027,19 +1061,16 @@ impl ApplicationExecutor {
         let elapsed_ms = measured
             .elapsed_ms
             .saturating_add(settlement.map_or(0, |(_, elapsed)| elapsed));
-        // The document gate withdraws an absence that held only in what was read, and the
-        // frame keeps that it did, so the sentence says which of the two this unmet wait is.
-        let finding = crate::language::wait::Finding::of(
-            measured.satisfied,
-            context.findings.take_absence_doubt(),
-        );
+        // Absence waits succeed with coverage qualification when readable documents hold the
+        // condition (ADR-0208 Decision 3).
+        let finding = crate::language::wait::Finding::of(measured.satisfied, false);
         let outcome = Outcome::Waited {
             condition: value.condition,
             elapsed_ms,
             finding,
             host: observed_host(&selected.url),
         };
-        let facts = json!({
+        let mut facts = json!({
             "tab": selected.handle.as_str(),
             "condition": value.condition.as_str(),
             "satisfied": measured.satisfied,
@@ -1048,6 +1079,9 @@ impl ApplicationExecutor {
             "visual_settle": should_settle,
             "visual_settled": settlement.map(|(settled, _)| settled),
         });
+        if let Some(target) = &measured.target {
+            facts["target"] = json!(target);
+        }
         Terminal::completed(
             context.invocation,
             Shape {
@@ -1077,7 +1111,11 @@ impl ApplicationExecutor {
         budget_ms: u64,
     ) -> Result<Option<(bool, u64)>, crate::browser::BrowserError> {
         let budget = budget_ms.min(crate::language::settlement::MAX_WAIT_MS);
-        if budget == 0 {
+        let timeout_ms = adapter_budget_ms(
+            budget,
+            context.deadline.saturating_duration_since(Instant::now()),
+        );
+        if timeout_ms == 0 {
             return Ok(None);
         }
         match self.dispatch(
@@ -1087,10 +1125,7 @@ impl ApplicationExecutor {
                 condition: PageCondition::VisualSettle,
                 value: None,
                 locator,
-                timeout_ms: adapter_budget_ms(
-                    budget,
-                    context.deadline.saturating_duration_since(Instant::now()),
-                ),
+                timeout_ms,
             }),
         )? {
             BrowserOutcome::Observed {

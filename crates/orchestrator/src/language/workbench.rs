@@ -540,12 +540,6 @@ pub fn stray_line(image: &str) -> String {
     )
 }
 
-/// The line `doctor` prints for a 1.x version directory still in `bin`.
-#[must_use]
-pub fn version_directory_line(directory: &str) -> String {
-    format!("An older Ghostlight left {directory} in bin. Run ghostlight install to remove it.")
-}
-
 /// The line `ghostlight install`, a deploy and `doctor --fix` print for a stray that would not
 /// stop.
 #[must_use]

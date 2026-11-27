@@ -524,7 +524,11 @@ pub enum Outcome {
     /// A controlled tab was closed.
     TabClosed,
     /// Bounded page text was read.
-    TextRead { words: usize, host: Option<String> },
+    TextRead {
+        words: usize,
+        truncated: bool,
+        host: Option<String>,
+    },
     /// Semantic targets were inspected or found.
     TargetsListed {
         noun: TargetNoun,
@@ -752,7 +756,7 @@ impl Outcome {
                 format!("Reloaded {}.", on_page(host))
             }
             Self::TabClosed => "Closed the controlled tab.".into(),
-            Self::TextRead { words, host } => format!(
+            Self::TextRead { words, host, .. } => format!(
                 "Read {} from {}.",
                 counted(*words, "word", "words"),
                 on_page(host)
@@ -1091,10 +1095,22 @@ impl Outcome {
                 "Try a different search term, scroll to reveal content, or use browser_inspect to view available page controls.".into(),
             ],
             Self::TargetsListed {
-                noun, left_out, ..
-            } => left_out_step(*noun, left_out).into_iter().collect(),
-            Self::TextRead { words: 0, .. } => vec![
+                noun,
+                count,
+                left_out,
+                ..
+            } => left_out_step(*noun, *count, left_out).into_iter().collect(),
+            Self::TextRead {
+                words: 0,
+                truncated: false,
+                ..
+            } => vec![
                 "Wait for the page to finish rendering with browser_wait, or inspect controls with browser_inspect.".into(),
+            ],
+            Self::TextRead {
+                truncated: true, ..
+            } => vec![
+                "Call browser_read with offset to continue reading, raise max_chars (up to 50000), or pass a section target.".into(),
             ],
             Self::DocumentInspected { nodes: 0, .. } => vec![
                 "Wait for the page to finish loading with browser_wait, or inspect without a root selector.".into(),
@@ -1219,7 +1235,9 @@ impl Outcome {
                 ..Observed::default()
             },
             // Both halves of the sentence, so the record says as much as the words beside it.
-            Self::TextRead { words: count, host }
+            Self::TextRead {
+                words: count, host, ..
+            }
             | Self::TargetsListed { count, host, .. }
             | Self::FilesUploaded { count, host, .. }
             | Self::DiagnosticsRead { count, host, .. }
@@ -2090,9 +2108,7 @@ impl Refusal {
             }
             Self::WorkspaceUnusable { reason } => return reason.summary(),
             Self::TabHeld { host } => return held_tab_summary(host.as_deref()),
-            Self::FilesUnreadable { .. } => {
-                "The selected local files could not be prepared safely."
-            }
+            Self::FilesUnreadable { problem } => return files_unreadable_summary(*problem),
             Self::CaptureTooLarge => "The screenshot was too large to return.",
             Self::TabNotShowing => {
                 "Nothing was captured: another tab is showing in this tab's window, and the browser draws only the tab it shows."
@@ -2256,9 +2272,7 @@ impl Refusal {
             },
             Self::WorkspaceUnusable { reason } => reason.next_steps(),
             Self::TabHeld { .. } => vec![LEAVE_HELD_TAB.into()],
-            Self::FilesUnreadable { .. } => vec![
-                "Confirm each path is an existing file within Ghostlight's upload limits.".into(),
-            ],
+            Self::FilesUnreadable { problem } => files_unreadable_next_steps(*problem),
             Self::TabNotShowing => vec![
                 "Call browser_tabs with action focus for this tab, then repeat the screenshot; browser_read and browser_inspect read the page without it."
                     .into(),
@@ -2853,10 +2867,64 @@ fn dialog_observed(message: Option<&str>, prompt: Option<&PromptField>) -> Strin
     format!("{opening}{field}")
 }
 
-/// The step after a listing the cap cut: how many controls were left out, and the two ways to
-/// reach one. It names the tier that matters most among those cut, because that is the one the
-/// caller most likely wants. Hidden controls never get a step, and a find has no `max_items`.
-fn left_out_step(noun: TargetNoun, left_out: &LeftOut) -> Option<String> {
+fn files_unreadable_summary(problem: FileProblem) -> String {
+    match problem {
+        FileProblem::Unavailable => "One of the selected local files could not be opened.",
+        FileProblem::NotAFile => "One of the selected local paths is not a regular file.",
+        FileProblem::FileTooLarge => {
+            "One of the selected files exceeds Ghostlight's 5,000,000-byte upload ceiling."
+        }
+        FileProblem::UploadTooLarge => {
+            "The selected files together exceed Ghostlight's 5,000,000-byte upload ceiling."
+        }
+        FileProblem::ReadFailed => "One of the selected local files could not be read completely.",
+        FileProblem::Changed => {
+            "One of the selected local files changed while Ghostlight was reading it."
+        }
+        FileProblem::InvalidName => "A file path has no usable file name.",
+        FileProblem::NotBase64 => "An inline file's data_base64 is not valid standard base64.",
+        FileProblem::StaleCapture => "The captured image is stale or belongs to another tab.",
+    }
+    .into()
+}
+
+fn files_unreadable_next_steps(problem: FileProblem) -> Vec<String> {
+    vec![match problem {
+        FileProblem::StaleCapture => {
+            "Call browser_screenshot to capture a fresh image, then repeat browser_upload with source_image."
+        }
+        FileProblem::NotBase64 => {
+            "Repeat browser_upload using valid standard base64 in files."
+        }
+        FileProblem::InvalidName => {
+            "Repeat browser_upload using a valid file name in paths or files."
+        }
+        FileProblem::FileTooLarge => {
+            "Choose a smaller file within the 5,000,000-byte upload limit."
+        }
+        FileProblem::UploadTooLarge => {
+            "Upload fewer or smaller files within the 5,000,000-byte total limit."
+        }
+        FileProblem::Unavailable => {
+            "Confirm each path in paths is an existing readable local file."
+        }
+        FileProblem::NotAFile => {
+            "Confirm each path in paths points to a regular file, not a directory."
+        }
+        FileProblem::ReadFailed => {
+            "Confirm each local file in paths is readable and retry."
+        }
+        FileProblem::Changed => {
+            "Confirm the file is no longer being written, then repeat browser_upload."
+        }
+    }
+    .into()]
+}
+
+/// The step after a listing the cap cut: how many controls or matches were left out, and how to
+/// reach them. It names the tier that matters most among those cut, because that is the one the
+/// caller most likely wants. Hidden controls never get a step.
+fn left_out_step(noun: TargetNoun, count: usize, left_out: &LeftOut) -> Option<String> {
     let (key, place) = [
         (LeftOutKey::Content, "page content"),
         (LeftOutKey::Aside, "aside"),
@@ -2864,17 +2932,48 @@ fn left_out_step(noun: TargetNoun, left_out: &LeftOut) -> Option<String> {
     ]
     .into_iter()
     .find(|(key, _)| left_out.count(*key) > 0)?;
-    let (singular, plural) = match noun {
-        TargetNoun::Match => return None,
-        TargetNoun::Control => ("control", "controls"),
-        TargetNoun::Item => ("item", "items"),
-    };
     let amount = left_out.count(key);
     let verb = if amount == 1 { "was" } else { "were" };
-    Some(format!(
-        "{} {verb} left out to fit; raise max_items (up to {MAX_INSPECT_ITEMS}) or use browser_find for one by name.",
-        counted(amount, &format!("{place} {singular}"), &format!("{place} {plural}")),
-    ))
+    match noun {
+        TargetNoun::Match => {
+            let max_results = super::bounds::FIND_RESULTS.max;
+            let what = counted(
+                amount,
+                &format!("{place} match"),
+                &format!("{place} matches"),
+            );
+            if count < max_results {
+                Some(format!(
+                    "{what} {verb} left out to fit; raise max_results (up to {max_results}) or pass a root target or more specific text."
+                ))
+            } else {
+                Some(format!(
+                    "{what} {verb} left out to fit; pass a root target or more specific text."
+                ))
+            }
+        }
+        TargetNoun::Control | TargetNoun::Item => {
+            let (singular, plural) = match noun {
+                TargetNoun::Control => ("control", "controls"),
+                TargetNoun::Item => ("item", "items"),
+                TargetNoun::Match => unreachable!(),
+            };
+            let what = counted(
+                amount,
+                &format!("{place} {singular}"),
+                &format!("{place} {plural}"),
+            );
+            if count < MAX_INSPECT_ITEMS {
+                Some(format!(
+                    "{what} {verb} left out to fit; raise max_items (up to {MAX_INSPECT_ITEMS}), pass root, or call browser_find to narrow by text."
+                ))
+            } else {
+                Some(format!(
+                    "{what} {verb} left out to fit; pass root, or call browser_find to narrow by text."
+                ))
+            }
+        }
+    }
 }
 
 fn measured<T: TryInto<u32>>(value: T) -> Option<u32> {
@@ -3086,6 +3185,7 @@ mod tests {
             },
             Outcome::TextRead {
                 words: 3,
+                truncated: false,
                 host: host(),
             },
             Outcome::TargetsListed {
@@ -3238,6 +3338,37 @@ mod tests {
             Outcome::TabNotHeld.next_steps(),
             vec!["Call browser_tabs with action list to see this session's tabs."]
         );
+        let read_cut = Outcome::TextRead {
+            words: 120,
+            truncated: true,
+            host: host(),
+        };
+        assert_eq!(
+            read_cut.next_steps(),
+            vec!["Call browser_read with offset to continue reading, raise max_chars (up to 50000), or pass a section target."]
+        );
+        let stale_capture = Refusal::FilesUnreadable {
+            problem: FileProblem::StaleCapture,
+        };
+        assert!(stale_capture.summary().contains("captured image"));
+        assert!(stale_capture.next_steps()[0].contains("browser_screenshot"));
+        let mut over = LeftOut::default();
+        over.add(LeftOutKey::Content, 12);
+        let at_cap = Outcome::TargetsListed {
+            noun: TargetNoun::Control,
+            count: super::MAX_INSPECT_ITEMS,
+            host: host(),
+            left_out: over.clone(),
+        };
+        assert!(!at_cap.next_steps()[0].contains("raise max_items"));
+        assert!(at_cap.next_steps()[0].contains("browser_find"));
+        let find_below_cap = Outcome::TargetsListed {
+            noun: TargetNoun::Match,
+            count: 20,
+            host: host(),
+            left_out: over,
+        };
+        assert!(find_below_cap.next_steps()[0].contains("raise max_results"));
     }
 
     /// ADR-0126 Decisions 4 and 5: a Pause and a Stop refusal say exactly the pinned directive and

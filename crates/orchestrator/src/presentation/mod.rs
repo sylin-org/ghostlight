@@ -380,6 +380,7 @@ mod tests {
                 tab_id: tab,
                 mode: crate::language::ReadMode::Visible,
                 max_chars: 500,
+                offset: 0,
             };
             reactor.bind_command("shared-workspace", invocation, &command);
             reactor.bind_command("shared-workspace", invocation, &command);

@@ -8,7 +8,7 @@ use crate::install::icons::sha256_hex;
 use crate::language::HistoryDirection;
 
 /// The longest wait for an opened or navigated tab to become ready, in milliseconds.
-pub const READY_TIMEOUT_MS: u64 = 8_000;
+pub const READY_TIMEOUT_MS: u64 = 25_000;
 /// The prefix of every tab group key.
 const GROUP_KEY_PREFIX: &str = "g_";
 /// How many hex characters of the group title's digest a group key keeps.
@@ -51,13 +51,14 @@ pub fn open_tab(
     group_title: String,
     focus_window: bool,
 ) -> Result<BrowserOutcome, BrowserError> {
+    let ready_timeout_ms = ready_timeout_ms(l)?;
     let opened = l.send(wire::OpenTab {
         url: Some(url),
         group_key: group_key(&group_title),
         group_title,
         adopt_tab_id: None,
         focus_window,
-        ready_timeout_ms: ready_timeout_ms(l),
+        ready_timeout_ms,
     })?;
     Ok(BrowserOutcome::TabOpened {
         tab: opened.tab.into(),
@@ -77,13 +78,14 @@ pub fn adopt_tab(
     group_title: String,
     focus_window: bool,
 ) -> Result<BrowserOutcome, BrowserError> {
+    let ready_timeout_ms = ready_timeout_ms(l)?;
     let adopted = l.send(wire::OpenTab {
         url: Some(url),
         group_key: group_key(&group_title),
         group_title,
         adopt_tab_id: Some(tab_id),
         focus_window,
-        ready_timeout_ms: ready_timeout_ms(l),
+        ready_timeout_ms,
     })?;
     Ok(BrowserOutcome::TabOpened {
         tab: adopted.tab.into(),
@@ -102,11 +104,12 @@ pub fn navigate(
     to: wire::NavigationTarget,
     discard_beforeunload: bool,
 ) -> Result<BrowserOutcome, BrowserError> {
+    let ready_timeout_ms = ready_timeout_ms(l)?;
     let tab = match l.send(wire::Navigate {
         tab_id,
         to,
         discard_beforeunload,
-        ready_timeout_ms: ready_timeout_ms(l),
+        ready_timeout_ms,
     }) {
         Ok(navigated) => navigated.tab,
         Err(error) => landed_loading(l, tab_id, error)?,
@@ -263,7 +266,8 @@ pub fn group_key(group_title: &str) -> String {
     key
 }
 
-/// The ready wait a tab primitive may use, within what the deadline leaves.
-fn ready_timeout_ms(l: &Link<'_>) -> u64 {
-    READY_TIMEOUT_MS.min(l.budget_ms())
+/// The ready wait a tab primitive may use, within what the deadline leaves, never zero.
+fn ready_timeout_ms(l: &Link<'_>) -> Result<u64, BrowserError> {
+    l.timed_budget_ms()
+        .map(|budget| budget.min(READY_TIMEOUT_MS))
 }

@@ -33,6 +33,7 @@ fn section(text: &str, truncated: bool) -> Text {
     Text {
         text: text.into(),
         truncated,
+        total_chars: None,
         title: String::new(),
         url: String::new(),
     }

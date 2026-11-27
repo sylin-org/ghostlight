@@ -8,7 +8,7 @@
 const presentationCss = Object.freeze({
   build(tokens, reducedFadeSelector) {
     return `
-      :host{all:initial;${tokens}}:host,*{pointer-events:none!important}*{box-sizing:border-box}
+      :host{all:initial;position:fixed!important;inset:0!important;z-index:2147483647!important;display:block!important;pointer-events:none!important;${tokens}}:host,*{pointer-events:none!important}*{box-sizing:border-box}
       .surface{position:fixed;inset:0;pointer-events:none;color:var(--gl-ink);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
       .scope{position:fixed;inset:0;opacity:0;transition:opacity .3s ease-in-out;box-shadow:inset 0 0 14px rgba(var(--gl-argb),.7),inset 0 0 26px rgba(var(--gl-argb),.35)}
       .scope.on{animation:ghostlight-control-breathe 4s ease-in-out infinite}
@@ -68,7 +68,7 @@ const presentationCss = Object.freeze({
       @keyframes ghostlight-find-lens{0%,100%{transform:translate(-1px,-1px) rotate(-7deg)}50%{transform:translate(2px,2px) rotate(5deg)}}
       @keyframes ghostlight-notif-grow{0%{opacity:0;transform:translateY(10px) scale(.96)}100%{opacity:1;transform:none}}
       @keyframes ghostlight-notif-desc{0%{opacity:0}100%{opacity:.85}}
-      @media(prefers-reduced-motion:reduce){.scope.on{animation:none;opacity:.7}.cursor{transition:none}.ripple{animation-name:ghostlight-fade}${reducedFadeSelector}{animation-name:ghostlight-fade!important;animation-duration:180ms!important}.signature{transition:opacity 180ms ease-out}.denial-ribbon{animation:none!important}.denial-description{animation:none!important;opacity:.85}}
+      @media(prefers-reduced-motion:reduce){.scope.on{animation:none;opacity:.7}.cursor{transition:none}.ripple{animation-name:ghostlight-fade}${reducedFadeSelector}{animation-name:ghostlight-fade!important;animation-duration:180ms!important;animation-iteration-count:1!important;animation-fill-mode:forwards!important}.workwheel,.particle,.keyboard,.wait-lights span,.lens{animation:none!important;opacity:1}.signature{transition:opacity 180ms ease-out}.denial-ribbon{animation:none!important}.denial-description{animation:none!important;opacity:.85}}
       @keyframes ghostlight-fade{0%{opacity:0}50%{opacity:.8}100%{opacity:0}}
     `;
   }

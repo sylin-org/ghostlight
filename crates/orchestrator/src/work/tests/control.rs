@@ -344,6 +344,7 @@ fn a_persons_control_stops_the_next_effect_and_never_rewrites_a_sent_one() {
             tab_id: 7,
             text: "Recovered".into(),
             truncated: false,
+            total_chars: None,
             title: "Test".into(),
             url: "https://example.com/".into(),
         }));

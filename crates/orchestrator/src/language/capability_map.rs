@@ -366,7 +366,11 @@ fn entry(operation: &Operation) -> &'static CapabilityVariant {
         Operation::Click(_) => &CLICK,
         Operation::ScrollPage(_) => &SCROLL,
         Operation::Hover(_) => &HOVER,
-        Operation::FillForm(value) if value.submit_target.is_some() => &FILL_SUBMIT,
+        Operation::FillForm(value)
+            if value.submit_target.is_some() || value.submit_selector.is_some() =>
+        {
+            &FILL_SUBMIT
+        }
         Operation::FillForm(_) => &FILL,
         Operation::TypeText(value) if value.selector.is_some() => &TYPE_SELECTOR,
         Operation::TypeText(value) if value.expect.is_some() => &TYPE_EXPECT,
@@ -502,7 +506,10 @@ mod tests {
                 "browser_fill_form",
                 Some("submit"),
                 RWA,
-                vec![json!({"fields":fill,"submit_target":"target_2"})],
+                vec![
+                    json!({"fields":fill,"submit_target":"target_2"}),
+                    json!({"fields":fill,"submit_selector":{"name":"Save"}}),
+                ],
             ),
             (
                 "browser_type_text",

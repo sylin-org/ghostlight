@@ -141,17 +141,34 @@ fn translate(
             tab_id,
             locator,
             max_chars,
-        } => read::read_text(l, reach(scope)?, tab_id, locator.as_deref(), max_chars),
+            offset,
+        } => read::read_text(
+            l,
+            reach(scope)?,
+            tab_id,
+            locator.as_deref(),
+            max_chars,
+            offset,
+        ),
         BrowserCommand::Inspect {
             tab_id,
+            locator,
             kind,
             max_items,
-        } => read::inspect(l, reach(scope)?, tab_id, kind, max_items),
+        } => read::inspect(
+            l,
+            reach(scope)?,
+            tab_id,
+            locator.as_deref(),
+            kind,
+            max_items,
+        ),
         BrowserCommand::ReadDocument {
             tab_id,
             mode,
             max_chars,
-        } => read::read_document(l, reach(scope)?, tab_id, mode, max_chars),
+            offset,
+        } => read::read_document(l, reach(scope)?, tab_id, mode, max_chars, offset),
         BrowserCommand::InspectTree {
             tab_id,
             locator,
@@ -159,10 +176,19 @@ fn translate(
         } => read::inspect_tree(l, reach(scope)?, tab_id, locator.as_deref(), max_depth),
         BrowserCommand::Find {
             tab_id,
+            locator,
             text,
             kind,
             max_results,
-        } => read::find(l, reach(scope)?, tab_id, &text, kind, max_results),
+        } => read::find(
+            l,
+            reach(scope)?,
+            tab_id,
+            locator.as_deref(),
+            &text,
+            kind,
+            max_results,
+        ),
         BrowserCommand::DescribeTargets { tab_id, locators } => {
             read::describe_targets(l, reach(scope)?, tab_id, &locators)
         }

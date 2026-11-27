@@ -706,10 +706,12 @@ pub enum BrowserCommand {
         tab_id: u64,
         locator: Option<String>,
         max_chars: usize,
+        offset: usize,
     },
     /// Inspect semantic controls or structure.
     Inspect {
         tab_id: u64,
+        locator: Option<String>,
         kind: InspectScope,
         max_items: usize,
     },
@@ -718,6 +720,7 @@ pub enum BrowserCommand {
         tab_id: u64,
         mode: ReadMode,
         max_chars: usize,
+        offset: usize,
     },
     /// Observe one bounded hierarchical document tree.
     InspectTree {
@@ -728,6 +731,7 @@ pub enum BrowserCommand {
     /// Find semantic targets.
     Find {
         tab_id: u64,
+        locator: Option<String>,
         text: String,
         kind: FindScope,
         max_results: usize,
@@ -1069,7 +1073,9 @@ impl BrowserCommand {
     pub fn sole_locator(&self) -> Option<&str> {
         match self.primitive() {
             Self::ReadText { locator, .. }
+            | Self::Inspect { locator, .. }
             | Self::InspectTree { locator, .. }
+            | Self::Find { locator, .. }
             | Self::Screenshot { locator, .. }
             | Self::Scroll(PhysicalScroll { locator, .. })
             | Self::PressKey(PhysicalPressKey { locator, .. })
@@ -1193,6 +1199,7 @@ pub enum BrowserOutcome {
         tab_id: u64,
         text: String,
         truncated: bool,
+        total_chars: Option<usize>,
         title: String,
         url: String,
     },

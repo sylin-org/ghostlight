@@ -10,17 +10,17 @@ use crate::governance::AuthoritySnapshot;
 use super::bounds::{
     Range, CLICK_COUNT, COORDINATE_MAX, DEFAULT_BUTTON, DEFAULT_CLICK_COUNT,
     DEFAULT_DIAGNOSTIC_DETAIL, DEFAULT_DIAGNOSTIC_LIMIT, DEFAULT_DIAGNOSTIC_SOURCE,
-    DEFAULT_FIND_RESULTS, DEFAULT_FIND_SCOPE, DEFAULT_INSPECT_ITEMS, DEFAULT_INSPECT_SCOPE,
-    DEFAULT_KEY_REPEAT, DEFAULT_ON_ERROR, DEFAULT_READ_CHARS, DEFAULT_SCRIPT_RESULT_CHARS,
-    DIAGNOSTIC_LIMIT, DIALOG_TEXT_CHARS, DOCUMENT_DEPTH, DURATION_MS, FIELD_CHOICES,
-    FIELD_VALUE_CHARS, FILE_NAME_CHARS, FILL_FIELDS, FIND_RESULTS, FLOW_STEP_ID_CHARS,
-    HANDLE_CHARS, INLINE_FILE_LIMIT, INSPECT_ITEMS, KEY_REPEAT, KEY_STROKES, KEY_TEXT_CHARS,
-    MEDIA_TYPE_CHARS, READ_CHARS, SCRIPT_RESULT_CHARS, SEARCH_TEXT_CHARS, UPLOAD_PATHS,
-    UPLOAD_PATH_CHARS, URL_MAX, WHEEL_TICKS, WINDOW_HEIGHT, WINDOW_WIDTH, ZOOM_PERCENT,
+    DEFAULT_FIND_RESULTS, DEFAULT_FIND_SCOPE, DEFAULT_INSPECT_ITEMS, DEFAULT_KEY_REPEAT,
+    DEFAULT_ON_ERROR, DEFAULT_READ_CHARS, DEFAULT_SCRIPT_RESULT_CHARS, DIAGNOSTIC_LIMIT,
+    DIALOG_TEXT_CHARS, DOCUMENT_DEPTH, DURATION_MS, FIELD_CHOICES, FIELD_VALUE_CHARS,
+    FILE_NAME_CHARS, FILL_FIELDS, FIND_RESULTS, FLOW_STEP_ID_CHARS, HANDLE_CHARS,
+    INLINE_FILE_LIMIT, INSPECT_ITEMS, KEY_REPEAT, KEY_STROKES, KEY_TEXT_CHARS, MEDIA_TYPE_CHARS,
+    READ_CHARS, SCRIPT_RESULT_CHARS, SEARCH_TEXT_CHARS, UPLOAD_PATHS, UPLOAD_PATH_CHARS, URL_MAX,
+    WHEEL_TICKS, WINDOW_HEIGHT, WINDOW_WIDTH, ZOOM_PERCENT,
 };
 use super::choices::{
     DiagnosticDetail, DiagnosticSource, DialogAction, FindScope, HistoryDirection, InspectScope,
-    OnError, PointerButton, RecordAction, ScrollAmount, ScrollDirection,
+    OnError, RecordAction, ScrollAmount, ScrollDirection,
 };
 use super::handle::HandleKind;
 use super::tool::Tool;
@@ -79,7 +79,7 @@ pub fn catalog() -> Vec<ToolDefinition> {
         ),
         tool(
             Tool::Screenshot,
-            "Capture the viewport, full page, one target, or a magnified region; returns a view_ handle for coordinate calls.",
+            "Capture the viewport, full page, one target, or a magnified region; returns a view_ handle for coordinate calls and an image_ handle in facts.image for browser_upload.source_image.",
             screenshot_schema(),
             Hints::browser_read(),
         ),
@@ -104,7 +104,7 @@ pub fn catalog() -> Vec<ToolDefinition> {
         tool(
             Tool::FillForm,
             &format!(
-                "Fill {} to {} fields in one call; needs write even for unsent drafts. Nothing submits unless submit_target names the control. A value a control cannot take is refused before any field changes, with what it accepts. For credentials, set user_authorized_credentials only on the user's explicit instruction.",
+                "Fill {} to {} fields in one call; needs write even for unsent drafts. Nothing submits unless submit_target or submit_selector names the control. A value a control cannot take is refused before any field changes, with what it accepts. For credentials, set user_authorized_credentials only on the user's explicit instruction.",
                 FILL_FIELDS.min, FILL_FIELDS.max
             ),
             with_expect(fill_schema()),
@@ -175,7 +175,7 @@ pub fn catalog() -> Vec<ToolDefinition> {
         ),
         tool(
             Tool::PolicyExplain,
-            "Explain the authority in force: one line per capability with its deciding layer, the rules behind them, permanent ceilings, and each layer's document. Available under every authority; use it to learn why a call was refused or what is allowed.",
+            "Explain the authority in force: one line per capability with its deciding layer, the rules behind them, and permanent ceilings. Available under every authority; use it to learn why a call was refused or what is allowed.",
             explain_policy_schema(),
             Hints::local_read(),
         ),
@@ -415,7 +415,7 @@ fn window_schema() -> Value {
 }
 
 fn read_schema() -> Value {
-    examples(
+    allow_extra_properties(examples(
         object(
             vec![
                 ("tab", tab()),
@@ -435,15 +435,19 @@ fn read_schema() -> Value {
                     "max_chars",
                     within(READ_CHARS, Some(DEFAULT_READ_CHARS), ""),
                 ),
+                (
+                    "offset",
+                    json!({"type":"integer","minimum":0,"default":0,"description":"Character offset to continue reading."}),
+                ),
             ],
             vec![],
         ),
         vec![json!({}), json!({"mode":"article","max_chars":50_000})],
-    )
+    ))
 }
 
 fn inspect_schema() -> Value {
-    examples(
+    allow_extra_properties(examples(
         object(
             vec![
                 ("tab", tab()),
@@ -451,13 +455,13 @@ fn inspect_schema() -> Value {
                     "scope",
                     enumeration(
                         InspectScope::WORDS,
-                        Some(DEFAULT_INSPECT_SCOPE.as_str()),
-                        "document: a {kind, label, children} tree, a snapshot handle, and a diff against the previous snapshot when root and max_depth match.",
+                        None,
+                        "controls (the default); document: a {kind, label, children} tree, a snapshot handle, and a diff against the previous snapshot when root and max_depth match.",
                     ),
                 ),
                 (
                     "root",
-                    handle(HandleKind::Target, "Subtree root for document scope."),
+                    handle(HandleKind::Target, "Subtree root."),
                 ),
                 (
                     "max_depth",
@@ -476,11 +480,11 @@ fn inspect_schema() -> Value {
             vec![],
         ),
         vec![json!({}), json!({"scope":"document","max_depth":8})],
-    )
+    ))
 }
 
 fn find_schema() -> Value {
-    examples(
+    allow_extra_properties(examples(
         object(
             vec![
                 (
@@ -492,6 +496,7 @@ fn find_schema() -> Value {
                     "scope",
                     enumeration(FindScope::WORDS, Some(DEFAULT_FIND_SCOPE.as_str()), ""),
                 ),
+                ("root", handle(HandleKind::Target, "Subtree root.")),
                 (
                     "max_results",
                     within(FIND_RESULTS, Some(DEFAULT_FIND_RESULTS), ""),
@@ -500,11 +505,11 @@ fn find_schema() -> Value {
             vec!["text"],
         ),
         vec![json!({"text":"Submit"})],
-    )
+    ))
 }
 
 fn screenshot_schema() -> Value {
-    union(
+    allow_extra_properties(union(
         vec![
             object(vec![("tab", tab())], vec![]),
             object(
@@ -547,7 +552,7 @@ fn screenshot_schema() -> Value {
             json!({"full_page":true}),
             json!({"view":"view_...","x":120,"y":80,"width":400,"height":300}),
         ],
-    )
+    ))
 }
 
 fn click_schema() -> Value {
@@ -555,7 +560,10 @@ fn click_schema() -> Value {
         ("tab", tab()),
         (
             "button",
-            enumeration(PointerButton::WORDS, Some(DEFAULT_BUTTON.as_str()), ""),
+            described(
+                json!({"type":"string","default":DEFAULT_BUTTON.as_str()}),
+                "primary (or left), secondary (or right), or middle.",
+            ),
         ),
         (
             "click_count",
@@ -703,6 +711,7 @@ fn fill_schema() -> Value {
                         "Clicked after filling; may cause an external effect.",
                     ),
                 ),
+                ("submit_selector", semantic_selector()),
                 credential_authorization(),
             ],
             vec!["fields"],
@@ -794,7 +803,7 @@ fn key_schema() -> Value {
                     shared,
                     (
                         "strokes",
-                        json!({"type":"array","minItems":KEY_STROKES.min,"maxItems":KEY_STROKES.max,"description":"Replaces key.","items":stroke_item}),
+                        json!({"type":"array","minItems":KEY_STROKES.min,"maxItems":KEY_STROKES.max,"description":"Replaces key; each entry may be a key or chord like ctrl+a.","items":stroke_item}),
                     ),
                 ),
                 vec!["strokes"],
@@ -842,10 +851,10 @@ fn drag_schema() -> Value {
 }
 
 fn wait_schema() -> Value {
-    let mut schema = union(
+    let mut schema = allow_extra_properties(union(
         WaitCondition::ALL.into_iter().map(wait_branch).collect(),
         vec![json!({}), json!({"value":"Ready"}), json!({"value":"2s"})],
-    );
+    ));
     let condition = &mut schema["properties"]["condition"]["description"];
     *condition = json!(format!(
         "{WAIT_INFERRED} {}",
@@ -1071,7 +1080,7 @@ fn flow_schema() -> Value {
             vec![
                 (
                     "steps",
-                    json!({"type":"array","minItems":1,"maxItems":super::composition::COMPOSITION_STEP_LIMIT,"description":"Omitted ids become step_1, step_2, ...","items":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","minLength":1,"maxLength":FLOW_STEP_ID_CHARS},"tool":{"type":"string","description":"An advertised non-composite tool."},"arguments":{"type":"object","description":"That tool's arguments. Any value may be a reference object: {\"flow_ref\":{\"step\":\"earlier_id\",\"pointer\":\"/facts/...\"}}."}},"required":["tool"]}}),
+                    json!({"type":"array","minItems":1,"maxItems":super::composition::COMPOSITION_STEP_LIMIT,"description":"Omitted ids become step_1, step_2, ...","items":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","minLength":1,"maxLength":FLOW_STEP_ID_CHARS},"tool":{"type":"string","description":"An advertised non-composite tool."},"arguments":{"type":"object","description":"That tool's arguments. Any value may be a reference object: {\"flow_ref\":{\"step\":\"earlier_id\",\"pointer\":\"/facts/...\"}} (or \"$prev\" for the previous step)."}},"required":["tool"]}}),
                 ),
                 (
                     "on_error",
@@ -1083,6 +1092,7 @@ fn flow_schema() -> Value {
         ),
         vec![
             json!({"steps":[{"id":"open","tool":"browser_navigate","arguments":{"url":"https://example.com"}},{"id":"read","tool":"browser_read","arguments":{"max_chars":2000}}]}),
+            json!({"steps":[{"tool":"browser_find","arguments":{"text":"Next"}},{"tool":"browser_click","arguments":{"target":{"flow_ref":{"step":"$prev","pointer":"/facts/matches/0/target"}}}}]}),
         ],
     )
 }
@@ -1155,11 +1165,11 @@ fn record_branch(action: &str, description: &str) -> Value {
 
 /// Input schema for the policy explain operation: no arguments.
 fn explain_policy_schema() -> Value {
-    examples(object(Vec::new(), Vec::new()), vec![json!({})])
+    allow_extra_properties(examples(object(Vec::new(), Vec::new()), vec![json!({})]))
 }
 
 fn diagnose_schema() -> Value {
-    examples(
+    allow_extra_properties(examples(
         object(
             vec![
                 ("tab", tab()),
@@ -1202,7 +1212,14 @@ fn diagnose_schema() -> Value {
             json!({}),
             json!({"source":"console","detail":"all","limit":100}),
         ],
-    )
+    ))
+}
+
+fn allow_extra_properties(mut schema: Value) -> Value {
+    if let Some(object) = schema.as_object_mut() {
+        object.remove("additionalProperties");
+    }
+    schema
 }
 
 fn object(fields: Vec<(&str, Value)>, required: Vec<&str>) -> Value {
@@ -1543,7 +1560,7 @@ fn with_expect(mut schema: Value) -> Value {
             "condition":{"type":"string","enum":PageCondition::EXPECTABLE.map(PageCondition::as_str)},
             "value":{"type":"string","minLength":1,"maxLength":MAX_POSTCONDITION_VALUE_CHARS,"description":"Omit for load_ready, else required; page text, not field values."}
         },
-        "required":["condition"]
+        "required":[]
     });
     schema
 }
@@ -1616,7 +1633,7 @@ fn handle(kind: HandleKind, description: &str) -> Value {
 
 /// The held modifier keys of a pointer or key call.
 fn modifier_keys() -> Value {
-    json!({"type":"array","uniqueItems":true,"default":[],"items":{"enum":["Alt","Control","Meta","Shift"]}})
+    json!({"type":"array","uniqueItems":true,"default":[],"items":{"type":"string"},"description":"Alt (opt/option), Control (ctrl), Meta (cmd/command/win/super), or Shift."})
 }
 
 fn tab() -> Value {
@@ -1624,7 +1641,7 @@ fn tab() -> Value {
 }
 
 fn url() -> Value {
-    json!({"type":"string","format":"uri","pattern":"^https?://","maxLength":URL_MAX})
+    json!({"type":"string","maxLength":URL_MAX})
 }
 
 /// The `timeout_ms` field every tool accepts, defaulting to what that tool has always been given.
@@ -1659,8 +1676,17 @@ mod tests {
     use crate::governance::GovernanceFacade;
     use crate::language::Tool;
 
-    /// The one object a schema leaves open: a flow step's arguments, which the child tool's own
-    /// decoder closes.
+    /// The objects a schema leaves open: a flow step's arguments (which the child tool's own
+    /// decoder closes) and the top level of read-only observation tools (ADR-0205 D4, ADR-0208 D2).
+    const OPEN_OBSERVATION_TOOLS: [&str; 7] = [
+        "browser_read",
+        "browser_find",
+        "browser_inspect",
+        "browser_screenshot",
+        "browser_wait",
+        "browser_diagnose",
+        "policy_explain",
+    ];
     const FLOW_STEP_ARGUMENTS: (&str, &str) = (
         "browser_flow",
         "/properties/steps/items/properties/arguments",
@@ -1721,10 +1747,16 @@ mod tests {
                 }
             }
         }
-        let expected = vec![(
+        let mut expected: Vec<(String, String)> = OPEN_OBSERVATION_TOOLS
+            .into_iter()
+            .map(|name| (name.to_owned(), String::new()))
+            .collect();
+        expected.push((
             FLOW_STEP_ARGUMENTS.0.to_owned(),
             FLOW_STEP_ARGUMENTS.1.to_owned(),
-        )];
+        ));
+        expected.sort();
+        open.sort();
         assert_eq!(open, expected);
     }
 

@@ -150,6 +150,7 @@ fn content_and_effects_come_only_from_admitted_documents() {
         title: "Page".into(),
         url: "https://example.com/".into(),
         truncated: false,
+        total_chars: None,
     }));
     let result = executor.execute(
         &workspace,
@@ -253,7 +254,8 @@ fn content_and_effects_come_only_from_admitted_documents() {
     assert_eq!(result.effect, Effect::None);
     assert_eq!(browser.calls().len(), before);
 
-    // An unseen document cannot prove absence, and a script cannot cross an exclusion.
+    // Absence holds across all inspected documents and succeeds with coverage qualification, while
+    // a script still refuses to cross an exclusion (ADR-0208 Decision 3).
     let (_policy, executor, browser, workspace, _) = governed(false);
     browser.set_documents(7, inventory(true));
     browser.push(Ok(BrowserOutcome::Observed {
@@ -268,13 +270,11 @@ fn content_and_effects_come_only_from_admitted_documents() {
         json!({"condition":"text_absent","value":"private"}),
         &CancellationToken::default(),
     );
-    assert_eq!(absent.status, Status::Failed, "{}", absent.summary);
+    assert_eq!(absent.status, Status::Succeeded, "{}", absent.summary);
     assert_eq!(absent.facts["coverage"]["excluded_documents"], 1);
-    // The text was gone where it was read, so the result does not say it stayed.
-    assert_eq!(absent.facts["satisfied"], false);
+    assert_eq!(absent.facts["satisfied"], true);
     assert!(
-        absent.summary.contains("absence could not be established")
-            && !absent.summary.contains("never disappeared"),
+        absent.summary.contains("Content excluded by policy."),
         "{}",
         absent.summary
     );
@@ -287,8 +287,8 @@ fn content_and_effects_come_only_from_admitted_documents() {
     assert_eq!(script.status, Status::Blocked);
     assert_eq!(script.effect, Effect::None);
     assert_eq!(browser.calls().len(), 2, "the open and the wait");
-    // The same holds for an action's check: the key was pressed, and the check says the page
-    // could not be read in full instead of that the condition failed.
+    // The same holds for an action's check: the key was pressed and the absence expectation
+    // succeeds across the inspected documents while retaining coverage qualification.
     browser.push(Ok(BrowserOutcome::KeyPressed {
         tab: tab(7, "https://example.com/"),
         key: "Tab".into(),
@@ -307,13 +307,11 @@ fn content_and_effects_come_only_from_admitted_documents() {
         json!({"key":"Tab","expect":{"condition":"text_absent","value":"private"}}),
         &CancellationToken::default(),
     );
-    assert_eq!(pressed.status, Status::Failed, "{}", pressed.summary);
+    assert_eq!(pressed.status, Status::Succeeded, "{}", pressed.summary);
     assert_eq!(pressed.effect, Effect::Applied);
-    assert_eq!(pressed.facts["reason"], "document_unavailable");
+    assert_eq!(pressed.facts["coverage"]["excluded_documents"], 1);
     assert!(
-        pressed
-            .summary
-            .starts_with("The expected condition could not be confirmed"),
+        pressed.summary.contains("Content excluded by policy."),
         "{}",
         pressed.summary
     );
@@ -324,6 +322,7 @@ fn content_and_effects_come_only_from_admitted_documents() {
         title: "Page".into(),
         url: "https://example.com/".into(),
         truncated: false,
+        total_chars: None,
     }));
     let read = executor.execute(
         &workspace,
@@ -387,11 +386,109 @@ fn content_and_effects_come_only_from_admitted_documents() {
         }
     }
 
+    // Child about:blank and about:srcdoc frames inherit their nearest web-addressed ancestor's
+    // authority (ADR-0208 Decision 3): admitted under an allowed parent, excluded under an
+    // excluded parent without leaking the parent's host.
+    let (_policy, executor, browser, workspace, audit) = governed(false);
+    browser.set_documents(
+        7,
+        DocumentInventory {
+            documents: vec![
+                PhysicalDocument {
+                    id: "top".into(),
+                    url: "https://example.com/".into(),
+                    parent: None,
+                    supported: true,
+                },
+                PhysicalDocument {
+                    id: "blank_child".into(),
+                    url: "about:blank".into(),
+                    parent: Some("top".into()),
+                    supported: true,
+                },
+                PhysicalDocument {
+                    id: "srcdoc_grandchild".into(),
+                    url: "about:srcdoc#nested".into(),
+                    parent: Some("blank_child".into()),
+                    supported: true,
+                },
+            ],
+            ..DocumentInventory::default()
+        },
+    );
+    browser.push(Ok(BrowserOutcome::Text {
+        tab_id: 7,
+        text: "Permitted blank frame".into(),
+        title: "Page".into(),
+        url: "https://example.com/".into(),
+        truncated: false,
+        total_chars: None,
+    }));
+    let inherited = executor.execute(
+        &workspace,
+        "browser_read",
+        json!({}),
+        &CancellationToken::default(),
+    );
+    assert_eq!(inherited.status, Status::Succeeded, "{}", inherited.summary);
+    assert_eq!(inherited.facts["coverage"]["excluded_documents"], 0);
+    assert_eq!(inherited.facts["coverage"]["unavailable_documents"], 0);
+    assert_eq!(
+        browser.scopes().last().unwrap().allowed,
+        ["top", "blank_child", "srcdoc_grandchild"]
+    );
+
+    browser.set_documents(
+        7,
+        DocumentInventory {
+            documents: vec![
+                PhysicalDocument {
+                    id: "top".into(),
+                    url: "https://example.com/".into(),
+                    parent: None,
+                    supported: true,
+                },
+                PhysicalDocument {
+                    id: "denied_parent".into(),
+                    url: "https://private-frame.invalid/HIDDEN_PATH".into(),
+                    parent: Some("top".into()),
+                    supported: true,
+                },
+                PhysicalDocument {
+                    id: "blank_under_denied".into(),
+                    url: "about:blank".into(),
+                    parent: Some("denied_parent".into()),
+                    supported: true,
+                },
+            ],
+            ..DocumentInventory::default()
+        },
+    );
+    browser.push(Ok(BrowserOutcome::Text {
+        tab_id: 7,
+        text: "Only top".into(),
+        title: "Page".into(),
+        url: "https://example.com/".into(),
+        truncated: false,
+        total_chars: None,
+    }));
+    let inherited_denied = executor.execute(
+        &workspace,
+        "browser_read",
+        json!({}),
+        &CancellationToken::default(),
+    );
+    assert_eq!(inherited_denied.status, Status::Succeeded);
+    assert_eq!(inherited_denied.facts["coverage"]["excluded_documents"], 2);
+    assert_eq!(browser.scopes().last().unwrap().allowed, ["top"]);
+    let retained_blank = serde_json::to_string(&*audit.0.lock().unwrap()).unwrap();
+    assert!(!retained_blank.contains("private-frame.invalid"));
+
     // All-open work keeps its browser behavior, with no document restriction.
     let (executor, browser, _, workspace, _) = fixture_with_governance(GovernanceFacade::new(None));
     open(&executor, &browser, &workspace);
     let mut documents = inventory(false);
-    documents.documents[1].url = "about:blank".into();
+    documents.documents[1].url = "data:text/html,opaque".into();
     browser.set_documents(7, documents);
     browser.push(Ok(script_ran()));
     let result = executor.execute(
@@ -423,6 +520,7 @@ fn content_and_effects_come_only_from_admitted_documents() {
                 title: "Page".into(),
                 url: "https://example.com/".into(),
                 truncated: false,
+                total_chars: None,
             }));
         }
         let read = executor.execute(
@@ -537,6 +635,7 @@ fn content_and_effects_come_only_from_admitted_documents() {
         title: "Page".into(),
         url: "https://example.com/".into(),
         truncated: false,
+        total_chars: None,
     }));
     let read = executor.execute(
         &workspace,

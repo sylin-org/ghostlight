@@ -13,7 +13,15 @@
 // coded refusal always means the page is unchanged. Loops check ctx.signal.cancelled and end with
 // the `cancelled` code.
 const { dispatch, applyAmbient, renderPresentation } = (() => {
-  const ACTIONABLE_SELECTOR = "a[href],button,input,textarea,select,summary,[role],[contenteditable='true']";
+  const BASE_ACTIONABLE_SELECTOR = "a[href],button,input,textarea,select,summary,[role]";
+  const ACTIONABLE_SELECTOR = `${BASE_ACTIONABLE_SELECTOR},[contenteditable]`;
+
+  function isActionableElement(element) {
+    if (!element?.matches) return false;
+    if (element.matches(BASE_ACTIONABLE_SELECTOR)) return true;
+    const ce = element.getAttribute?.("contenteditable");
+    return ce !== null && ce !== undefined && ce.toLowerCase() !== "false";
+  }
   const TEXT_FIND_SELECTOR = "a,button,input,textarea,select,[role],p,span,li,h1,h2,h3,h4,h5,h6,label,div,[draggable],[aria-label],[tabindex]";
   const TEXT_INPUT_TYPES = new Set(["text", "search", "tel", "url", "email", "number", "password"]);
   const TEXT_BLOCK_TAGS = new Set([
@@ -440,7 +448,7 @@ const { dispatch, applyAmbient, renderPresentation } = (() => {
   }
 
   function roleFor(element) {
-    const explicit = element.getAttribute("role");
+    const explicit = explicitRole(element);
     if (explicit) return shared.bounded(explicit, 100);
     const tag = element.tagName.toLowerCase();
     const type = String(element.getAttribute("type") ?? "").toLowerCase();
@@ -1102,7 +1110,7 @@ const { dispatch, applyAmbient, renderPresentation } = (() => {
     for (let visits = 0; stack.length && visits < ITEM_VISIT_MAX; visits += 1) {
       const node = stack.pop();
       if (node.nodeType !== 1) continue;
-      if (node.matches(ACTIONABLE_SELECTOR) && !isHiddenInput(node)) found.push({ element: node, role: roleFor(node), name: accessibleName(node) });
+      if (isActionableElement(node) && !isHiddenInput(node)) found.push({ element: node, role: roleFor(node), name: accessibleName(node) });
       stack.push(...composedChildren(node).slice().reverse());
     }
     view.controls.set(item, found);
@@ -1463,11 +1471,14 @@ const { dispatch, applyAmbient, renderPresentation } = (() => {
   }
 
   function scrollToward(direction, amount) {
-    const candidates = [null, ...centerScrollers(SCROLL_AXIS[direction])];
+    const axis = SCROLL_AXIS[direction];
+    const candidates = [null, ...centerScrollers(axis)];
     for (const scroller of candidates) {
-      if (scroller !== null && scrollRoom(scroller, direction) <= SCROLL_SLACK) continue;
+      const box = scroller ?? pageScroller();
+      const measured = scroller !== null || Number.isFinite(axis === "y" ? box?.scrollHeight : box?.scrollWidth);
+      if (measured && scrollRoom(scroller, direction) <= SCROLL_SLACK) continue;
       const moved = scrollOne(scroller, direction, amount);
-      if (moved > 0) return { scroller, moved };
+      if (Math.round(moved) > 0) return { scroller, moved };
     }
     return null;
   }
@@ -1504,14 +1515,31 @@ const { dispatch, applyAmbient, renderPresentation } = (() => {
     return actionSubject(closestAcrossBoundaries(hit, ACTIONABLE_SELECTOR) || hit);
   }
 
-  // closest() stops at the shadow boundary (ADR-0139): a component's inner node has no
-  // light-DOM ancestors, so the nearest actionable element may live in an enclosing root.
+  function nodeMatches(node, selector) {
+    if (selector === "[inert]") return node.inert === true || (node.getAttribute?.("inert") ?? null) !== null;
+    if (selector === ACTIONABLE_SELECTOR) return isActionableElement(node);
+    if (typeof node.matches === "function") return node.matches(selector);
+    return typeof node.closest === "function" && node.closest(selector) === node;
+  }
+
+  // closest() stops at the shadow boundary and skips <slot> ancestors (ADR-0139): walk the
+  // composed tree so slotted light DOM also finds enclosing shadow wrappers and [inert] hosts.
   function closestAcrossBoundaries(start, selector) {
-    for (let node = start; node; ) {
-      const hit = node.closest?.(selector);
-      if (hit) return hit;
-      const root = node.getRootNode?.();
-      node = root && root.host ? root.host : null;
+    const visited = new Set();
+    for (let node = start; node && !visited.has(node); ) {
+      visited.add(node);
+      if (node.nodeType === 1 && nodeMatches(node, selector)) return node;
+      if (node.nodeType === undefined && typeof node.matches !== "function" && typeof node.closest === "function") {
+        const hit = node.closest(selector);
+        if (hit) return hit;
+      }
+      const next = composedParent(node);
+      if (next) {
+        node = next;
+      } else {
+        const root = node.getRootNode?.();
+        node = root && root !== node && root.host ? root.host : null;
+      }
     }
     return null;
   }
@@ -1532,10 +1560,11 @@ const { dispatch, applyAmbient, renderPresentation } = (() => {
     return element;
   }
 
-  function roots() {
-    const found = [document];
+  function roots(scopeRoot = document) {
+    const found = [scopeRoot];
+    if (scopeRoot.shadowRoot) found.push(scopeRoot.shadowRoot);
     for (let index = 0; index < found.length; index += 1) {
-      for (const element of found[index].querySelectorAll("*")) {
+      for (const element of found[index].querySelectorAll?.("*") ?? []) {
         if (element.shadowRoot) found.push(element.shadowRoot);
       }
     }
@@ -1544,23 +1573,28 @@ const { dispatch, applyAmbient, renderPresentation } = (() => {
 
   // Matches in composed tree order. A shadow root's matches belong where its host sits, not
   // after the whole document's.
-  function queryAll(selector) {
+  function queryAll(selector, scopeRoot = document, includeSelf = false) {
     const unique = new Set();
-    const found = roots();
-    for (const root of found) {
-      for (const element of root.querySelectorAll(selector)) unique.add(element);
+    if (includeSelf && scopeRoot && scopeRoot.nodeType === 1 && scopeRoot.matches?.(selector)) {
+      unique.add(scopeRoot);
     }
-    return found.length > 1 ? composedOrder(Array.from(unique)) : Array.from(unique);
+    const found = roots(scopeRoot);
+    for (const root of found) {
+      for (const element of root.querySelectorAll?.(selector) ?? []) unique.add(element);
+    }
+    return found.length > 1 ? composedOrder(Array.from(unique), scopeRoot) : Array.from(unique);
   }
 
   // The elements sorted into the order the page renders them. An open shadow root replaces its
   // host's light children, and a slot holds the nodes assigned to it. An element the composed
   // tree never reaches, such as an unslotted light child, goes last in its given order.
-  function composedOrder(elements) {
+  function composedOrder(elements, scopeRoot = document) {
     const wanted = new Set(elements);
     const place = new Map();
     const seen = new Set();
-    const stack = [document.body, document.documentElement].filter(Boolean);
+    const stack = scopeRoot && scopeRoot !== document
+      ? [scopeRoot]
+      : [document.body, document.documentElement].filter(Boolean);
     while (stack.length) {
       const node = stack.pop();
       if (seen.has(node)) continue;
@@ -1668,14 +1702,25 @@ const { dispatch, applyAmbient, renderPresentation } = (() => {
     return { text: shared.bounded(text, maxChars), truncated: truncated || shared.characters(text) > maxChars };
   }
 
+  function sliceCodePoints(text, offset, maxChars) {
+    const source = String(text ?? "");
+    const start = Math.max(0, Number.isFinite(offset) ? Math.trunc(offset) : 0);
+    const limit = Math.max(0, Number.isFinite(maxChars) ? Math.trunc(maxChars) : 0);
+    const chars = Array.from(source);
+    const total = chars.length;
+    return {
+      text: chars.slice(start, start + limit).join(""),
+      truncated: start + limit < total,
+      total_chars: total
+    };
+  }
+
   // A targeted read: the control's text, and for a native select a last line naming every option.
-  function readTarget(element, maxChars) {
-    const read = composedVisibleText(element, maxChars);
+  function readTarget(element, maxChars, offset = 0) {
+    const read = composedVisibleText(element, Number.MAX_SAFE_INTEGER);
     const line = tagOf(element) === "select" ? outwardValue(element, { listing: "read" })?.line : "";
-    if (!line) return read;
-    const text = read.text ? `${read.text}
-${line}` : line;
-    return { text: shared.bounded(text, maxChars), truncated: read.truncated || shared.characters(text) > maxChars };
+    const text = line ? (read.text ? `${read.text}\n${line}` : line) : read.text;
+    return sliceCodePoints(text, offset, maxChars);
   }
 
   // The page's own text: composedVisibleText without any field value or editable content.
@@ -1683,11 +1728,17 @@ ${line}` : line;
     return composedVisibleText(root, maxChars, { values: false });
   }
 
-  function candidates(kind) {
+  function candidates(kind, scopeRoot = null) {
     const controls = ACTIONABLE_SELECTOR;
     const structure = "main,nav,header,footer,form,table,ul,ol,h1,h2,h3,h4,h5,h6,section,article";
     const selector = kind === "controls" ? controls : kind === "structure" ? structure : `${controls},${structure}`;
-    return queryAll(selector).filter((element) => !isHiddenInput(element));
+    const root = scopeRoot ?? document;
+    return queryAll(selector, root, Boolean(scopeRoot)).filter((element) => {
+      if (isHiddenInput(element)) return false;
+      if (kind === "controls") return isActionableElement(element);
+      if (kind === "all") return isActionableElement(element) || element.matches(structure);
+      return true;
+    });
   }
 
   // An input of type hidden holds page data, not a control anyone can use.
@@ -1751,7 +1802,7 @@ ${line}` : line;
   // Whether a control cannot be acted on because an open modal dialog or an inert ancestor covers
   // it. The action path refuses the same controls (the inert check in the target gate).
   function isBehindDialog(element, gate) {
-    if (!element.matches(ACTIONABLE_SELECTOR)) return false;
+    if (!isActionableElement(element)) return false;
     if (gate.inert && closestAcrossBoundaries(element, "[inert]")) return true;
     return gate.modals.length > 0 && !gate.modals.some((modal) => composedContains(modal, element));
   }
@@ -1759,12 +1810,12 @@ ${line}` : line;
   // The pool is cut to `maximum` by tier, and what each tier lost is counted in `left_out`.
   // Controls behind an open modal or an inert ancestor are dropped before the cut and counted
   // apart. `truncated` says only that the cap cut something.
-  function inspect(kind, maximum) {
+  function inspect(kind, maximum, scopeRoot = null) {
     const view = observationView();
     const gate = inertGate();
     const pool = [];
     let behind = 0;
-    for (const element of candidates(kind)) {
+    for (const element of candidates(kind, scopeRoot)) {
       if (!element.isConnected) continue;
       if (isBehindDialog(element, gate)) behind += 1;
       else pool.push(element);
@@ -1794,13 +1845,16 @@ ${line}` : line;
     return Array.from(element.options ?? []).map((option) => oneLine(option.text)).join(" ");
   }
 
-  function findTargets(text, kind, maximum) {
+  function findTargets(text, kind, maximum, scopeRoot = null) {
     const needle = text.toLocaleLowerCase();
-    const pool = kind === "control" ? candidates("controls") : queryAll(TEXT_FIND_SELECTOR).filter((element) => !isHiddenInput(element));
+    const root = scopeRoot ?? document;
+    const pool = kind === "control"
+      ? candidates("controls", scopeRoot)
+      : queryAll(TEXT_FIND_SELECTOR, root, Boolean(scopeRoot)).filter((element) => !isHiddenInput(element));
     const hits = [];
     for (const element of pool.slice(0, 3000)) {
       const haystack = `${accessibleName(element)} ${plainText(element, 2000).text} ${optionTexts(element)}`.toLocaleLowerCase();
-      const isControl = element.matches(ACTIONABLE_SELECTOR);
+      const isControl = isActionableElement(element);
       if (haystack.includes(needle) && (kind !== "control" || isControl) && (kind !== "text" || !isControl)) {
         hits.push({ element, isControl });
       }
@@ -1835,8 +1889,8 @@ ${line}` : line;
     if (!hit) return false;
     if (message.role && roleFor(element) !== message.role) return false;
     if (message.form_scope) {
-      const labeledInForm = Array.from(element.labels ?? []).some((label) => label.closest("form"));
-      if (!(element.closest && element.closest("form")) && !labeledInForm) return false;
+      const labeledInForm = Array.from(element.labels ?? []).some((label) => Boolean(formOwner(label) || label.closest?.("form")));
+      if (!formOwner(element) && !labeledInForm) return false;
     }
     return true;
   }
@@ -1862,13 +1916,15 @@ ${line}` : line;
     };
   }
 
-  function extractArticle(maxChars) {
+  function extractArticle(maxChars, offset = 0) {
     const candidates = queryAll("article, main, [role='main'], [itemprop='articleBody']");
     for (const element of candidates) {
-      const result = composedVisibleText(element, maxChars);
-      if (result.text.length >= 80) return { ...result, article_found: true };
+      const result = composedVisibleText(element, Number.MAX_SAFE_INTEGER);
+      if (shared.characters(result.text) >= 80) {
+        return { ...sliceCodePoints(result.text, offset, maxChars), article_found: true };
+      }
     }
-    return { text: "", truncated: false, article_found: false };
+    return { text: "", truncated: false, total_chars: 0, article_found: false };
   }
 
   function inspectTree(rootElement, maxDepth, maximum) {
@@ -1942,7 +1998,7 @@ ${line}` : line;
   function prepareBrowserText(element, allowCredentials, ctx) {
     validateTextEditElement(element, allowCredentials);
     const subject = actionSubject(element, ctx);
-    element.scrollIntoView({ block: "center", inline: "center" });
+    element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     element.focus({ preventScroll: true });
     verifyBrowserTextFocus(element, allowCredentials);
     return { subject };
@@ -1957,7 +2013,7 @@ ${line}` : line;
   function prepareTextEdit(element, clearFirst, allowCredentials, ctx) {
     validateTextEditElement(element, allowCredentials);
     const subject = actionSubject(element, ctx);
-    element.scrollIntoView({ block: "center", inline: "center" });
+    element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     element.focus({ preventScroll: true });
     validateTextEditElement(element, allowCredentials);
     if (deepestActiveElement() !== element) throw new AssetError(ERROR_CODES.focusLost, "target did not retain input focus");
@@ -2203,9 +2259,10 @@ ${line}` : line;
     const type = inputType(element);
     const refused = (route) => ({ problem: FIELD_PROBLEMS.wrongTool, route });
     if (tag === "input" && type === "file") return refused(WRONG_TOOL_ROUTES.file);
-    if (tag === "button" || (tag === "input" && BUTTON_INPUT_TYPES.has(type))) return refused(WRONG_TOOL_ROUTES.button);
     const formControl = tag === "input" || tag === "textarea" || tag === "select" || element.isContentEditable;
-    if (!formControl && WIDGET_ROLES.has(element.getAttribute("role"))) return refused(WRONG_TOOL_ROUTES.widget);
+    const role = explicitRole(element);
+    if (!formControl && WIDGET_ROLES.has(role)) return refused(WRONG_TOOL_ROUTES.widget);
+    if (tag === "button" || (tag === "input" && BUTTON_INPUT_TYPES.has(type))) return refused(WRONG_TOOL_ROUTES.button);
     return null;
   }
 
@@ -2523,7 +2580,7 @@ ${line}` : line;
     if (isTextual(element)) throw new AssetError(ERROR_CODES.invalidRequest, "text target requires browser input");
     const choice = validateFillElement(element, value, allowCredentials);
     const changed = choice?.element ?? element;
-    changed.scrollIntoView({ block: "center", inline: "center" });
+    changed.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     changed.focus({ preventScroll: true });
     if (choice) choice.apply(); else setNativeValue(element, String(value));
     changed.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
@@ -2720,7 +2777,7 @@ ${line}` : line;
     if (message.kind === "activate") {
       const element = requireActionable(resolve(message.locator, ctx), "activate");
       const subject = actionSubject(element, ctx);
-      element.scrollIntoView({ block: "center", inline: "center" });
+      element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
       requireActionable(element, "activate");
       return { activated: true, subject, rectangle: viewportRectangle(element) };
     }
@@ -2753,12 +2810,18 @@ ${line}` : line;
     }
     if (message.kind === "read_text") {
       const entry = atEntry(ctx);
+      const offset = Number.isFinite(message.offset) && message.offset > 0 ? Math.trunc(message.offset) : 0;
       const extract = () => message.locator
-        ? readTarget(resolve(message.locator, entry()), message.max_chars)
+        ? readTarget(resolve(message.locator, entry()), message.max_chars, offset)
         : message.mode === "article"
-          ? extractArticle(message.max_chars)
-          : composedVisibleText(document.body || document.documentElement, message.max_chars);
-      const result = await sampled(message, ctx, extract, (res) => Boolean(res?.text && res.text.trim().length > 0));
+          ? extractArticle(message.max_chars, offset)
+          : sliceCodePoints(composedVisibleText(document.body || document.documentElement, Number.MAX_SAFE_INTEGER).text, offset, message.max_chars);
+      const result = await sampled(
+        message,
+        ctx,
+        extract,
+        (res) => Boolean((res?.text && res.text.trim().length > 0) || (offset > 0 && (res?.total_chars ?? 0) > 0))
+      );
       return { ...result, title: shared.bounded(document.title, 500), url: location.href };
     }
     if (message.kind === "inspect_tree") {
@@ -2768,12 +2831,20 @@ ${line}` : line;
     }
     if (message.kind === "inspect") {
       releaseGoneLocators();
-      const extract = () => inspect(message.inspect_kind, message.max_items);
+      const entry = atEntry(ctx);
+      const extract = () => {
+        const scopeRoot = message.locator ? resolve(message.locator, entry()) : null;
+        return inspect(message.inspect_kind, message.max_items, scopeRoot);
+      };
       return sampled(message, ctx, extract, (res) => res.targets.length > 0);
     }
     if (message.kind === "find") {
       releaseGoneLocators();
-      const extract = () => findTargets(message.text, message.find_kind, message.max_results);
+      const entry = atEntry(ctx);
+      const extract = () => {
+        const scopeRoot = message.locator ? resolve(message.locator, entry()) : null;
+        return findTargets(message.text, message.find_kind, message.max_results, scopeRoot);
+      };
       return sampled(message, ctx, extract, (res) => res.targets.length > 0);
     }
     if (message.kind === "describe") {
@@ -2809,7 +2880,7 @@ ${line}` : line;
     if (message.kind === "focus") {
       const element = requireActionable(resolve(message.locator, ctx), "focus");
       const subject = actionSubject(element, ctx);
-      element.scrollIntoView({ block: "center", inline: "center" });
+      element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
       element.focus({ preventScroll: true });
       return { focused: true, subject };
     }
@@ -2849,8 +2920,17 @@ ${line}` : line;
       return { x, y, embed, subject: embed ? null : actionSubject(closestAcrossBoundaries(hit, ACTIONABLE_SELECTOR) || hit) };
     }
     // The parent-side half of pointer translation (ADR-0138): where the owner iframe's content
-    // box sits in this document's viewport.
-    if (message.kind === "owner_box") return contentBox(requireOwner(ctx));
+    // box sits in this document's viewport. Scroll the owner into view first when offscreen.
+    if (message.kind === "owner_box") {
+      const owner = requireOwner(ctx);
+      const rect = owner.getBoundingClientRect();
+      const right = rect.right ?? (rect.left + rect.width);
+      const bottom = rect.bottom ?? (rect.top + rect.height);
+      if (bottom <= 0 || rect.top >= innerHeight || right <= 0 || rect.left >= innerWidth) {
+        owner.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      }
+      return contentBox(owner);
+    }
     if (message.kind === "owner_probe") {
       const owner = requireOwner(ctx);
       const { left, top } = contentBox(owner);

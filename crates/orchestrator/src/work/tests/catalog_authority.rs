@@ -138,6 +138,7 @@ fn cases(target: &Value, button: &Value, tab_handle: &Value) -> Vec<Case> {
             tab_id: 7,
             text: "PRIVATE_PAGE_TEXT".into(),
             truncated: false,
+            total_chars: None,
             title: "Example".into(),
             url: PAGE.into(),
         }],

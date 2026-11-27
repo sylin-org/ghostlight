@@ -78,6 +78,7 @@ fn each_record_holds_only_what_its_own_frame_reached() {
         title: "Page".into(),
         url: "https://example.com/".into(),
         truncated: false,
+        total_chars: None,
     }));
     browser.push(Ok(BrowserOutcome::Tabs {
         tabs: vec![tab(7, "https://example.com/")],
@@ -217,6 +218,7 @@ fn each_record_holds_only_what_its_own_frame_reached() {
         title: "Page".into(),
         url: "https://example.com/".into(),
         truncated: false,
+        total_chars: None,
     }));
     let (entered, read_entered) = mpsc::channel();
     let (release_read, release) = mpsc::channel();

@@ -531,23 +531,9 @@ impl ApplicationExecutor {
                 self.reload_page(context, lease, value.tab.as_deref(), value.bypass_cache)
             }
             Operation::CloseTab(value) => self.close_tab(context, lease, &value.tab),
-            Operation::ReadPage(value) => self.read_page(
-                context,
-                lease,
-                value.tab.as_deref(),
-                value.target.as_deref(),
-                value.mode,
-                value.max_chars,
-            ),
+            Operation::ReadPage(value) => self.read_page(context, lease, value),
             Operation::InspectPage(value) => self.inspect_page(context, lease, value),
-            Operation::Find(value) => self.find(
-                context,
-                lease,
-                value.tab.as_deref(),
-                &value.text,
-                value.scope,
-                value.max_results,
-            ),
+            Operation::Find(value) => self.find(context, lease, value),
             Operation::TakeScreenshot(value) => self.screenshot(context, lease, value),
             Operation::Click(value) => self.perform_click(context, lease, value),
             Operation::ScrollPage(value) => self.perform_scroll(context, lease, value),
@@ -1010,13 +996,6 @@ impl ApplicationExecutor {
             Ok(BrowserOutcome::Observed {
                 satisfied: true, ..
             }) => return applied,
-            // An absence that held only in what was read is not a condition that failed: the
-            // check could not read the whole page, which is the word for that.
-            Ok(BrowserOutcome::Observed {
-                satisfied: false, ..
-            }) if context.findings.take_absence_doubt() => {
-                (CheckFailure::DocumentUnavailable, decision)
-            }
             Ok(BrowserOutcome::Observed {
                 satisfied: false, ..
             }) => (CheckFailure::Unmet, decision),

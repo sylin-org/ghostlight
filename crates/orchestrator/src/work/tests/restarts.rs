@@ -88,6 +88,7 @@ fn read_routed(
         tab_id: AGENT_TAB,
         text: "Inbox".into(),
         truncated: false,
+        total_chars: None,
         title: "Inbox".into(),
         url: url.into(),
     }));
@@ -142,6 +143,7 @@ fn agent_text() -> BrowserOutcome {
         tab_id: AGENT_TAB,
         text: "Agent page".into(),
         truncated: false,
+        total_chars: None,
         title: "Example".into(),
         url: AGENT_URL.into(),
     }

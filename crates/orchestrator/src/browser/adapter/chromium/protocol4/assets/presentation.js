@@ -254,7 +254,7 @@ const presentation = (() => {
 
   function syncVisibility() {
     if (!host) return;
-    host.style.display = hiddenForTool ? "none" : "block";
+    host.style.setProperty("display", hiddenForTool ? "none" : "block", "important");
     scope.classList.toggle("on", managed && runtimeReachable && !recordingActive);
   }
 

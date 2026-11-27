@@ -685,6 +685,7 @@ fn a_held_tab_refuses_with_its_landings_decision() {
                 tab_id: 7,
                 text: "Back".into(),
                 truncated: false,
+                total_chars: None,
                 title: "Back".into(),
                 url: "https://example.com/back".into(),
             }));

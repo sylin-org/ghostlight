@@ -374,3 +374,15 @@ test("cancel ends a wait with the cancelled code and reports whether the token w
   assert.equal(dom.pendingTimers(), 0);
   assert.equal(runtime.cancel("t-2"), false, "a finished call forgets its token");
 });
+
+test("reduced motion stops signature icon loops and isolates host layout", () => {
+  const dom = createFakeDom();
+  const runtime = install(dom);
+  runtime.present({ signal: "start", activity: "script", invocation: "i-1" }, LOCAL);
+  const style = hostOf(dom).shadow.childNodes.find((node) => node.tagName === "STYLE");
+  assert.ok(style, "presentation mounts its stylesheet");
+  assert.match(style.textContent, /:host\{[^}]*position:fixed!important;inset:0!important;z-index:2147483647!important;display:block!important;pointer-events:none!important/);
+  const reduced = style.textContent.slice(style.textContent.indexOf("@media(prefers-reduced-motion:reduce)"));
+  assert.match(reduced, /animation-iteration-count:1!important;animation-fill-mode:forwards!important/);
+  assert.match(reduced, /\.workwheel,\.particle,\.keyboard,\.wait-lights span,\.lens\{animation:none!important;opacity:1\}/);
+});

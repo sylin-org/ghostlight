@@ -152,13 +152,7 @@ impl WaitCondition {
             .into_iter()
             .find(|condition| condition.as_str() == name)
             .ok_or_else(|| {
-                // The refusal has never listed selector_present, which a wait names together
-                // with its selector.
-                let names: Vec<&str> = Self::ALL
-                    .into_iter()
-                    .filter(|condition| *condition != Self::SelectorPresent)
-                    .map(Self::as_str)
-                    .collect();
+                let names: Vec<&str> = Self::ALL.into_iter().map(Self::as_str).collect();
                 format!(
                     "condition must be one of {}: got `{name}`",
                     names.join(", ")

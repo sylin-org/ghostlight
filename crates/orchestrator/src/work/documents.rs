@@ -10,7 +10,10 @@
 
 use std::collections::HashMap;
 
-use crate::browser::adapter::documents::{DocumentScope, DOCUMENT_LIMIT, DOCUMENT_URL_LIMIT};
+use crate::browser::adapter::chromium::protocol4::tree::inheritable_blank;
+use crate::browser::adapter::documents::{
+    DocumentScope, PhysicalDocument, DOCUMENT_LIMIT, DOCUMENT_URL_LIMIT,
+};
 
 use crate::language::coverage::{Coverage, HumanCoverage};
 
@@ -48,6 +51,12 @@ impl RequestScope {
             | BrowserCommand::InspectTree {
                 tab_id, locator, ..
             }
+            | BrowserCommand::Inspect {
+                tab_id, locator, ..
+            }
+            | BrowserCommand::Find {
+                tab_id, locator, ..
+            }
             | BrowserCommand::Scroll(PhysicalScroll {
                 tab_id, locator, ..
             }) => {
@@ -56,8 +65,6 @@ impl RequestScope {
                 *tab_id
             }
             BrowserCommand::ReadDocument { tab_id, .. }
-            | BrowserCommand::Inspect { tab_id, .. }
-            | BrowserCommand::Find { tab_id, .. }
             | BrowserCommand::QuerySemantic(PhysicalSemantic { tab_id, .. }) => {
                 scope.whole = true;
                 *tab_id
@@ -360,9 +367,10 @@ impl ApplicationExecutor {
                 coverage.unavailable_documents += usize::from(required);
                 continue;
             }
+            let effective_url = effective_document_url(document, &inventory.documents);
             let (decision, mut evidence) = context
                 .snapshot
-                .authorize_with_evidence(context.requirements, Some(&document.url));
+                .authorize_with_evidence(context.requirements, Some(effective_url));
             if document.parent.is_some() {
                 evidence.host = None;
             }
@@ -377,7 +385,7 @@ impl ApplicationExecutor {
                     coverage.excluded_documents += 1;
                     required_denial.get_or_insert(decision);
                 }
-                if let Some(host) = observed_host(&document.url) {
+                if let Some(host) = observed_host(effective_url) {
                     if !hosts.contains(&host) {
                         hosts.push(host);
                     }
@@ -437,7 +445,6 @@ impl ApplicationExecutor {
                 DocumentCause::UnboundedWork,
             ));
         }
-        let tests_absence = matches!(&command, BrowserCommand::Observe(PhysicalWait { condition, .. }) if condition.tests_absence());
         let admitted = allowed.clone();
         let scoped = BrowserCommand::InDocuments {
             scope: DocumentScope {
@@ -484,7 +491,7 @@ impl ApplicationExecutor {
                 coverage.unavailable_documents += observation.unavailable.len();
                 coverage.limited_by_size = observation.limited_by_size;
                 self.retain_coverage(context, coverage.clone(), hosts);
-                let mut result = *result;
+                let result = *result;
                 let observation_result = matches!(
                     result,
                     BrowserOutcome::Text { .. }
@@ -500,15 +507,6 @@ impl ApplicationExecutor {
                 // reads what the tab shows now.
                 if observation_result && coverage.inspected_documents == 0 {
                     return Err(BrowserError::PageChanged);
-                }
-                // Absence across content nobody read is never established (ADR-0158 Decision
-                // 4). The result stays unsatisfied, and the frame keeps why, so the sentence
-                // does not say the text stayed.
-                if let BrowserOutcome::Observed { satisfied, .. } = &mut result {
-                    if tests_absence && coverage.limited() && *satisfied {
-                        *satisfied = false;
-                        context.findings.doubt_absence();
-                    }
                 }
                 Ok(result)
             }
@@ -537,6 +535,40 @@ impl ApplicationExecutor {
             Err(error) => Err(error),
         }
     }
+}
+
+/// Whether `url` has an HTTP or HTTPS scheme.
+fn is_web_scheme(url: &str) -> bool {
+    url.get(..5)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http:"))
+        || url
+            .get(..6)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("https:"))
+}
+
+/// The URL used to authorize `document`: for a child `about:blank` or `about:srcdoc` frame, walk
+/// `document.parent` to the nearest ancestor with an `http:` or `https:` URL (ADR-0208 Decision 3).
+fn effective_document_url<'a>(
+    document: &'a PhysicalDocument,
+    documents: &'a [PhysicalDocument],
+) -> &'a str {
+    if document.parent.is_none() || !inheritable_blank(&document.url) {
+        return &document.url;
+    }
+    let mut current = document;
+    while let Some(parent_id) = &current.parent {
+        let Some(parent) = documents.iter().find(|item| item.id == *parent_id) else {
+            break;
+        };
+        if is_web_scheme(&parent.url) {
+            return &parent.url;
+        }
+        if !inheritable_blank(&parent.url) {
+            break;
+        }
+        current = parent;
+    }
+    &document.url
 }
 
 /// The one rule for how long an invocation may let its page settle: half of what its deadline

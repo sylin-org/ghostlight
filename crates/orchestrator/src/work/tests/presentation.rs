@@ -80,6 +80,7 @@ fn feedback_lands_on_the_tab_the_work_reached_and_a_refusal_on_the_tab_it_kept()
                 tab_id: *id,
                 text: "PRIVATE_READ_CONTENT".into(),
                 truncated: false,
+                total_chars: None,
                 title: "Page".into(),
                 url: "https://example.com/".into(),
             }));
@@ -211,6 +212,7 @@ fn feedback_lands_on_the_tab_the_work_reached_and_a_refusal_on_the_tab_it_kept()
         tab_id: 7,
         text: "Elsewhere".into(),
         truncated: false,
+        total_chars: None,
         title: "Elsewhere".into(),
         url: "https://elsewhere.test/".into(),
     }));
@@ -585,6 +587,7 @@ fn a_presentation_failure_changes_no_result_browser_command_or_audit_line() {
             tab_id: 7,
             text: "Example Domain".into(),
             truncated: false,
+            total_chars: None,
             title: "Example".into(),
             url: "https://example.com/".into(),
         }));

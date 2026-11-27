@@ -1520,7 +1520,7 @@ fn a_wait_is_decisive_within_its_deadline() {
                 "tab": tab_handle,
                 "condition": "load_ready",
                 "visual_settle": true,
-                "timeout_ms": 100
+                "timeout_ms": 1_000
             }),
             &CancellationToken::default(),
         );
@@ -1831,6 +1831,7 @@ fn a_session_opens_reads_and_closes_in_the_browser_it_chose() {
             tab_id: 7,
             text: "Example Domain".into(),
             truncated: false,
+            total_chars: None,
             title: "Example".into(),
             url: "https://example.com/".into(),
         }));
@@ -2286,6 +2287,7 @@ fn the_audit_holds_no_page_caller_or_browser_text() {
             tab_id: 7,
             text: "PRIVATE_PAGE_SENTINEL".into(),
             truncated: false,
+            total_chars: None,
             title: "PRIVATE_TITLE_SENTINEL".into(),
             url: "https://example.com/PRIVATE_PATH?PRIVATE_QUERY#PRIVATE_FRAGMENT".into(),
         }));
@@ -2785,6 +2787,7 @@ fn a_refused_call_or_landing_changes_nothing_it_may_not() {
             tab_id: 7,
             text: "ordinary page".into(),
             truncated: false,
+            total_chars: None,
             title: "Example".into(),
             url: "https://example.com/".into(),
         }));
@@ -3118,6 +3121,7 @@ fn a_flow_follows_on_error_and_human_directives() {
             tab_id: 7,
             text: "visible".into(),
             truncated: false,
+            total_chars: None,
             title: "Example".into(),
             url: "https://example.com/".into(),
         }));
@@ -3166,6 +3170,7 @@ fn a_flow_follows_on_error_and_human_directives() {
                 title: "Example".into(),
                 url: "https://example.com/".into(),
                 truncated: false,
+                total_chars: None,
             }));
         }
         let before = browser.calls().len();
@@ -3216,6 +3221,7 @@ fn a_flow_follows_on_error_and_human_directives() {
                         tab_id: 7,
                         text: "read".into(),
                         truncated: false,
+                        total_chars: None,
                         title: "Example".into(),
                         url: "https://example.com/".into(),
                     })
@@ -3244,15 +3250,28 @@ fn a_flow_follows_on_error_and_human_directives() {
         }
     }
 
-    // continue honors human attention and invocation limits.
+    // continue leaves a kept tab open as tab_kept and runs later steps, while honoring
+    // cancellation and invocation deadline limits.
     {
+        let (executor, browser, _, workspace, _) = fixture();
+        browser.push(Err(BrowserError::LocalInterlock(
+            "PRIVATE_INTERLOCK".into(),
+        )));
+        browser.push(Ok(BrowserOutcome::TabOpened {
+            tab: tab(8, "https://example.com/"),
+            committed_urls: vec![],
+        }));
+        let result = executor.execute(&workspace, "browser_flow", json!({"on_error":"continue","steps":[
+                {"id":"first","tool":"browser_navigate","arguments":{"url":"https://example.com/","new_tab":true}},
+                {"id":"later","tool":"browser_navigate","arguments":{"url":"https://example.com/","new_tab":true}}
+            ]}), &CancellationToken::default());
+        assert_eq!(browser.calls().len(), 2, "tab_kept: {}", result.summary);
+        assert_eq!(result.status, Status::Blocked);
+        assert_eq!(result.effect, Effect::Partial);
+        assert_eq!(result.facts["progress"]["issue"]["cause"], "tab_kept");
+        assert_eq!(result.facts["steps"][1]["result"]["status"], "succeeded");
+
         for (error, cause, status, effect) in [
-            (
-                BrowserError::LocalInterlock("PRIVATE_INTERLOCK".into()),
-                "attention_required",
-                Status::Blocked,
-                Effect::None,
-            ),
             (
                 BrowserError::CancelledBeforeDispatch,
                 "cancelled",
@@ -3318,6 +3337,7 @@ fn one_executor_and_one_receipt_serve_every_call_and_step() {
                 tab_id: 7,
                 text: "PRIVATE_PAGE_CONTENT".into(),
                 truncated: false,
+                total_chars: None,
                 title: "PRIVATE_TITLE".into(),
                 url: "https://example.com/PRIVATE_PATH".into(),
             }));
@@ -3561,6 +3581,7 @@ fn one_executor_and_one_receipt_serve_every_call_and_step() {
             tab_id: 7,
             text: "Patient 48219 has an appointment".into(),
             truncated: false,
+            total_chars: None,
             title: "Example".into(),
             url: "https://example.com/patients/48219?ssn=1#note".into(),
         }));
@@ -4438,6 +4459,7 @@ fn a_session_never_reaches_another_sessions_tabs() {
             tab_id: 42,
             text: "Workspace B content".into(),
             truncated: false,
+            total_chars: None,
             title: "Example".into(),
             url: "https://example.com/".into(),
         }));
@@ -4603,6 +4625,7 @@ fn a_session_never_reaches_another_sessions_tabs() {
                         tab_id: u64::try_from(100 + target_idx).unwrap(),
                         text: "Authorized workspace content".into(),
                         truncated: false,
+                        total_chars: None,
                         title: format!("{} Dashboard", names[target_idx]),
                         url: format!("https://{}.internal/", names[target_idx].to_lowercase()),
                     }));

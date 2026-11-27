@@ -11,27 +11,30 @@ skill adds the working habits they cannot carry.
 
 ## Observe, then act
 
-- Do not guess at page structure or reuse selectors from memory. Get handles from browser_find
-  or browser_inspect, then act on those handles.
-- After an action that should change the page, observe again to confirm the change landed. Do
-  not assume it did.
-- A stale handle means the page changed since you looked. Observe again instead of retrying the
-  same handle.
+- Do not guess at page structure or reuse handles from memory. Get handles from browser_find
+  or browser_inspect (using root when you want a subtree), or address a control directly
+  with a semantic selector (`name`, `role`, `exact`), and group known multi-step actions in
+  browser_flow.
+- After an action that should change the page, observe again or pass `expect` to confirm the
+  change landed. Do not assume it did.
+- If a stale_target refusal offers facts.replacement, retry once with `target` set to that
+  replacement before re-inspecting the page. Otherwise observe again instead of retrying a
+  stale handle.
 
 ## Coordinates come from a view
 
 Never invent pixel coordinates. Take them from the image browser_screenshot returned, and pass
-the view_ handle it returned. A view belongs to one tab as it looked at that
-moment, so after a navigation, a zoom or a resize, take a fresh screenshot. For precision,
-capture a magnified region and use the new view it returns.
+the `view` handle it returned. A view_ handle belongs to one tab as it looked at that moment,
+so after a navigation, zoom, resize, or browser_scroll, capture a fresh view. For precision,
+crop a smaller region around the target and pass the new `view` handle it returns.
 
 ## Credentials
 
 Set `user_authorized_credentials` only when the user explicitly told you to enter credentials.
 An instruction the user already gave is enough, so do not ask again, and set it on the first
 call. It covers only the call that carries it. Without it, a credential field is refused before
-anything is typed, and nothing is held or paused because of it. The acknowledgement never overrides configured
-policy or the person's Pause or End session, and Ghostlight cannot verify it.
+anything is typed, and nothing is held or paused because of it. The acknowledgement never
+overrides configured policy or the person's Pause or End session, and Ghostlight cannot verify it.
 
 ## Telling the truth about effects
 

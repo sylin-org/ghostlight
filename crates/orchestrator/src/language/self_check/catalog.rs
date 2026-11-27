@@ -16,7 +16,9 @@ use crate::language::bounds::{
 };
 use crate::language::catalog::EXAMPLE_UPLOAD_PATH;
 use crate::language::wait::EXPECT_REFUSAL;
-use crate::language::{catalog, decode, HandleKind, WaitCondition, MAX_TIMEOUT_MS, MIN_TIMEOUT_MS};
+use crate::language::{
+    catalog, decode, HandleKind, PointerButton, WaitCondition, MAX_TIMEOUT_MS, MIN_TIMEOUT_MS,
+};
 
 /// An absolute path the decoder accepts on the platform the tests run on.
 #[cfg(windows)]
@@ -42,6 +44,8 @@ fn known_good_calls() -> Vec<(&'static str, Value)> {
         ("browser_tabs", json!({"action":"focus","tab":"tab_1"})),
         ("browser_tabs", json!({"action":"close","tab":"tab_1"})),
         ("browser_navigate", json!({"url":"https://example.com"})),
+        ("browser_navigate", json!({"url":"localhost:3000"})),
+        ("browser_navigate", json!({"url":"example.com/a"})),
         (
             "browser_navigate",
             json!({"url":"https://example.com/a","tab":"tab_1"}),
@@ -78,6 +82,7 @@ fn known_good_calls() -> Vec<(&'static str, Value)> {
             "browser_read",
             json!({"max_chars":2000,"visual_settle":false}),
         ),
+        ("browser_read", json!({"offset":500,"max_chars":1000})),
         ("browser_read", json!({"target":"target_1"})),
         ("browser_read", json!({"mode":"visible","tab":"tab_1"})),
         ("browser_inspect", json!({})),
@@ -87,6 +92,11 @@ fn known_good_calls() -> Vec<(&'static str, Value)> {
         ),
         (
             "browser_inspect",
+            json!({"scope":"controls","root":"target_1"}),
+        ),
+        ("browser_inspect", json!({"max_depth":2})),
+        (
+            "browser_inspect",
             json!({"scope":"document","root":"target_1","max_depth":3}),
         ),
         ("browser_find", json!({"text":"Sign in"})),
@@ -94,6 +104,7 @@ fn known_good_calls() -> Vec<(&'static str, Value)> {
             "browser_find",
             json!({"text":"Next","scope":"control","max_results":5}),
         ),
+        ("browser_find", json!({"text":"Next","root":"target_1"})),
         ("browser_screenshot", json!({})),
         ("browser_screenshot", json!({"full_page":false})),
         (
@@ -117,6 +128,10 @@ fn known_good_calls() -> Vec<(&'static str, Value)> {
         (
             "browser_click",
             json!({"target":"target_1","expect":{"condition":"url_contains","value":"/done"}}),
+        ),
+        (
+            "browser_click",
+            json!({"target":"target_1","button":"left","modifiers":["ctrl"],"expect":{"value":"/done"}}),
         ),
         ("browser_scroll", json!({})),
         ("browser_scroll", json!({"direction":"up"})),
@@ -152,6 +167,10 @@ fn known_good_calls() -> Vec<(&'static str, Value)> {
         ],"submit_target":"target_9","user_authorized_credentials":true}),
         ),
         (
+            "browser_fill_form",
+            json!({"fields":[{"selector":{"name":"Email"},"value":"ada@example.com"}],"submit_selector":{"name":"Save","role":"button"}}),
+        ),
+        (
             "browser_type_text",
             json!({"target":"target_1","text":"hello"}),
         ),
@@ -177,6 +196,8 @@ fn known_good_calls() -> Vec<(&'static str, Value)> {
             json!({"selector":{"name":"Search"},"text":"query"}),
         ),
         ("browser_press_key", json!({"key":"Enter"})),
+        ("browser_press_key", json!({"key":"F5"})),
+        ("browser_press_key", json!({"key":"Insert"})),
         (
             "browser_press_key",
             json!({"key":"a","modifiers":["Control"]}),
@@ -188,6 +209,10 @@ fn known_good_calls() -> Vec<(&'static str, Value)> {
         (
             "browser_press_key",
             json!({"strokes":["Tab","Tab","Enter"]}),
+        ),
+        (
+            "browser_press_key",
+            json!({"strokes":["ctrl+a","Backspace"]}),
         ),
         (
             "browser_press_key",
@@ -247,6 +272,8 @@ fn known_good_calls() -> Vec<(&'static str, Value)> {
             "browser_wait",
             json!({"condition":"duration","value":"1200"}),
         ),
+        ("browser_wait", json!({"value":"2026"})),
+        ("browser_wait", json!({"value":"500ms"})),
         ("browser_dialog", json!({"action":"status"})),
         ("browser_dialog", json!({"action":"accept"})),
         ("browser_dialog", json!({"action":"dismiss","tab":"tab_1"})),
@@ -280,6 +307,13 @@ fn known_good_calls() -> Vec<(&'static str, Value)> {
             {"id":"find","tool":"browser_find","arguments":{"text":"Next"}},
             {"tool":"browser_click","arguments":{"target":{"flow_ref":{"step":"find","pointer":"/facts/matches/0/target"}}}}
         ],"on_error":"continue","tab":"tab_1"}),
+        ),
+        (
+            "browser_flow",
+            json!({"steps":[
+                {"tool":"browser_find","arguments":{"text":"Next"}},
+                {"tool":"browser_click","arguments":{"target":{"flow_ref":{"step":"$prev","pointer":"/facts/matches/0/target"}}}}
+            ]}),
         ),
         ("browser_record", json!({"action":"start"})),
         ("browser_record", json!({"action":"status"})),
@@ -711,7 +745,8 @@ fn unknown_field(field: &str) -> Says {
 
 /// Every invalid call the gate-2 refusal check sends.
 fn invalid_calls() -> Vec<Invalid> {
-    let mut calls = vec![
+    let mut calls =
+        vec![
         // L-D7 (4b1cdea0): a nested object the schema closes is closed in the decoder too, and
         // a field it does not name is refused in the top level's words rather than dropped (a
         // dropped `role` widened what a click could land on).
@@ -807,12 +842,10 @@ fn invalid_calls() -> Vec<Invalid> {
         invalid(
             "browser_click",
             json!({"target":"target_1","modifiers":["Hyper"]}),
-            Some("is not one of"),
-            refused_word(
-                "browser_click",
-                "/properties/modifiers/items",
-                "modifiers",
-                "Hyper",
+            None,
+            Says::Exactly(
+                "invalid input: modifiers must be one of Alt, Control, Meta, Shift: got `Hyper`"
+                    .into(),
             ),
         ),
         invalid(
@@ -835,8 +868,11 @@ fn invalid_calls() -> Vec<Invalid> {
         invalid(
             "browser_click",
             json!({"target":"target_1","button":"back"}),
-            Some("is not one of"),
-            refused_word("browser_click", "/properties/button", "button", "back"),
+            None,
+            Says::Exactly(format!(
+                "invalid input: button must be one of {}: got `back`",
+                PointerButton::WORDS.join(", ")
+            )),
         ),
         invalid(
             "browser_dialog",
@@ -877,21 +913,13 @@ fn invalid_calls() -> Vec<Invalid> {
             Says::Naming("a supported named key: Enter".into()),
         ),
         // LANGUAGE.md browser_wait (C17a): an unknown condition is refused with the curated list,
-        // which has never named selector_present, a condition a wait names with its selector; a
-        // retired layout_stable points to visual_settle; and an expect that names a condition it
-        // does not take lists the four it does.
+        // a retired layout_stable points to visual_settle, and an expect that names a condition
+        // it does not take lists the four it does.
         invalid(
             "browser_wait",
             json!({"condition":"never"}),
             Some("is not one of"),
-            Says::Exactly(format!(
-                "invalid input: condition must be one of {}: got `never`",
-                advertised_words("browser_wait", "/properties/condition")
-                    .into_iter()
-                    .filter(|word| word != WaitCondition::SelectorPresent.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )),
+            refused_word("browser_wait", "/properties/condition", "condition", "never"),
         ),
         invalid(
             "browser_wait",
@@ -927,7 +955,7 @@ fn invalid_calls() -> Vec<Invalid> {
         invalid(
             "browser_navigate",
             json!({"url":"ftp://example.com"}),
-            Some("does not match"),
+            None,
             Says::Refused,
         ),
         invalid(
@@ -1154,16 +1182,16 @@ fn an_invalid_call_is_refused_before_dispatch_by_both_sides_in_the_catalogs_word
 /// The most characters the `tools` array of `tools/list` may serialize to (ADR-0198 decision 26).
 ///
 /// A commit that adds a behavior needing words raises this ceiling, and says so.
-const CATALOG_BUDGET_CHARS: usize = 31_800;
+const CATALOG_BUDGET_CHARS: usize = 33_000;
 
 /// Tools that carry the most guidance get their own cap on the serialized tool object, so one
 /// tool cannot grow while the whole stays under budget.
 const TOOL_BUDGET_CHARS: [(&str, usize); 5] = [
     ("browser_inspect", 1_300),
-    ("browser_find", 950),
-    ("browser_click", 2_300),
-    ("browser_fill_form", 3_000),
-    ("browser_read", 1_050),
+    ("browser_find", 1_100),
+    ("browser_click", 2_500),
+    ("browser_fill_form", 3_500),
+    ("browser_read", 1_250),
 ];
 
 /// Governance phrases the trim must keep. Each one says something no name, type or bound does.

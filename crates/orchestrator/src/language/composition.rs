@@ -36,6 +36,7 @@ pub enum StepCause {
     InvalidArguments,
     MissingReference,
     PolicyBlocked,
+    TabKept,
     Paused,
     SessionEnded,
     AttentionRequired,
@@ -131,6 +132,7 @@ impl CompositionProgress {
                         format!("Step {step} stopped because policy requires saved history.")
                     }
                     StepCause::PolicyBlocked => format!("Step {step} blocked by policy."),
+                    StepCause::TabKept => format!("Step {step} left the tab open."),
                     StepCause::AttentionRequired => format!("Step {step} needs your attention."),
                     StepCause::Failed => format!("Step {step} failed."),
                     StepCause::ConnectionLost => format!("Connection lost during step {step}."),
@@ -188,6 +190,7 @@ impl CompositionProgress {
         }
         steps.push(match cause {
             Some(StepCause::PolicyBlocked) => "Use the per-step results to choose only unfinished work allowed by policy.",
+            Some(StepCause::TabKept) => "Leave the tab open and use the per-step results to continue with unfinished work.",
             Some(StepCause::InvalidArguments | StepCause::MissingReference) => "Correct the unresolved inputs and prepare only the unfinished steps with current page references.",
             _ => "Use the per-step results to prepare only unfinished work with current page references.",
         }.into());

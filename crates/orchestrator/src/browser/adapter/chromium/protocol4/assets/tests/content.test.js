@@ -5014,3 +5014,310 @@ test("a fill step after the first call is never followed", async () => {
     assert.equal("rebound" in refused, false);
   }
 });
+
+// ---- ADR-0208 page runtime reliability and ergonomics -------------------------------------------
+
+test("all action scrollIntoView calls use behavior instant and owner_box scrolls offscreen owners", async () => {
+  const harness = contentHarness();
+  const seen = [];
+  const field = textInput(harness, { label: "Draft", value: "" });
+  field.scrollIntoView = (opts) => seen.push(["field", opts]);
+  const check = harness.newInput("Agree", { type: "checkbox" });
+  check.scrollIntoView = (opts) => seen.push(["check", opts]);
+  const button = harness.element("button");
+  button.setAttribute("aria-label", "Submit");
+  button.scrollIntoView = (opts) => seen.push(["button", opts]);
+  harness.document.body.append(button);
+
+  const fieldLocator = await harness.locatorOf("Draft");
+  const checkLocator = await harness.locatorOf("Agree");
+  const buttonLocator = await harness.locatorOf("Submit");
+
+  await harness.send({ kind: "focus_text_field", field: { locator: fieldLocator, value: "hi" }, allow_credentials: false });
+  await harness.send({ kind: "type_text", locator: fieldLocator, text: "hi", clear_first: true, allow_credentials: false });
+  await harness.send({ kind: "fill_local", field: { locator: checkLocator, value: true }, allow_credentials: false });
+  await harness.send({ kind: "activate", locator: buttonLocator });
+  await harness.send({ kind: "focus", locator: buttonLocator });
+
+  assert.equal(seen.length, 5);
+  for (const [who, opts] of seen) {
+    assert.equal(opts.behavior, "instant", who);
+  }
+
+  const offscreenOwner = embedFixture(harness);
+  const ownerScrolls = [];
+  offscreenOwner.getBoundingClientRect = () => ({ left: 10, top: 1200, width: 244, height: 126 });
+  offscreenOwner.scrollIntoView = (opts) => ownerScrolls.push(opts);
+  await harness.send({ kind: "owner_box" }, { owner: offscreenOwner });
+  assert.deepEqual(plain(ownerScrolls), [{ block: "center", inline: "center", behavior: "instant" }]);
+
+  const onscreenOwner = embedFixture(harness);
+  const onscreenScrolls = [];
+  onscreenOwner.scrollIntoView = (opts) => onscreenScrolls.push(opts);
+  await harness.send({ kind: "owner_box" }, { owner: onscreenOwner });
+  assert.deepEqual(onscreenScrolls, []);
+});
+
+test("button widgets route to widget guidance and role attributes normalize whitespace and case", async () => {
+  const harness = contentHarness();
+  const body = harness.element("body");
+  const combo = harness.element("button");
+  combo.setAttribute("role", "combobox");
+  combo.setAttribute("aria-label", "Country");
+  const listbox = harness.element("button");
+  listbox.setAttribute("role", "  LISTBOX  ");
+  listbox.setAttribute("aria-label", "Colors");
+  const toggle = harness.element("button");
+  toggle.setAttribute("role", "switch");
+  toggle.setAttribute("aria-label", "Alerts");
+  body.append(combo, listbox, toggle);
+  harness.setBody(body);
+  const inputCombo = harness.newInput("City", { type: "text" });
+  inputCombo.setAttribute("role", "combobox");
+
+  assert.deepEqual(await problemsOf(harness, "Country", "US"), [{ field: 0, problem: "wrong_tool", route: "widget" }]);
+  assert.deepEqual(await problemsOf(harness, "Colors", "Blue"), [{ field: 0, problem: "wrong_tool", route: "widget" }]);
+  assert.deepEqual(await problemsOf(harness, "Alerts", "on"), [{ field: 0, problem: "wrong_tool", route: "button" }]);
+  assert.deepEqual(await problemsOf(harness, "City", "NYC"), []);
+
+  const roles = Object.fromEntries((await harness.targets()).map((target) => [target.name, target.role]));
+  assert.equal(roles.Colors, "listbox");
+});
+
+test("slotted light DOM walks composed ancestors across shadow slots for actions and inert", async () => {
+  const harness = contentHarness();
+  const body = harness.element("body");
+
+  const card = harness.element("slotted-card");
+  const shadow = harness.fragment();
+  shadow.host = card;
+  const shadowBtn = harness.element("button");
+  shadowBtn.setAttribute("aria-label", "Open item");
+  const slot = harness.element("slot");
+  shadowBtn.append(slot);
+  shadow.append(shadowBtn);
+  card.shadowRoot = shadow;
+  const lightLabel = harness.element("span");
+  lightLabel.assignedSlot = slot;
+  card.append(lightLabel);
+
+  const inertHost = harness.element("inert-shell");
+  const inertShadow = harness.fragment();
+  inertShadow.host = inertHost;
+  const inertBox = harness.element("div");
+  inertBox.setAttribute("inert", "");
+  const inertSlot = harness.element("slot");
+  inertBox.append(inertSlot);
+  inertShadow.append(inertBox);
+  inertHost.shadowRoot = inertShadow;
+  const slottedBtn = harness.element("button");
+  slottedBtn.setAttribute("aria-label", "Blocked");
+  slottedBtn.assignedSlot = inertSlot;
+  inertHost.append(slottedBtn);
+
+  body.append(card, inertHost);
+  harness.setBody(body);
+
+  harness.document.elementFromPoint = () => lightLabel;
+  const hit = await harness.send({ kind: "hit_point", x: 10, y: 10, page: false });
+  assert.deepEqual(hit.value.subject, { role: "button", name: "Open item" });
+
+  const inspected = await harness.send({ kind: "inspect", inspect_kind: "controls", max_items: 20, visual_settle: false });
+  const names = inspected.value.targets.map((target) => target.name);
+  assert.ok(names.includes("Open item"));
+  assert.ok(!names.includes("Blocked"));
+  assert.equal(inspected.value.left_out.behind_dialog, 1);
+});
+
+test("contenteditable empty and plaintext-only are actionable while contenteditable false is not", async () => {
+  const harness = contentHarness();
+  const body = harness.element("body");
+  const bare = harness.element("div");
+  bare.isContentEditable = true;
+  bare.setAttribute("contenteditable", "");
+  bare.setAttribute("aria-label", "Bare editor");
+  const plainEdit = harness.element("div");
+  plainEdit.isContentEditable = true;
+  plainEdit.setAttribute("contenteditable", "plaintext-only");
+  plainEdit.setAttribute("aria-label", "Plain editor");
+  const disabledEdit = harness.element("div");
+  disabledEdit.setAttribute("contenteditable", "false");
+  disabledEdit.setAttribute("aria-label", "Static block");
+  body.append(bare, plainEdit, disabledEdit);
+  harness.setBody(body);
+
+  const names = (await harness.targets()).map((target) => target.name);
+  assert.ok(names.includes("Bare editor"));
+  assert.ok(names.includes("Plain editor"));
+  assert.ok(!names.includes("Static block"));
+
+  const found = await harness.send({ kind: "find", text: "editor", find_kind: "control", max_results: 10, visual_settle: false });
+  assert.deepEqual(found.value.targets.map((target) => target.name), ["Bare editor", "Plain editor"]);
+  const semantic = await harness.send({ kind: "query_semantic", name: "Plain editor", exact: true, max_results: 5, visual_settle: false });
+  assert.equal(semantic.value.targets.length, 1);
+});
+
+test("semantic query form_scope honors form attribute and shadow DOM forms", async () => {
+  const harness = contentHarness();
+  const body = harness.element("body");
+  const form = harness.element("form");
+  form.id = "checkout";
+  const host = harness.element("form-widget");
+  const shadow = harness.fragment();
+  shadow.host = host;
+  const shadowSubmit = harness.element("button");
+  shadowSubmit.setAttribute("aria-label", "Save");
+  shadow.append(shadowSubmit);
+  host.shadowRoot = shadow;
+  form.append(host);
+
+  const external = harness.element("input");
+  external.setAttribute("type", "button");
+  external.setAttribute("aria-label", "Save");
+  external.setAttribute("form", "checkout");
+
+  const outside = harness.element("button");
+  outside.setAttribute("aria-label", "Save");
+
+  body.append(form, external, outside);
+  harness.setBody(body);
+
+  const scoped = await harness.send({ kind: "query_semantic", name: "Save", form_scope: true, exact: true, max_results: 10, visual_settle: false });
+  assert.equal(scoped.value.targets.length, 2);
+});
+
+test("subpixel overflow on document falls through to scroll inner container", async () => {
+  const harness = contentHarness();
+  const context = harness.dom.context;
+  context.scrollBy = (delta) => {
+    harness.scrolls.push(delta);
+    context.scrollY = Math.min(0.4, context.scrollY + delta.top);
+  };
+  harness.document.scrollingElement = { scrollHeight: 768.4, scrollWidth: 1024 };
+
+  const pane = harness.element("div");
+  Object.assign(pane, { scrollTop: 0, scrollLeft: 0, scrollHeight: 2000, clientHeight: 500, scrollWidth: 800, clientWidth: 800 });
+  pane.computedStyle = { overflowY: "auto", overflowX: "hidden" };
+  pane.scrollBy = (delta) => { pane.scrollTop = Math.min(pane.scrollHeight - pane.clientHeight, pane.scrollTop + delta.top); };
+  const inside = harness.element("span");
+  pane.append(inside);
+  harness.document.elementFromPoint = () => inside;
+
+  const moved = await harness.send({ kind: "scroll", direction: "down", amount: "200px" });
+  assert.equal(moved.value.moved, 200);
+  assert.equal(pane.scrollTop, 200);
+  assert.equal(harness.scrolls.length, 0);
+});
+
+test("inspect and find accept subtree locator root", async () => {
+  const harness = contentHarness();
+  const body = harness.element("body");
+  const billing = harness.element("section");
+  billing.setAttribute("aria-label", "Billing");
+  const billingBtn = harness.element("button");
+  billingBtn.setAttribute("aria-label", "Save");
+  billing.append(billingBtn);
+
+  const shipping = harness.element("section");
+  shipping.setAttribute("aria-label", "Shipping");
+  const shippingBtn = harness.element("button");
+  shippingBtn.setAttribute("aria-label", "Save");
+  const shippingNote = harness.element("p");
+  shippingNote.append(harness.text("Express shipping"));
+  shipping.append(shippingBtn, shippingNote);
+
+  body.append(billing, shipping);
+  harness.setBody(body);
+
+  const structure = await harness.send({ kind: "inspect", inspect_kind: "structure", max_items: 20, visual_settle: false });
+  const billingLoc = structure.value.targets.find((target) => target.name === "Billing").locator;
+  const shippingLoc = structure.value.targets.find((target) => target.name === "Shipping").locator;
+
+  const scopedInspect = await harness.send({ kind: "inspect", inspect_kind: "controls", locator: billingLoc, max_items: 20, visual_settle: false });
+  assert.equal(scopedInspect.value.targets.length, 1);
+  assert.equal(scopedInspect.value.targets[0].name, "Save");
+
+  const scopedFind = await harness.send({ kind: "find", text: "shipping", find_kind: "text", locator: shippingLoc, max_results: 10, visual_settle: false });
+  assert.equal(scopedFind.value.targets.length, 1);
+  const missedFind = await harness.send({ kind: "find", text: "shipping", find_kind: "text", locator: billingLoc, max_results: 10, visual_settle: false });
+  assert.equal(missedFind.value.targets.length, 0);
+});
+
+test("read_text slices by code point offset and reports total_chars", async () => {
+  const emoji = String.fromCodePoint(0x1f600);
+  const harness = contentHarness();
+  const body = harness.element("body");
+  body.append(harness.text(`ab${emoji}${emoji}cd`));
+  harness.setBody(body);
+
+  const first = await harness.send({ kind: "read_text", mode: "visible", max_chars: 3, offset: 0, visual_settle: false });
+  assert.equal(first.value.text, `ab${emoji}`);
+  assert.equal(first.value.truncated, true);
+  assert.equal(first.value.total_chars, 6);
+
+  const second = await harness.send({ kind: "read_text", mode: "visible", max_chars: 3, offset: 3, visual_settle: false });
+  assert.equal(second.value.text, `${emoji}cd`);
+  assert.equal(second.value.truncated, false);
+  assert.equal(second.value.total_chars, 6);
+
+  const pastEnd = await harness.send({ kind: "read_text", mode: "visible", max_chars: 10, offset: 20, visual_settle: false });
+  assert.equal(pastEnd.value.text, "");
+  assert.equal(pastEnd.value.truncated, false);
+  assert.equal(pastEnd.value.total_chars, 6);
+});
+
+test("sensor settle short-circuits zero budget and settleVisual queries subtree animations", async () => {
+  const dom = createFakeDom();
+  const sensor = sensorIn(dom);
+  let observerConstructed = 0;
+  class CountingObserver {
+    constructor() { observerConstructed += 1; }
+    observe() {}
+    disconnect() {}
+  }
+
+  const instant = await sensor.settle(() => ({ ok: 1 }), () => false, {
+    maxWaitMs: 0,
+    MutationObserver: CountingObserver
+  });
+  assert.deepEqual(instant, { ok: 1 });
+  assert.equal(observerConstructed, 0);
+  assert.equal(dom.pendingTimers(), 0);
+
+  let seenOptions = null;
+  let running = true;
+  const container = {
+    getBoundingClientRect: () => ({ x: 0, y: 0, width: 100, height: 40 }),
+    getAnimations(opts) {
+      seenOptions = opts;
+      return running ? [{ playState: "running", effect: { getTiming: () => ({ iterations: 1 }) } }] : [];
+    }
+  };
+  dom.document.getAnimations = () => [];
+  let settledResult = null;
+  const pending = sensor.settleVisual(container, { document: dom.document, maxWaitMs: 500, quietMs: 50 }).then((res) => {
+    settledResult = res;
+  });
+  await tick();
+  assert.deepEqual(plain(seenOptions), { subtree: true });
+  dom.advance(75);
+  await tick();
+  assert.equal(settledResult, null, "waits while child subtree animation is running");
+  running = false;
+  dom.advance(100);
+  await pending;
+  assert.equal(settledResult.settled, true);
+
+  const fallbackTarget = {
+    getBoundingClientRect: () => ({ x: 0, y: 0, width: 10, height: 10 }),
+    getAnimations(opts) {
+      if (opts !== undefined) throw new Error("options unsupported");
+      return [];
+    }
+  };
+  const fallbackPending = sensor.settleVisual(fallbackTarget, { document: dom.document, maxWaitMs: 200, quietMs: 25 });
+  await tick();
+  dom.advance(50);
+  const fallback = await fallbackPending;
+  assert.equal(fallback.settled, true);
+});

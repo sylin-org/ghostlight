@@ -113,10 +113,56 @@ fn lean_envelope(envelope: &mut Value) {
     let Some(fields) = envelope.as_object_mut() else {
         return;
     };
+    let top_readiness = fields.get("readiness").cloned();
     omit(fields, &ENVELOPE_OMISSIONS);
     if let Some(facts) = fields.get_mut(FACTS).and_then(Value::as_object_mut) {
         if facts.get(COVERAGE_FACT).is_some_and(shows_no_limitation) {
             facts.remove(COVERAGE_FACT);
+        }
+        if facts
+            .get("unconfirmed_history_steps")
+            .and_then(Value::as_u64)
+            == Some(0)
+        {
+            facts.remove("unconfirmed_history_steps");
+        }
+        if let Some(progress) = facts.get_mut("progress").and_then(Value::as_object_mut) {
+            if progress.get("issue").is_some_and(Value::is_null) {
+                progress.remove("issue");
+            }
+            for counter_key in ["counts", "effects"] {
+                if let Some(counters) = progress.get_mut(counter_key).and_then(Value::as_object_mut)
+                {
+                    counters.retain(|_, value| value.as_u64() != Some(0));
+                }
+            }
+        }
+        // Screenshot facts carry visual_settle: true by default; keep false when explicitly disabled.
+        if facts.contains_key("view")
+            && facts.contains_key("mime_type")
+            && facts.get("visual_settle").and_then(Value::as_bool) == Some(true)
+        {
+            facts.remove("visual_settle");
+        }
+        // Wait facts duplicate top-level/page readiness and carry visual_settled: null when skipped.
+        if facts.contains_key("condition") && facts.contains_key("satisfied") {
+            if facts.get("visual_settled").is_some_and(Value::is_null) {
+                facts.remove("visual_settled");
+            }
+            let duplicate_readiness = facts.get("readiness").is_some_and(|readiness| {
+                top_readiness.as_ref() == Some(readiness)
+                    || facts.get("page_readiness") == Some(readiness)
+            });
+            if duplicate_readiness {
+                facts.remove("readiness");
+            }
+        }
+        // policy_explain omits null organization when no org policy is attached.
+        if facts.contains_key("capabilities")
+            && facts.contains_key("layers")
+            && facts.get("organization").is_some_and(Value::is_null)
+        {
+            facts.remove("organization");
         }
         if let Some(tree) = facts.get_mut(TREE) {
             lean_tree(tree);
@@ -135,8 +181,21 @@ fn lean_envelope(envelope: &mut Value) {
         .and_then(|facts| facts.get_mut(STEPS))
         .and_then(Value::as_array_mut);
     for row in rows.into_iter().flatten() {
+        let step_result = row.get(STEP_RESULT).cloned();
         if let Some(row_fields) = row.as_object_mut() {
             omit(row_fields, &ROW_OMISSIONS);
+            if row_fields.get("cause").is_some_and(Value::is_null) {
+                row_fields.remove("cause");
+            }
+            if let Some(result_fields) = step_result.as_ref().and_then(Value::as_object) {
+                for key in ["status", "effect", "repeat_safe"] {
+                    if row_fields.get(key) == result_fields.get(key)
+                        && result_fields.get(key).is_some()
+                    {
+                        row_fields.remove(key);
+                    }
+                }
+            }
         }
         if let Some(result) = row.get_mut(STEP_RESULT) {
             lean_envelope(result);
@@ -262,6 +321,74 @@ mod tests {
 
         let envelope = json!({"facts": {"coverage": "none"}});
         assert_eq!(project(&envelope), envelope);
+
+        let flow = json!({
+            "facts": {
+                "unconfirmed_history_steps": 0,
+                "progress": {
+                    "counts": {"total": 1, "succeeded": 1, "failed": 0, "blocked": 0},
+                    "effects": {"none": 1, "applied": 0},
+                    "stopped": false,
+                    "issue": null
+                },
+                "steps": [{
+                    "step": 1,
+                    "status": "succeeded",
+                    "effect": "none",
+                    "repeat_safe": true,
+                    "cause": null,
+                    "result": {
+                        "status": "succeeded",
+                        "effect": "none",
+                        "repeat_safe": true,
+                        "readiness": "complete",
+                        "facts": {
+                            "condition": "load_ready",
+                            "satisfied": true,
+                            "readiness": "complete",
+                            "visual_settled": null
+                        }
+                    }
+                }]
+            }
+        });
+        assert_eq!(
+            project(&flow),
+            json!({
+                "facts": {
+                    "progress": {
+                        "counts": {"total": 1, "succeeded": 1},
+                        "effects": {"none": 1},
+                        "stopped": false
+                    },
+                    "steps": [{
+                        "step": 1,
+                        "result": {
+                            "status": "succeeded",
+                            "effect": "none",
+                            "repeat_safe": true,
+                            "readiness": "complete",
+                            "facts": {
+                                "condition": "load_ready",
+                                "satisfied": true
+                            }
+                        }
+                    }]
+                }
+            })
+        );
+
+        let screenshot =
+            json!({"facts": {"view": "view_1", "mime_type": "image/jpeg", "visual_settle": true}});
+        assert_eq!(
+            project(&screenshot),
+            json!({"facts": {"view": "view_1", "mime_type": "image/jpeg"}})
+        );
+        let policy = json!({"facts": {"capabilities": [], "layers": [], "organization": null}});
+        assert_eq!(
+            project(&policy),
+            json!({"facts": {"capabilities": [], "layers": []}})
+        );
     }
 
     /// Defect a199794e (the model view read any object with a string `target` under `facts` as

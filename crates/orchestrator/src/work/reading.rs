@@ -6,7 +6,9 @@ use serde_json::{json, Value};
 
 use crate::governance::Capability;
 use crate::language::outcome::{CaptureKind, Outcome, Refusal, TargetNoun};
-use crate::language::{FindScope, InspectPage, InspectScope, ReadMode, DEFAULT_DOCUMENT_DEPTH};
+use crate::language::{
+    Find, InspectPage, InspectScope, ReadMode, ReadPage, DEFAULT_DOCUMENT_DEPTH,
+};
 use crate::workspace::{SnapshotScope, WorkspaceLease};
 
 use super::item::control_item;
@@ -20,11 +22,13 @@ impl ApplicationExecutor {
         &self,
         context: &InvocationContext<'_>,
         lease: &WorkspaceLease,
-        requested_tab: Option<&str>,
-        target: Option<&str>,
-        mode: Option<ReadMode>,
-        max_chars: usize,
+        request: &ReadPage,
     ) -> Terminal {
+        let requested_tab = request.tab.as_deref();
+        let target = request.target.as_deref();
+        let mode = request.mode;
+        let max_chars = request.max_chars;
+        let offset = request.offset;
         self.with_authorized_optional_target(
             context,
             lease,
@@ -36,12 +40,14 @@ impl ApplicationExecutor {
                         tab_id: selected.physical_id,
                         mode: mode.unwrap_or(ReadMode::Visible),
                         max_chars,
+                        offset,
                     }
                 } else {
                     BrowserCommand::ReadText {
                         tab_id: selected.physical_id,
                         locator,
                         max_chars,
+                        offset,
                     }
                 };
                 match self.dispatch(context, command) {
@@ -49,6 +55,7 @@ impl ApplicationExecutor {
                         tab_id,
                         text,
                         truncated,
+                        total_chars,
                         title,
                         url,
                     }) if tab_id == selected.physical_id => {
@@ -58,6 +65,23 @@ impl ApplicationExecutor {
                             return self.hold(context, lease, selected, hold, Effect::None);
                         }
                         let words = word_count(&text);
+                        let is_truncated = truncated || text.chars().count() > max_chars;
+                        let mut facts = json!({
+                            "tab": selected.handle.as_str(),
+                            "url": url,
+                            "title": bounded(&title, crate::workspace::TAB_TITLE_CHARS),
+                            "text": bounded(&text, max_chars),
+                            "truncated": is_truncated,
+                            "document_generation": selected.generation,
+                        });
+                        if offset > 0 {
+                            facts["offset"] = json!(offset);
+                        }
+                        if is_truncated || offset > 0 {
+                            if let Some(total) = total_chars {
+                                facts["total_chars"] = json!(total);
+                            }
+                        }
                         self.succeeded(
                             context,
                             landing,
@@ -67,9 +91,10 @@ impl ApplicationExecutor {
                             true,
                             Outcome::TextRead {
                                 words,
+                                truncated: is_truncated,
                                 host: observed_host(&url),
                             },
-                            json!({"tab":selected.handle.as_str(),"url":url,"title":bounded(&title,crate::workspace::TAB_TITLE_CHARS),"text":bounded(&text,max_chars),"truncated":truncated || text.chars().count() > max_chars,"document_generation":selected.generation}),
+                            facts,
                         )
                     }
                     Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
@@ -102,8 +127,10 @@ impl ApplicationExecutor {
             context,
             lease,
             requested_tab,
+            request.root.as_deref(),
             BrowserCommand::Inspect {
                 tab_id: 0,
+                locator: None,
                 kind,
                 max_items: request.max_items,
             },
@@ -195,20 +222,19 @@ impl ApplicationExecutor {
         &self,
         context: &InvocationContext<'_>,
         lease: &WorkspaceLease,
-        requested_tab: Option<&str>,
-        text: &str,
-        kind: FindScope,
-        max_results: usize,
+        request: &Find,
     ) -> Terminal {
         self.targets_operation(
             context,
             lease,
-            requested_tab,
+            request.tab.as_deref(),
+            request.root.as_deref(),
             BrowserCommand::Find {
                 tab_id: 0,
-                text: text.into(),
-                kind,
-                max_results,
+                locator: None,
+                text: request.text.clone(),
+                kind: request.scope,
+                max_results: request.max_results,
             },
             TargetNoun::Match,
         )
@@ -222,82 +248,91 @@ impl ApplicationExecutor {
         context: &InvocationContext<'_>,
         lease: &WorkspaceLease,
         requested_tab: Option<&str>,
+        root: Option<&str>,
         command: BrowserCommand,
         noun: TargetNoun,
     ) -> Terminal {
-        self.with_authorized_tab(context, lease, requested_tab, |selected, decision| {
-            let command = match command {
-                BrowserCommand::Inspect {
-                    kind, max_items, ..
-                } => BrowserCommand::Inspect {
-                    tab_id: selected.physical_id,
-                    kind,
-                    max_items,
-                },
-                BrowserCommand::Find {
-                    text,
-                    kind,
-                    max_results,
-                    ..
-                } => BrowserCommand::Find {
-                    tab_id: selected.physical_id,
-                    text,
-                    kind,
-                    max_results,
-                },
-                _ => unreachable!("target operations are closed"),
-            };
-            match self.dispatch(context, command) {
-                Ok(BrowserOutcome::Targets {
-                    tab_id,
-                    targets,
-                    listing,
-                }) if tab_id == selected.physical_id => {
-                    let mapped = match lease.register_targets(selected, &targets) {
-                        Ok(mapped) => mapped,
-                        Err(error) => return self.workspace_failure(context, error),
-                    };
-                    let items: Vec<_> = mapped
-                        .into_iter()
-                        .map(|(handle, target)| control_item(handle.as_str(), &target))
-                        .collect();
-                    let outcome = Outcome::TargetsListed {
-                        noun,
-                        count: items.len(),
-                        host: observed_host(&selected.url),
-                        left_out: listing.left_out.clone(),
-                    };
-                    let fact_key = match noun {
-                        TargetNoun::Match => "matches",
-                        TargetNoun::Control | TargetNoun::Item => "items",
-                    };
-                    let mut facts = serde_json::Map::new();
-                    facts.insert("tab".into(), json!(selected.handle.as_str()));
-                    facts.insert("document_generation".into(), json!(selected.generation));
-                    facts.insert(fact_key.into(), json!(items));
-                    if let Some(left_out) = listing.left_out.to_value() {
-                        facts.insert("left_out".into(), left_out);
+        self.with_authorized_optional_target(
+            context,
+            lease,
+            requested_tab,
+            root,
+            |selected, locator, _, decision| {
+                let command = match command {
+                    BrowserCommand::Inspect {
+                        kind, max_items, ..
+                    } => BrowserCommand::Inspect {
+                        tab_id: selected.physical_id,
+                        locator,
+                        kind,
+                        max_items,
+                    },
+                    BrowserCommand::Find {
+                        text,
+                        kind,
+                        max_results,
+                        ..
+                    } => BrowserCommand::Find {
+                        tab_id: selected.physical_id,
+                        locator,
+                        text,
+                        kind,
+                        max_results,
+                    },
+                    _ => unreachable!("target operations are closed"),
+                };
+                match self.dispatch(context, command) {
+                    Ok(BrowserOutcome::Targets {
+                        tab_id,
+                        targets,
+                        listing,
+                    }) if tab_id == selected.physical_id => {
+                        let mapped = match lease.register_targets(selected, &targets) {
+                            Ok(mapped) => mapped,
+                            Err(error) => return self.workspace_failure(context, error),
+                        };
+                        let items: Vec<_> = mapped
+                            .into_iter()
+                            .map(|(handle, target)| control_item(handle.as_str(), &target))
+                            .collect();
+                        let outcome = Outcome::TargetsListed {
+                            noun,
+                            count: items.len(),
+                            host: observed_host(&selected.url),
+                            left_out: listing.left_out.clone(),
+                        };
+                        let fact_key = match noun {
+                            TargetNoun::Match => "matches",
+                            TargetNoun::Control | TargetNoun::Item => "items",
+                        };
+                        let mut facts = serde_json::Map::new();
+                        facts.insert("tab".into(), json!(selected.handle.as_str()));
+                        facts.insert("document_generation".into(), json!(selected.generation));
+                        facts.insert(fact_key.into(), json!(items));
+                        if let Some(left_out) = listing.left_out.to_value() {
+                            facts.insert("left_out".into(), left_out);
+                        }
+                        if listing.modal_open {
+                            facts.insert("modal_open".into(), json!(true));
+                        }
+                        self.succeeded(
+                            context,
+                            decision,
+                            Some(tab_id),
+                            Effect::None,
+                            readiness(selected.readiness),
+                            true,
+                            outcome,
+                            Value::Object(facts),
+                        )
                     }
-                    if listing.modal_open {
-                        facts.insert("modal_open".into(), json!(true));
+                    Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
+                    Err(error) => {
+                        self.browser_failure(context, decision, error, Some(selected.physical_id))
                     }
-                    self.succeeded(
-                        context,
-                        decision,
-                        Some(tab_id),
-                        Effect::None,
-                        readiness(selected.readiness),
-                        true,
-                        outcome,
-                        Value::Object(facts),
-                    )
                 }
-                Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
-                Err(error) => {
-                    self.browser_failure(context, decision, error, Some(selected.physical_id))
-                }
-            }
-        })
+            },
+        )
     }
 
     pub(super) fn screenshot(
