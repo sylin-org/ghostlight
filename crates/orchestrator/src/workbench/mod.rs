@@ -714,7 +714,7 @@ impl WorkbenchFacade {
             part: parts::HintedPart::Diagnostics,
             etag: parts::json_etag(&report),
         });
-        self.live.refresh();
+        self.live.set_diagnostics_report(report.clone());
         report
     }
 
@@ -1003,6 +1003,10 @@ impl WorkbenchFacade {
         self.projection.attach_events(sink);
     }
 
+    pub(super) fn attach_sse_probe(&self, probe: live::SseProbe) {
+        self.live.attach_sse_probe(probe);
+    }
+
     /// Sequence number of the most recently published change.
     #[must_use]
     pub fn current_seq(&self) -> u64 {
@@ -1115,8 +1119,9 @@ impl WorkbenchFacade {
     /// Recorded work only. This states what would have happened to actions this machine already
     /// took; it is deliberately worded as history rather than as a promise about work that has not
     /// happened yet (ADR-0122 Decision 7). Each action is replayed the way `ghostlight policy
-    /// simulate` replays an audit line ([`crate::governance::AuthoritySnapshot::replay`]): the
-    /// channel it arrived on first, then what it needed on the host it observed.
+    /// simulate` replays an audit line ([`crate::governance::AuthoritySnapshot::replay_operation`]):
+    /// the channel it arrived on first, tool-specific screenshot/tab-close settings, then what it
+    /// needed on the host it observed.
     pub fn preview_user_policy(&self, document: &str) -> Result<PolicyPreview, String> {
         let candidate = self
             .governance
@@ -1128,8 +1133,9 @@ impl WorkbenchFacade {
         let considered = history.iter().filter(|item| item.allowed).count();
         let mut refused: Vec<PreviewRefusal> = Vec::new();
         for item in history.iter().filter(|item| item.allowed) {
-            let decision = snapshot.replay(
+            let decision = snapshot.replay_operation(
                 item.channel,
+                &item.tool,
                 item.requirements,
                 item.observed.host.as_deref(),
             );

@@ -14,7 +14,7 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -344,17 +344,27 @@ impl Sink {
 
         if sink.pinned.is_none() {
             let marker = marker_path(home);
-            let wake_sink = Arc::clone(&sink);
-            let guard = watch_marker(marker, Arc::new(move || wake_sink.evaluate()));
+            let wake_sink: Weak<Sink> = Arc::downgrade(&sink);
+            let guard = watch_marker(
+                marker,
+                Arc::new(move || {
+                    if let Some(sink) = wake_sink.upgrade() {
+                        sink.evaluate();
+                    }
+                }),
+            );
             *sink.watcher.lock().expect("diagnostics watcher lock") = guard;
         }
 
-        let tick_sink = Arc::clone(&sink);
+        let tick_sink: Weak<Sink> = Arc::downgrade(&sink);
         let _ = thread::Builder::new()
             .name("ghostlight-diagnostics-tick".into())
             .spawn(move || loop {
                 thread::park_timeout(TICK);
-                tick_sink.evaluate();
+                let Some(sink) = tick_sink.upgrade() else {
+                    break;
+                };
+                sink.evaluate();
             });
 
         // Apply the activation the process was born with before the caller logs anything.
@@ -1082,6 +1092,12 @@ mod tests {
                 content.lines().count(),
                 4,
                 "off writes a closing line and then nothing more"
+            );
+            let weak = Arc::downgrade(&sink);
+            drop(sink);
+            assert!(
+                weak.upgrade().is_none(),
+                "Sink drops cleanly without an Arc cycle"
             );
         }
         {

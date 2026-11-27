@@ -351,17 +351,15 @@ impl Farewell {
         until: Instant,
         quit: QuitCause,
     ) {
+        for live in streams.iter().filter_map(|wire| wire.live.get()) {
+            live.queue.stop(CancelCause::Quit(quit));
+        }
         let ending: Vec<WorkspaceId> = self
             .workspaces
             .ids()
             .into_iter()
             .filter(|workspace| !kept.contains(workspace))
             .collect();
-        for live in streams.iter().filter_map(|wire| wire.live.get()) {
-            if ending.contains(&live.workspace) {
-                live.queue.stop(CancelCause::Quit(quit));
-            }
-        }
         let mut held = Vec::new();
         for workspace in ending {
             match self.workspaces.release_unleased(&workspace, Instant::now()) {

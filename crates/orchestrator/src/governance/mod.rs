@@ -781,6 +781,48 @@ impl AuthoritySnapshot {
         )
     }
 
+    /// Decide one recorded audit receipt as this snapshot would have: channel refusal first, then
+    /// tool-specific gates (`browser.screenshots.enabled` for `browser_screenshot` and
+    /// `browser.tabs.allow_close` for `browser_tabs` close), then requirements on the observed
+    /// host.
+    #[must_use]
+    pub fn replay_record(&self, record: &crate::audit::AuditRecord) -> Decision {
+        self.replay_operation(
+            record.channel,
+            &record.tool,
+            record.capabilities,
+            record.observed.host.as_deref(),
+        )
+    }
+
+    /// Decide one recorded operation (for `policy simulate` and workbench policy preview) as this
+    /// snapshot would have.
+    #[must_use]
+    pub fn replay_operation(
+        &self,
+        channel: Option<IntakeChannel>,
+        tool: &str,
+        requirements: CapabilitySet,
+        host: Option<&str>,
+    ) -> Decision {
+        if let Some((decision, _)) = self.channel_refusal(channel.unwrap_or(IntakeChannel::Mcp)) {
+            return decision;
+        }
+        if tool == "browser_screenshot" {
+            let decision = self.authorize_screenshot();
+            if !decision.allowed {
+                return decision;
+            }
+        }
+        if tool == "browser_tabs" && requirements.contains(Capability::Action) {
+            let decision = self.authorize_tab_close();
+            if !decision.allowed {
+                return decision;
+            }
+        }
+        self.replay(channel, requirements, host)
+    }
+
     /// Whether some host admits `requirements` under this snapshot, so the catalog may list a tool
     /// that needs them.
     ///

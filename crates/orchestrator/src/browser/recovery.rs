@@ -142,8 +142,14 @@ impl From<RecoveryWaitError> for super::BrowserError {
     }
 }
 
+#[derive(Clone, Debug)]
+struct InspectedInventory {
+    candidates: Vec<RecoveryCandidate>,
+    private_view: bool,
+}
+
 trait BrowserInventory: Send + Sync {
-    fn inspect(&self) -> Result<Vec<RecoveryCandidate>, ()>;
+    fn inspect(&self) -> Result<InspectedInventory, ()>;
 }
 
 type MechanismFailure = (RecoveryFailure, String);
@@ -185,12 +191,13 @@ trait RecoveryMechanism: Send + Sync {
 struct SystemBrowserInventory;
 
 impl BrowserInventory for SystemBrowserInventory {
-    fn inspect(&self) -> Result<Vec<RecoveryCandidate>, ()> {
+    fn inspect(&self) -> Result<InspectedInventory, ()> {
         let registry = NativeHostRegistry::discover();
         registry
             .check()
             .map(|report| {
-                report
+                let private_view = report.private_view.is_some();
+                let candidates = report
                     .browsers
                     .into_iter()
                     .map(|browser| {
@@ -206,7 +213,11 @@ impl BrowserInventory for SystemBrowserInventory {
                             extension,
                         }
                     })
-                    .collect()
+                    .collect();
+                InspectedInventory {
+                    candidates,
+                    private_view,
+                }
             })
             .map_err(|_| ())
     }
@@ -262,8 +273,11 @@ struct FixedBrowserInventory {
 
 #[cfg(test)]
 impl BrowserInventory for FixedBrowserInventory {
-    fn inspect(&self) -> Result<Vec<RecoveryCandidate>, ()> {
-        Ok(self.candidates.clone())
+    fn inspect(&self) -> Result<InspectedInventory, ()> {
+        Ok(InspectedInventory {
+            candidates: self.candidates.clone(),
+            private_view: false,
+        })
     }
 }
 
@@ -578,9 +592,12 @@ impl BrowserRecovery {
         if mode != BrowserStartup::OnDemand || self.mechanism.leaves_startup_to_the_person() {
             return None;
         }
-        let candidates = self.inventory.inspect().ok()?;
+        let inspected = self.inventory.inspect().ok()?;
+        if inspected.private_view {
+            return None;
+        }
         let remembered = self.browser.last_connected_browser();
-        match decide(mode, &candidates, remembered.as_deref()) {
+        match decide(mode, &inspected.candidates, remembered.as_deref(), false) {
             FlightPhase::Launching { browser }
             | FlightPhase::Repairing {
                 browser,
@@ -741,12 +758,15 @@ impl BrowserRecovery {
             (FlightScope::Unbound, FlightPhase::Inspecting) => {
                 Ok(self.inventory.inspect().map_or_else(
                     |()| unreadable_inventory(),
-                    |candidates| {
+                    |inspected| {
                         let remembered = self.browser.last_connected_browser();
+                        let left_to_person =
+                            self.mechanism.leaves_startup_to_the_person() || inspected.private_view;
                         decide(
                             self.governance.browser_startup(),
-                            &candidates,
+                            &inspected.candidates,
                             remembered.as_deref(),
+                            left_to_person,
                         )
                     },
                 ))
@@ -838,7 +858,11 @@ impl BrowserRecovery {
         }
         self.inventory.inspect().map_or_else(
             |()| unreadable_inventory(),
-            |candidates| decide_browser(&candidates, installed),
+            |inspected| {
+                let left_to_person =
+                    self.mechanism.leaves_startup_to_the_person() || inspected.private_view;
+                decide_browser(&inspected.candidates, installed, left_to_person)
+            },
         )
     }
 
@@ -871,17 +895,25 @@ impl BrowserRecovery {
 }
 
 /// Plan recovery from the installed `candidates` under `mode`, given the native-host id of the
-/// browser that last connected, when one is `remembered`.
+/// browser that last connected, when one is `remembered`. When `left_to_person` holds (the
+/// service runs inside an app container or reads a private registry view), startable browsers are
+/// returned as `Manual` immediately without judging virtualized native-host state or repairing.
 fn decide(
     mode: BrowserStartup,
     candidates: &[RecoveryCandidate],
     remembered: Option<&str>,
+    left_to_person: bool,
 ) -> FlightPhase {
     let installed: Vec<_> = candidates
         .iter()
         .filter(|candidate| startable(candidate))
         .cloned()
         .collect();
+    if left_to_person && !installed.is_empty() {
+        return FlightPhase::Complete(RecoveryDecision::Manual {
+            browsers: installed,
+        });
+    }
     if installed.len() > 1 {
         // Several installed browsers: under `on_demand`, the one that last connected is the
         // browser this person uses with Ghostlight, so it starts exactly as a unique candidate
@@ -969,13 +1001,18 @@ fn decide(
         });
     };
 
-    start_plan(mode, browser)
+    start_plan(mode, browser, left_to_person)
 }
 
 /// Plan starting the installed browser `installed` and no other, under `on_demand`. A browser
 /// Ghostlight cannot start, because it is not installed or has no verified ordinary executable,
-/// leaves startup to the person.
-fn decide_browser(candidates: &[RecoveryCandidate], installed: &str) -> FlightPhase {
+/// leaves startup to the person. When `left_to_person` holds, startup is left to the person
+/// without judging virtualized native-host state.
+fn decide_browser(
+    candidates: &[RecoveryCandidate],
+    installed: &str,
+    left_to_person: bool,
+) -> FlightPhase {
     candidates
         .iter()
         .find(|candidate| candidate.id == installed && startable(candidate))
@@ -985,7 +1022,7 @@ fn decide_browser(candidates: &[RecoveryCandidate], installed: &str) -> FlightPh
                     browsers: Vec::new(),
                 })
             },
-            |browser| start_plan(BrowserStartup::OnDemand, browser.clone()),
+            |browser| start_plan(BrowserStartup::OnDemand, browser.clone(), left_to_person),
         )
 }
 
@@ -996,7 +1033,16 @@ fn startable(candidate: &RecoveryCandidate) -> bool {
 }
 
 /// Plan starting the one selected `browser` under `mode`, by its registration.
-fn start_plan(mode: BrowserStartup, browser: RecoveryCandidate) -> FlightPhase {
+fn start_plan(
+    mode: BrowserStartup,
+    browser: RecoveryCandidate,
+    left_to_person: bool,
+) -> FlightPhase {
+    if left_to_person {
+        return FlightPhase::Complete(RecoveryDecision::Manual {
+            browsers: vec![browser],
+        });
+    }
     match browser.registration {
         NativeHostState::Missing | NativeHostState::NeedsAttention => {
             FlightPhase::Complete(RecoveryDecision::Failed {
@@ -1061,13 +1107,14 @@ mod tests {
     #[derive(Debug)]
     struct FakeInventory {
         candidates: Vec<RecoveryCandidate>,
+        private_view: bool,
         inspections: AtomicUsize,
         entered: Option<mpsc::Sender<()>>,
         release: Mutex<Option<mpsc::Receiver<()>>>,
     }
 
     impl BrowserInventory for FakeInventory {
-        fn inspect(&self) -> Result<Vec<RecoveryCandidate>, ()> {
+        fn inspect(&self) -> Result<InspectedInventory, ()> {
             self.inspections.fetch_add(1, Ordering::SeqCst);
             if let Some(entered) = &self.entered {
                 let _ = entered.send(());
@@ -1075,7 +1122,10 @@ mod tests {
             if let Some(release) = lock(&self.release).take() {
                 let _ = release.recv();
             }
-            Ok(self.candidates.clone())
+            Ok(InspectedInventory {
+                candidates: self.candidates.clone(),
+                private_view: self.private_view,
+            })
         }
     }
 
@@ -1192,6 +1242,7 @@ mod tests {
     fn inventory(candidates: Vec<RecoveryCandidate>) -> Arc<FakeInventory> {
         Arc::new(FakeInventory {
             candidates,
+            private_view: false,
             inspections: AtomicUsize::new(0),
             entered: None,
             release: Mutex::new(None),
@@ -1237,6 +1288,7 @@ mod tests {
                 BrowserPackage::Native,
                 NativeHostState::Current,
             )],
+            private_view: false,
             inspections: AtomicUsize::new(0),
             entered: Some(entered_tx),
             release: Mutex::new(Some(release_rx)),
@@ -1595,7 +1647,7 @@ mod tests {
         }
         for (case, mode, candidates, remembered, expected) in cases {
             assert_eq!(
-                decide(mode, &candidates, remembered),
+                decide(mode, &candidates, remembered, false),
                 expected,
                 "{case}, remembering {remembered:?}"
             );
@@ -2030,6 +2082,81 @@ mod tests {
             None,
             "a service inside an app container promises no browser start"
         );
+
+        // Windows Store app-container regression (docs/testing/windows-container-breakaway-2026-11-02.md):
+        // inside a container or private registry view, unjudgeable / missing / updatable / foreign
+        // native-host states never fail with NativeHostUnavailable or enter Repairing; startup is
+        // left to the person for startable browsers on both unbound and pinned-browser paths.
+        for state in [
+            NativeHostState::NeedsAttention,
+            NativeHostState::Missing,
+            NativeHostState::OwnedElsewhere,
+            NativeHostState::Updatable,
+        ] {
+            let candidates = vec![
+                installed("chrome", "Google Chrome", state),
+                installed("edge", "Microsoft Edge", NativeHostState::Missing),
+            ];
+            assert_eq!(
+                decide(BrowserStartup::OnDemand, &candidates, Some("chrome"), true),
+                left_to_the_person(&candidates)
+            );
+            assert_eq!(
+                decide_browser(&candidates, "chrome", true),
+                left_to_the_person(&candidates[..1])
+            );
+
+            let (mut contained, _) = answering("on_demand", candidates.clone(), Some("chrome"));
+            contained.mechanism = Arc::new(Contained);
+            assert_eq!(
+                contained
+                    .request(
+                        Instant::now() + Duration::from_secs(5),
+                        &AtomicBool::new(false),
+                    )
+                    .unwrap(),
+                RecoveryDecision::Manual {
+                    browsers: candidates.clone(),
+                }
+            );
+            assert_eq!(
+                request_chrome(&contained, Duration::from_secs(5)),
+                RecoveryDecision::Manual {
+                    browsers: candidates[..1].to_vec(),
+                }
+            );
+
+            let private_inventory = Arc::new(FakeInventory {
+                candidates: candidates.clone(),
+                private_view: true,
+                inspections: AtomicUsize::new(0),
+                entered: None,
+                release: Mutex::new(None),
+            });
+            let mut private_recovery = coordinator(Some("on_demand"), private_inventory);
+            let fake_mech = mechanism(Ok(()), None);
+            private_recovery.mechanism = Arc::clone(&fake_mech) as Arc<dyn RecoveryMechanism>;
+            assert_eq!(private_recovery.starts_on_request(), None);
+            assert_eq!(
+                private_recovery
+                    .request(
+                        Instant::now() + Duration::from_secs(5),
+                        &AtomicBool::new(false),
+                    )
+                    .unwrap(),
+                RecoveryDecision::Manual {
+                    browsers: candidates.clone(),
+                }
+            );
+            assert_eq!(
+                request_chrome(&private_recovery, Duration::from_secs(5)),
+                RecoveryDecision::Manual {
+                    browsers: candidates[..1].to_vec(),
+                }
+            );
+            assert_eq!(fake_mech.repairs.load(Ordering::SeqCst), 0);
+            assert_eq!(fake_mech.launches.load(Ordering::SeqCst), 0);
+        }
     }
 
     /// ACCEPTANCE D1 (ADR-0199 Decision 13): while the session is ending no browser is started,

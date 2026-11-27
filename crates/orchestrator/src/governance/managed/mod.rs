@@ -390,9 +390,21 @@ impl ManagedAuthority {
     }
 
     fn accept_bootstrap(&mut self, bootstrap: Bootstrap, hash: [u8; 32]) {
-        self.bootstrap = Some(bootstrap.clone());
+        let keys_unchanged = same_verification_keys(self.bootstrap.as_ref(), &bootstrap);
+        let cached = self.read_cache(&bootstrap);
+        self.active = if keys_unchanged {
+            match (self.active.take(), cached) {
+                (Some(current), Some(cached)) if cached.sequence < current.sequence => {
+                    Some(current)
+                }
+                (Some(current), None) => Some(current),
+                (_, next) => next,
+            }
+        } else {
+            cached
+        };
+        self.bootstrap = Some(bootstrap);
         self.bootstrap_hash = Some(hash);
-        self.active = self.read_cache(&bootstrap);
         self.etag = None;
         self.source_fingerprint = None;
         self.next_attempt = None;
@@ -631,6 +643,21 @@ fn validate_bootstrap(bootstrap: &Bootstrap) -> Result<(), String> {
         return Err("managed ca_cert_pem must be 1 to 131072 bytes".into());
     }
     key_from_bootstrap(bootstrap).map(|_| ())
+}
+
+fn same_verification_keys(previous: Option<&Bootstrap>, next: &Bootstrap) -> bool {
+    let Some(previous) = previous else {
+        return false;
+    };
+    decode_hex::<32>(&previous.pubkey_ed25519) == decode_hex::<32>(&next.pubkey_ed25519)
+        && previous
+            .pubkey_mldsa
+            .as_deref()
+            .map(decode_hex::<{ crypto::MLDSA_PUBLIC_BYTES }>)
+            == next
+                .pubkey_mldsa
+                .as_deref()
+                .map(decode_hex::<{ crypto::MLDSA_PUBLIC_BYTES }>)
 }
 
 fn key_from_bootstrap(bootstrap: &Bootstrap) -> Result<crypto::VerificationKey, String> {
@@ -1185,6 +1212,39 @@ mod tests {
                 ManagedPolicyFreshness::Fresh,
                 "{row}"
             );
+        }
+
+        // Updating managed.json without rotating keys must never roll back an active higher
+        // sequence to an older or missing disk cache.
+        {
+            let root = directory("bootstrap-no-rollback");
+            let paths = ManagedPaths::under(&root);
+            let source = root.join(SOURCE);
+            fs::write(&source, signed(NEWER, manifest("newer", "action"))).unwrap();
+            write_json(&paths.bootstrap, &bootstrap(SOURCE));
+            let facade = GovernanceFacade::with_managed_paths(None, paths.clone());
+            assert_eq!(facade.snapshot().managed_sequence, Some(NEWER));
+
+            let cache = paths.cache.as_ref().unwrap();
+            fs::write(cache, signed(OLDER, manifest("older", "read"))).unwrap();
+            fs::remove_file(&source).unwrap();
+            let mut updated = bootstrap(SOURCE);
+            updated["poll_seconds"] = json!(120);
+            replace(
+                &paths.bootstrap,
+                serde_json::to_vec_pretty(&updated).unwrap(),
+            );
+            facade.refresh_tick();
+            assert_eq!(facade.snapshot().managed_sequence, Some(NEWER));
+
+            fs::remove_file(cache).unwrap();
+            updated["poll_seconds"] = json!(240);
+            replace(
+                &paths.bootstrap,
+                serde_json::to_vec_pretty(&updated).unwrap(),
+            );
+            facade.refresh_tick();
+            assert_eq!(facade.snapshot().managed_sequence, Some(NEWER));
         }
 
         let user = Scratch::file("user-last-known-good.json");

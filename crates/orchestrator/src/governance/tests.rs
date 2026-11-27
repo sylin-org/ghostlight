@@ -1365,4 +1365,52 @@ fn every_policy_refusal_keeps_its_denial_id() {
             "D-899efd47"
         ]
     );
+
+    // replay_record / replay_operation enforce channel, screenshot, and tab-close gates.
+    let audit = |tool: &'static str, capabilities: CapabilitySet, channel: IntakeChannel| {
+        crate::audit::AuditRecord::now(
+            "inv",
+            "ws",
+            tool,
+            capabilities,
+            "auth",
+            Decision::permitted(),
+            "succeeded",
+            "applied",
+            &crate::language::outcome::Outcome::TabClosed.audit(),
+            1,
+        )
+        .from_channel(Some(channel))
+        .with_observation(crate::language::outcome::Observed {
+            host: Some("example.com".into()),
+            ..Default::default()
+        })
+    };
+    let shot = snapshot.replay_record(&audit(
+        "browser_screenshot",
+        CapabilitySet::READ,
+        IntakeChannel::Cli,
+    ));
+    assert_eq!(shot.reason, ReasonCode::ScreenshotDenied);
+    assert_eq!(shot.denial_id(), Some("D-4b81180e".into()));
+    let close = snapshot.replay_record(&audit(
+        "browser_tabs",
+        CapabilitySet::ACTION,
+        IntakeChannel::Cli,
+    ));
+    assert_eq!(close.reason, ReasonCode::TabCloseDenied);
+    assert_eq!(close.denial_id(), Some("D-e2dfd3a3".into()));
+    let list = snapshot.replay_record(&audit(
+        "browser_tabs",
+        CapabilitySet::READ,
+        IntakeChannel::Cli,
+    ));
+    assert!(list.allowed);
+    let mcp_shot = snapshot.replay_record(&audit(
+        "browser_screenshot",
+        CapabilitySet::READ,
+        IntakeChannel::Mcp,
+    ));
+    assert_eq!(mcp_shot.reason, ReasonCode::ChannelDenied);
+    assert_eq!(mcp_shot.denial_id(), Some("D-debaf9fd".into()));
 }

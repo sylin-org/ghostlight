@@ -121,11 +121,7 @@ fn simulate(policy: &Path, audit: &Path, out: &mut impl Write) -> Result<()> {
         };
         records += 1;
         let requirements = record.capabilities;
-        let decision = snapshot.replay(
-            record.channel,
-            requirements,
-            record.observed.host.as_deref(),
-        );
+        let decision = snapshot.replay_record(&record);
         if !decision.allowed {
             denied += 1;
             let line = words::would_deny(&words::WouldDeny {
@@ -244,6 +240,45 @@ mod tests {
                 "{}\n{}\n{}\n",
                 click_denied(1, refused, PolicyRule::Channel),
                 click_denied(3, refused, PolicyRule::Channel),
+                words::simulated(3, &draft, 2)
+            )
+        );
+
+        let tool_gates = r#"{"schema":4,"name":"no capture or close","version":"1","grants":[{"id":"all","hosts":{"allow":["*"]},"allowed":["read","action","write","execute"]}],"config":[{"key":"browser.screenshots.enabled","value":false,"level":"mandatory"},{"key":"browser.tabs.allow_close","value":false,"level":"mandatory"}]}"#;
+        let record = |tool: &str, capability: &str| {
+            format!(
+                r#"{{"timestamp_ms":1,"invocation":"i","workspace":"w","tool":"{tool}","capabilities":["{capability}"],"authority":"a","allowed":true,"reason":"permitted","status":"succeeded","effect":"applied","observed":{{"host":"example.com"}},"channel":"mcp"}}"#
+            )
+        };
+        let tool_lines = [
+            record("browser_screenshot", "read"),
+            record("browser_tabs", "action"),
+            record("browser_tabs", "read"),
+        ]
+        .join("\n");
+        let (said, draft, enforced) = simulate(tool_gates, &tool_lines);
+        let shot = enforced.authorize_screenshot();
+        let close = enforced.authorize_tab_close();
+        assert_eq!(
+            said,
+            format!(
+                "{}\n{}\n{}\n",
+                words::would_deny(&words::WouldDeny {
+                    line: 1,
+                    tool: "browser_screenshot",
+                    requirements: &CapabilitySet::READ.label(),
+                    host: Some("example.com"),
+                    rule: PolicyRule::Screenshot.as_str(),
+                    denial_id: shot.denial_id().as_deref(),
+                }),
+                words::would_deny(&words::WouldDeny {
+                    line: 2,
+                    tool: "browser_tabs",
+                    requirements: &CapabilitySet::ACTION.label(),
+                    host: Some("example.com"),
+                    rule: PolicyRule::TabClose.as_str(),
+                    denial_id: close.denial_id().as_deref(),
+                }),
                 words::simulated(3, &draft, 2)
             )
         );

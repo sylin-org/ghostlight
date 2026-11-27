@@ -202,23 +202,33 @@ pub(super) fn others_can_read(path: &Path) -> io::Result<bool> {
         if DENY_ACE_TYPES.contains(&header.kind) || header.flags & INHERIT_ONLY_ACE != 0 {
             continue;
         }
+        const SID_HEADER_BYTES: usize = 8;
+        let ace_size = usize::from(header.size);
         let plain = matches!(
             header.kind,
             ACCESS_ALLOWED_ACE_TYPE | ACCESS_ALLOWED_CALLBACK_ACE_TYPE
         );
-        if !plain || usize::from(header.size) <= SID_OFFSET {
+        if !plain || ace_size < SID_OFFSET + SID_HEADER_BYTES {
             return Ok(true);
         }
         let bytes = ace.cast::<u8>();
-        // SAFETY: a plain allow entry is its header, then a four-byte mask, then the trustee's
-        // SID, all inside the entry, whose size exceeds the SID's offset.
+        // SAFETY: a plain allow entry is its header, then a four-byte mask, then at least an
+        // eight-byte SID header (`Revision` [1] + `SubAuthorityCount` [1] +
+        // `IdentifierAuthority` [6]), all inside `ace_size`.
+        let sub_authority_count = unsafe { *bytes.add(SID_OFFSET + 1) };
+        let sid_end = SID_OFFSET + SID_HEADER_BYTES + 4 * usize::from(sub_authority_count);
+        if sid_end > ace_size {
+            return Ok(true);
+        }
+        // SAFETY: as above, the four-byte access mask lies inside `ace_size` after the header.
         let mask = unsafe {
             bytes
                 .add(size_of::<AceHeader>())
                 .cast::<u32>()
                 .read_unaligned()
         };
-        // SAFETY: as above, the trustee's SID starts at SID_OFFSET inside the live entry.
+        // SAFETY: `SID_OFFSET + 8 + 4 * sub_authority_count <= ace_size`, so the full trustee
+        // SID starting at `SID_OFFSET` lies inside the live entry.
         let trustee = unsafe { sid_text(bytes.add(SID_OFFSET).cast()) }?;
         grants.push((mask, trustee));
     }
