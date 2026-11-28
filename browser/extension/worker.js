@@ -7,7 +7,7 @@
 // page message means and what an effect was are the service's business.
 importScripts("lib/protocol.js", "lib/messages.js", "lib/shared.js", "lib/state.js", "lib/connection-log.js", "lib/link.js", "lib/chunks.js",
   "lib/sessions.js", "lib/arguments.js", "lib/inventory.js", "lib/world.js", "lib/input.js", "lib/tabs.js",
-  "lib/capture.js", "lib/presentation-queue.js", "lib/notice.js", "lib/diagnostics.js", "lib/recording.js",
+  "lib/capture.js", "lib/presentation-queue.js", "lib/notice.js", "lib/body-preview.js", "lib/diagnostics.js", "lib/recording.js",
   "lib/buffers.js", "vendor/acorn.js", "lib/evaluate.js", "lib/primitives.js");
 
 const protocol = globalThis.GhostlightProtocol;
@@ -51,6 +51,7 @@ const DIAGNOSTIC_EVENTS = Object.freeze({
   "Runtime.exceptionThrown": "exceptionThrown",
   "Network.requestWillBeSent": "requestWillBeSent",
   "Network.responseReceived": "responseReceived",
+  "Network.loadingFinished": "loadingFinished",
   "Network.loadingFailed": "loadingFailed"
 });
 
@@ -198,7 +199,8 @@ function setConnection(patch) {
 const cancellations = globalThis.GhostlightPrimitives.createCancellations();
 const presentationQueue = globalThis.GhostlightPresentationQueue.create();
 const diagnostics = globalThis.GhostlightDiagnostics.create({
-  onExpired: (tabId) => buffers.captureExpired(tabId)
+  onExpired: (tabId) => buffers.captureExpired(tabId),
+  getResponseBody: (tabId, requestId) => lifecycle.cdp({ tabId }, "Network.getResponseBody", { requestId })
 });
 const recording = globalThis.GhostlightRecording.create({
   onStop: (...stop) => buffers.recordingEnded(...stop)
