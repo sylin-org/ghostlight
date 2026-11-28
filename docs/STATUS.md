@@ -22,6 +22,19 @@ Only `main` and `dev`, locally and on the remote (AGENTS.md, Branches). `main` h
 2.0.0 product and its public state (e789913b). `dev` holds all work toward the next release.
 Older branch heads are kept as `archive/` tags.
 
+## In flight: rebuild-3.0 (ADR-0209)
+
+Opened 2026-11-27 ([BOOTSTRAP](tasks/rebuild-3.0/BOOTSTRAP.md),
+[INVARIANTS](tasks/rebuild-3.0/INVARIANTS.md), [LEDGER](tasks/rebuild-3.0/LEDGER.md),
+[ADR-0209](adr/0209-the-3-0-lean-domain-architecture.md)): clean-slate domain-driven rebuild into a
+5-crate Rust workspace (`relay` v6 with macOS, `edge` v6, `win-peer`, `service` with five bounded
+contexts, `desktop`) and a unified `browser/` strict TypeScript workspace (`protocol`,
+`page-runtime`, `extension`), delivering single-source vertical operation slices, universal dual
+`TextContent` + `structuredContent` MCP rendering, inline arrival digests, native ARIA `combobox`
+form fills, redacted `4xx`/`5xx` diagnostics, OS-enforced `Verdict::Ask` step-up approvals,
+ergonomic CLI verbs + CLI skill, and a declarative `agents.toml` host installer. The working
+pre-rebuild tree (`649bf990`) is preserved at tag `archive/2.0-pre-3.0`.
+
 ## Landed on dev: delight-2.1 (ADR-0208)
 
 Opened and closed on `dev` on 2026-11-27 ([BOOTSTRAP](tasks/delight-2.1/BOOTSTRAP.md),
