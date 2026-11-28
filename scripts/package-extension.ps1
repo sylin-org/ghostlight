@@ -14,7 +14,7 @@ $source = Join-Path $repo "browser/extension"
 $manifestPath = Join-Path $source "manifest.json"
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 if ([string]::IsNullOrWhiteSpace($manifest.version)) {
-    throw "extension/manifest.json has no version"
+    throw "browser/extension/manifest.json has no version"
 }
 
 if ([string]::IsNullOrWhiteSpace($OutputPath)) {
@@ -32,7 +32,10 @@ if (-not (Test-Path -LiteralPath $outputParent)) {
     New-Item -ItemType Directory -Path $outputParent | Out-Null
 }
 
-$tempBase = [System.IO.Path]::GetTempPath()
+$tempBase = Join-Path $repo ".tmp"
+if (-not (Test-Path -LiteralPath $tempBase)) {
+    New-Item -ItemType Directory -Path $tempBase | Out-Null
+}
 $tempRoot = Join-Path $tempBase ("ghostlight-extension-package-" + [guid]::NewGuid().ToString("N"))
 $stage = Join-Path $tempRoot "stage"
 New-Item -ItemType Directory -Path $stage | Out-Null

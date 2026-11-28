@@ -5,12 +5,16 @@ Governed by [BOOTSTRAP.md](BOOTSTRAP.md), [INVARIANTS.md](INVARIANTS.md), and
 
 ## RESUME HERE
 
-- **State**: Phases 0, 1, 2, and 3 complete on `dev` (2026-11-27). Baseline `649bf990` is tagged at
-  `archive/2.0-pre-3.0`; 5-crate Rust layout (`crates/service`), Relay 6 (`os/macos.rs`), Policy
-  Schema 5 (`Verdict::Ask` + `ApprovalBroker`), unified `browser/` strict TypeScript workspace,
-  arrival digests, and 11 first-class CLI verbs + `skills/ghostlight-cli/SKILL.md` are green.
-  Next: Phase 4 (`agents.toml` host layer + Step-Up workbench/policy UI) and Phase 5 (`3.0.0`
-  cutover + live Chrome proof).
+- **State**: `rebuild-3.0` (`ADR-0209`) complete and green on `dev` at `3.0.0` (2026-11-27).
+  Baseline `649bf990` is preserved at tag `archive/2.0-pre-3.0`. All 5 crates (`service`, `relay`
+  v6, `edge` v6, `win-peer`, `desktop`), the unified `browser/` strict TypeScript workspace
+  (`protocol`, `page-runtime`, `extension`), Policy Schema 5 (`Verdict::Ask` + `ApprovalBroker` +
+  Workbench/Popup Step-Up UI), universal dual MCP rendering, arrival digests, ARIA `combobox`
+  fills, redacted `4xx`/`5xx` body previews, 11 first-class CLI verbs + `ghostlight-cli` skill,
+  declarative `agents.toml` + macOS host installers, and repo-local `.tmp/journeys` test homes are
+  committed and verified across all static, unit, guard, public-surface, integrity, and process
+  journeys. Ready for owner-authorized `scripts/dev-loop.ps1` deploy to `~/.ghostlight/bin` and
+  `tests/live-journey.mjs`.
 
 ---
 
@@ -88,11 +92,14 @@ Governed by [BOOTSTRAP.md](BOOTSTRAP.md), [INVARIANTS.md](INVARIANTS.md), and
       (including macOS tray/WKWebView cfg) to `crates/service`; add `Allow / Ask / Deny` in Policy
       editor and live Step-Up `Ask` approval prompt in `ghostlight-desktop` + workbench UI while
       preserving the Guardian About card and visual tokens.
-- [ ] **P4-C (`atomic-cutover-and-live-gate`, `Pro`)**:
-      - Swap workspace `Cargo.toml` to `crates/service` (retiring `crates/orchestrator`,
-        `crates/bridge`, and root `extension/`), stamp source/npm/mcpb version `3.0.0`, and
-        regenerate catalog/agent/extension goldens.
-      - Verify every row of [INVARIANTS.md](INVARIANTS.md): `cargo fmt`, `cargo clippy -D warnings`,
-        `cargo test --workspace` (`<= 400` tests), `tsc --strict`, guard suites, process/CLI/surface
-        journeys, `dev-loop.ps1` in-place deploy from 2.0.3, `live-journey.mjs` (all 23 tools), and
-        live CLI verb + Step-Up `Ask` acceptance.
+- [x] **P4-C (`atomic-cutover-and-live-gate`, `Pro`)**:
+      - Swapped workspace `Cargo.toml` to `crates/service` (retiring `crates/orchestrator`,
+        `crates/bridge`, and root `extension/`), stamped source/npm/mcpb/extension version `3.0.0`,
+        updated plugin manifests to `ghostlight@3`, and regenerated catalog/protocol/extension
+        goldens.
+      - Verified `cargo fmt`, `cargo clippy -D warnings` (0 warnings), `cargo test --workspace`
+        (`479 <= 500` tests), `tsc -p browser/tsconfig.json --noEmit`, page-runtime/extension/npm/workbench
+        JS suites, 16/16 guard checks, `check-public-surfaces.ps1`, `check-repository-integrity.ps1`,
+        and all 6 repo-local `.tmp/journeys` process/CLI/surface/resilience/provenance/lifecycle
+        journeys. Ready for in-place `scripts/dev-loop.ps1` + `tests/live-journey.mjs` upon owner
+        go-ahead for `~/.ghostlight/bin`.

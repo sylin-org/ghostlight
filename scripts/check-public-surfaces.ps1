@@ -49,7 +49,7 @@ function Assert-InstallPins {
 
 $publicStatus = Read-JsonFile -Path (Join-Path $repo "docs/public-status.json")
 $server = Read-JsonFile -Path (Join-Path $repo "server.json")
-$manifest = Read-JsonFile -Path (Join-Path $repo "extension/manifest.json")
+$manifest = Read-JsonFile -Path (Join-Path $repo "browser/extension/manifest.json")
 $npmSource = Read-JsonFile -Path (Join-Path $repo "packaging/npm/package.json")
 $mcpbSource = Read-JsonFile -Path (Join-Path $repo "packaging/mcpb/manifest.json")
 $cargoText = Get-Content -LiteralPath (Join-Path $repo "Cargo.toml") -Raw

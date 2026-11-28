@@ -46,7 +46,7 @@ finally {
 if ($manifest.version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?$') {
     throw "Extension manifest version is invalid"
 }
-$sourceManifest = Get-Content -LiteralPath (Join-Path $repo "extension/manifest.json") -Raw |
+$sourceManifest = Get-Content -LiteralPath (Join-Path $repo "browser/extension/manifest.json") -Raw |
     ConvertFrom-Json
 if ($manifest.version -ne $sourceManifest.version) {
     throw "Extension ZIP version $($manifest.version) differs from source $($sourceManifest.version)"

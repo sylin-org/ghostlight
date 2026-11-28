@@ -7,9 +7,9 @@ Ghostlight ships four parts, and every document names them by these labels:
 | Label | Ships as | What it is |
 | --- | --- | --- |
 | the edge adapter, or the edge | `ghostlight` | The executable an MCP client, Chrome or a person starts. It is the MCP relay (`ghostlight mcp`), the browser relay (the native host Chrome starts) and the front door for commands. It makes no product decision. |
-| the service | `ghostlight-service` | The product authority, built from `crates/orchestrator`. It makes every decision, owns every word the model reads, and serves the workbench on 127.0.0.1. |
+| the service | `ghostlight-service` | The product authority, built from `crates/service`. It makes every decision, owns every word the model reads, coordinates step-up approvals, and serves the workbench on 127.0.0.1. |
 | the UI | `ghostlight-desktop` | The window, the tray and the notices, over the service's workbench. A computer with no display has no UI, and its workbench still opens in a browser. |
-| the extension | Ghostlight in Browser | The policy-free Manifest V3 extension. Its only Ghostlight peer is the edge adapter, through native messaging. |
+| the extension | Ghostlight in Browser | The policy-free Manifest V3 extension (`browser/extension`). Its only Ghostlight peer is the edge adapter, through native messaging. |
 
 "Adapter" alone means the edge adapter. A browser adapter is one browser family's whole adapter:
 its extension plus the service's `browser/adapter/<family>` module. The Chromium adapter is the
@@ -21,9 +21,9 @@ crate, `crates/relay`. The edge is one executable that runs as two relays:
 ```text
 MCP client
   -> ghostlight mcp (the edge as the MCP relay)
-  -> relay protocol 5
+  -> relay protocol 6 (accepting revisions 4, 5 and 6)
   -> ghostlight-service
-  -> relay protocol 5
+  -> relay protocol 6
   -> ghostlight chrome-extension://... (the edge as the browser relay)
   -> browser native messaging
   -> the extension, policy-free
@@ -32,18 +32,21 @@ MCP client
 local human
   -> ghostlight-desktop (the window and the tray, over the loopback workbench)
   -> typed WorkbenchFacade
-  -> the same orchestrator contexts
+  -> the same service contexts
 ```
 
-- `crates/relay` is the frozen relay protocol 5, revision 4's frames with the wake endpoints: the
-  endpoint, the peer checks, framing, the opening, start reasons, the wake, the session listener
-  and the route an edge invocation takes. The browser
-  adapter component lives in `crates/orchestrator/src/browser/adapter`, because only the service
-  reads it: one module per browser family, holding the typed wire vocabulary of each level the
-  extension can speak and every page asset that runs in a page.
-- `crates/bridge` holds the service's typed diagnostics contracts.
-- `crates/orchestrator` is the domain-driven modular monolith and service process, built as
-  `ghostlight-service`.
+- `crates/relay` is relay protocol 6 (`os/windows.rs`, `os/linux.rs`, `os/macos.rs`), wire-compatible
+  with revision 4 and 5 openings: the endpoint, peer checks, framing, opening, start reasons, wake,
+  session listener and the route an edge invocation takes. The browser adapter component lives in
+  `crates/service/src/browser/adapter`, because only the service reads it: one module per browser
+  family, holding the typed wire vocabulary (`browser/protocol/protocol.d.ts`) and the compiled
+  page-runtime bundle (`browser/page-runtime`).
+- `crates/service` is the domain-driven modular monolith and service process (ADR-0209), built as
+  `ghostlight-service`. It owns authority (Schema 5 `Allow | Ask | Deny`), session workspaces and
+  `ApprovalBroker`, Chromium protocol coordination, operational arrival digests, universal dual
+  `TextContent` + `structuredContent` MCP rendering, first-class CLI verbs (`nav`, `snap`, `read`,
+  `find`, `click`, `fill`, `type`, `key`, `wait`, `tabs`, `shot`), typed diagnostics (`diagnostics/sink.rs`),
+  and the declarative `agents.toml` host installer.
 - `crates/edge` is the `ghostlight` executable. It depends on no workspace crate but `relay`, and
   knows no verb. Run from `<home>/bin` with the first argument `mcp`, it is the hand-rolled
   JSON-RPC MCP stdio relay. With a first argument that is a Chrome extension origin, it is the
@@ -64,8 +67,10 @@ local human
   On Windows each executable names itself in Task Manager through its own version resource:
   "Ghostlight service" for the service, "Ghostlight" for the window and "Ghostlight connection"
   for the edge (one per MCP client or browser).
-- `extension` implements the full Chromium physical mechanism set, page-runtime installation,
-  browser topology, content-free feedback, and the local toolbar/options experience.
+- `browser/` is the unified strict TypeScript workspace: `browser/protocol/` (generated Protocol 4
+  declarations), `browser/page-runtime/` (isolated-world DOM semantics, settlement, and native ARIA
+  combobox/form runtime), and `browser/extension/` (the policy-free Manifest V3 Chromium extension
+  and lean toolbar popup).
 
 Only process, lifecycle, and trust boundaries justify these crates. Product contexts remain
 modules inside the orchestrator. The dependency direction points inward to the orchestrator's

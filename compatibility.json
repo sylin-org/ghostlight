@@ -77,6 +77,10 @@
     {
       "adapterVersion": "2.0.2",
       "serviceVersionBlock": "2.0"
+    },
+    {
+      "adapterVersion": "3.0.0",
+      "serviceVersionBlock": "3.0"
     }
   ]
 }

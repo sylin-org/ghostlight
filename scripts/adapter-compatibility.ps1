@@ -80,7 +80,7 @@ if (-not $cargoMatch.Success) {
     throw "Could not read workspace.package.version from Cargo.toml"
 }
 $serviceVersion = $cargoMatch.Groups["version"].Value
-$adapterVersion = (Read-JsonFile -Path (Join-Path $repo "extension/manifest.json")).version
+$adapterVersion = (Read-JsonFile -Path (Join-Path $repo "browser/extension/manifest.json")).version
 foreach ($pair in @(
     @("workspace service", $serviceVersion),
     @("source adapter", $adapterVersion)

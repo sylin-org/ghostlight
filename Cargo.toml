@@ -1,6 +1,6 @@
 [workspace]
 members = [
-        "crates/service",
+    "crates/service",
     "crates/relay",
     "crates/edge",
     "crates/win-peer",
@@ -9,7 +9,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "2.0.3"
+version = "3.0.0"
 edition = "2021"
 license = "Apache-2.0 OR MIT"
 rust-version = "1.89"

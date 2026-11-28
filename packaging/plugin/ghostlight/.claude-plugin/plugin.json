@@ -10,7 +10,7 @@
   "mcpServers": {
     "ghostlight": {
       "command": "npx",
-      "args": ["-y", "ghostlight@2"],
+      "args": ["-y", "ghostlight@3"],
       "env": {}
     }
   }

@@ -1,7 +1,7 @@
 # The Ghostlight 1.0 development loop
 
 Ghostlight has one service and two deliberately stable shores. Ordinary product changes belong
-in `crates/orchestrator`; they must not require edge, relay, or extension changes when the
+in `crates/service`; they must not require edge, relay, or extension changes when the
 existing contracts already express the needed work.
 
 Acceptance uses the installation in place and a browser launched independently through the normal

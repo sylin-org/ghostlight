@@ -87,8 +87,8 @@ logging. The unconstrained engine is first-class ("all-open stays first-class");
 overlay, never a tax on the ungoverned.
 
 ```
-MCP Client <--stdio--> ghostlight mcp <--relay 4--> ghostlight-service
-    <--relay 4--> ghostlight chrome-extension://... <--native messaging--> extension
+MCP Client <--stdio--> ghostlight mcp <--relay 6--> ghostlight-service
+    <--relay 6--> ghostlight chrome-extension://... <--native messaging--> extension
 ```
 
 The parts go by four labels: `ghostlight` is the edge adapter (the edge for short),
@@ -102,26 +102,29 @@ in Chrome extension: we harvest its observable interface and technique, never it
 
 ## Repository layout (current truth)
 
-The tree is a Rust workspace with these process/trust concerns:
+The tree is a 5-crate Rust workspace plus a unified `browser/` strict TypeScript workspace:
 
-- `crates/orchestrator/` -- the product authority, built as `ghostlight-service`: language,
-  workspace aggregate, governance, browser coordination, presentation decisions, execution, and
-  completion. Its `src/browser/adapter/` is the service half of each browser adapter: one module
-  per browser family (`chromium/`), holding the wire levels the extension can speak and every page
-  asset, JavaScript and CSS, that runs in a page.
-- `crates/relay/` -- relay protocol 5, revision 4's frames with the wake endpoints: endpoint,
-  framing, start reasons, the wake, the session listener and the route an edge invocation takes.
+- `crates/service/` -- the product authority, built as `ghostlight-service`: language,
+  workspace aggregate and `ApprovalBroker`, governance (Schema 5 `Allow | Ask | Deny`), browser
+  coordination, operational arrival digests, presentation decisions, execution, completion,
+  first-class CLI verbs (`cli/verbs.rs`), typed diagnostics (`diagnostics/sink.rs`), and the
+  declarative `agents.toml` host installer. Its `src/browser/adapter/` is the service half of each
+  browser adapter: one module per browser family (`chromium/`), holding the wire levels the
+  extension can speak and the compiled page-runtime bundle.
+- `crates/relay/` -- relay protocol 6 (`os/windows.rs`, `os/linux.rs`, `os/macos.rs`), compatible
+  with revision 4 and 5 openings: endpoint, framing, start reasons, wake, session listener and the
+  route an edge invocation takes.
 - `crates/edge/` -- the edge adapter, the `ghostlight` executable. It is the MCP relay
   (`ghostlight mcp`), the browser relay (a `chrome-extension://` argument) and the front door that
   hands every other command to `ghostlight-service`. It owns protocol lifecycle and generic
   rendering, never product decisions, and knows no verb.
-- `crates/bridge/` -- the service's typed diagnostics contracts.
 - `crates/desktop/` -- the UI, the `ghostlight-desktop` executable: the window, the tray and the
   notices, one webview over the service's loopback workbench.
 - `crates/win-peer/` -- the audited Windows FFI boundary for process, shell and file-security calls.
-- `extension/` -- the extension (Ghostlight in Browser), the browser half of the Chromium adapter.
-  It owns Chromium APIs, DOM-local observation, browser-specific durability, and content-free
-  presentation, but no policy or product journeys.
+- `browser/` -- the unified strict TypeScript workspace: `browser/protocol/` (generated Protocol 4
+  declarations), `browser/page-runtime/` (isolated-world DOM semantics, settlement, and ARIA
+  combobox/form runtime), and `browser/extension/` (Ghostlight in Browser, the policy-free MV3
+  Chromium extension).
 - `docs/` -- the complete product history and current 1.0 contracts: SPEC, ADRs, guides, trust
   center, research, design records, task ledgers, and public material.
 - `open-spec/`, `site/`, `examples/`, and root documents -- inherited public, product, legal, and
@@ -178,14 +181,15 @@ Before committing, run the checks for what you changed. CI runs the full set on 
 - Any Rust, `Cargo.toml`, `Cargo.lock` or `rust-toolchain.toml` change: `cargo fmt --all -- --check`
   and `cargo clippy --workspace --all-targets -- -D warnings` (always workspace-wide: a manifest
   change can break clippy in untouched code), then `cargo test` for the touched crates, or
-  `cargo test --workspace` if bridge, relay, win-peer or a manifest changed.
-- Extension: `npm test` in `extension/`. The packaged files are recorded in
+  `cargo test --workspace` if relay, win-peer or a manifest changed.
+- Browser TypeScript & Extension: `node scripts/build-browser.mjs`, `npx --prefix browser tsc --noEmit`,
+  and `npm test` in `browser/extension/`. The packaged files are recorded in
   `tests/golden/extension-2.0.0.files.sha256` (checked by `tests/guards/extension-freeze.test.mjs`);
   an extension change regenerates that record. Once a store submission is staged, changing a
   packaged file means resubmitting, which is the owner's call (ADR-0200 Decision 16).
-- Page assets: `node --test "crates/orchestrator/src/browser/adapter/chromium/protocol4/assets/tests/*.test.js"`,
-  plus `cargo test -p ghostlight-service` and `npm test` in `extension/`, which also read the
-  expanded bundle.
+- Page assets: `node --test "browser/page-runtime/tests/*.test.js"`,
+  plus `cargo test -p ghostlight-service` and `npm test` in `browser/extension/`, which also read
+  the expanded bundle.
 - `crates/relay`, `crates/edge`, any `Cargo.toml` or `Cargo.lock`, or `tests/golden/`:
   `node --test tests/guards/connectors.test.mjs`.
 - The model surface changes on purpose: regenerate the catalog golden with

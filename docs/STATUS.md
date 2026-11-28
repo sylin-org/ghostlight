@@ -22,18 +22,41 @@ Only `main` and `dev`, locally and on the remote (AGENTS.md, Branches). `main` h
 2.0.0 product and its public state (e789913b). `dev` holds all work toward the next release.
 Older branch heads are kept as `archive/` tags.
 
-## In flight: rebuild-3.0 (ADR-0209)
+## Landed on dev: rebuild-3.0 (ADR-0209)
 
-Opened 2026-11-27 ([BOOTSTRAP](tasks/rebuild-3.0/BOOTSTRAP.md),
+Opened and landed on `dev` on 2026-11-27 ([BOOTSTRAP](tasks/rebuild-3.0/BOOTSTRAP.md),
 [INVARIANTS](tasks/rebuild-3.0/INVARIANTS.md), [LEDGER](tasks/rebuild-3.0/LEDGER.md),
-[ADR-0209](adr/0209-the-3-0-lean-domain-architecture.md)): clean-slate domain-driven rebuild into a
-5-crate Rust workspace (`relay` v6 with macOS, `edge` v6, `win-peer`, `service` with five bounded
-contexts, `desktop`) and a unified `browser/` strict TypeScript workspace (`protocol`,
-`page-runtime`, `extension`), delivering single-source vertical operation slices, universal dual
-`TextContent` + `structuredContent` MCP rendering, inline arrival digests, native ARIA `combobox`
-form fills, redacted `4xx`/`5xx` diagnostics, OS-enforced `Verdict::Ask` step-up approvals,
-ergonomic CLI verbs + CLI skill, and a declarative `agents.toml` host installer. The working
-pre-rebuild tree (`649bf990`) is preserved at tag `archive/2.0-pre-3.0`.
+[ADR-0209](adr/0209-the-3-0-lean-domain-architecture.md)), stamping source, npm launcher, MCPB,
+and extension manifests to `3.0.0` (with pre-rebuild tree `649bf990` preserved at tag
+`archive/2.0-pre-3.0`):
+
+- **5-crate Rust workspace + Relay 6 (macOS).** Renamed `crates/orchestrator` to `crates/service`
+  (absorbing single-consumer `crates/bridge` into `diagnostics/sink.rs`), bumped `crates/relay`
+  and `crates/edge` to `6.0.0` (`RELAY = 6`, wire-compatible with Relay 4 and 5 openings), added
+  `crates/relay/src/os/macos.rs` (`getpeereid`, `LOCAL_PEERPID`, `proc_pidinfo`, `proc_pidpath`,
+  `posix_spawn`), and enabled macOS support across `crates/service` and `crates/desktop`.
+- **Unified `browser/` strict TypeScript workspace.** Consolidated `browser/protocol/protocol.d.ts`
+  (deterministically generated from Rust Protocol 4 wire types), `browser/page-runtime/` (compiled
+  via `esbuild` + `tsc --noEmit` with native ARIA `role="combobox"` / `role="listbox"` form-fill
+  choreography in `src/widgets.ts`), and `browser/extension/` (retiring duplicate `options.*` and
+  `setup.*` pages in favor of event-driven `src/popup.ts` with inline Step-Up approval cards and
+  redacted `4xx`/`5xx` API body previews in `src/body-preview.ts`).
+- **Dual MCP rendering, arrival digests, Step-Up `Ask`, and CLI verbs.** Added universal dual
+  `TextContent` + `structuredContent` MCP rendering (`intake/mcp/text_view.rs`), bounded arrival
+  digests (`ops/mod.rs`, `digest: true` default on `browser_navigate` and page-changing
+  `browser_click`), Policy Schema 5 (`Verdict::{Allow, Ask, Deny}`, lossless Schema 4 reader) +
+  `ApprovalBroker` + Workbench `#approval-banner` and Policy editor `Ask` mode, 11 first-class CLI
+  verbs (`nav`, `snap`, `read`, `find`, `click`, `fill`, `type`, `key`, `wait`, `tabs`, `shot`) +
+  `skills/ghostlight-cli/SKILL.md`, and declarative `crates/service/src/install/harness/agents.toml`
+  + macOS native-messaging and `LaunchAgents` installers.
+- **Repo-local journey isolation.** Updated `tests/lib/home.mjs` (`journeyScratchRoot`) and
+  `scripts/package-extension.ps1` to stage scratch homes inside `<repo>/.tmp` rather than OS temp.
+- **Verified.** `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace` (`479 / 500`), `tsc --noEmit`, page-runtime/extension/npm/workbench JS
+  suites, `tests/guards/*.test.mjs` (`16/16`), `check-public-surfaces.ps1`,
+  `check-repository-integrity.ps1`, and all 6 repo-local process/CLI/surface/resilience/provenance
+  journeys passed. Next: in-place `scripts/dev-loop.ps1` deploy to `~/.ghostlight/bin` and
+  `tests/live-journey.mjs` upon owner confirmation.
 
 ## Landed on dev: delight-2.1 (ADR-0208)
 
