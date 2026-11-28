@@ -26,9 +26,9 @@ use crate::language::field_problem::{FieldProblemKind, WrongToolRoute};
 /// The fixture directory, from the orchestrator crate.
 const GOLDEN: &str = "../../tests/golden/protocol4";
 /// The page asset that defines the closed asset error codes.
-const WORLD_JS: &str = include_str!("../../../../../../../browser/page-runtime/world.js");
+const WORLD_JS: &str = include_str!("../../../../../../../browser/page-runtime/src/errors.ts");
 /// The page asset that dispatches world messages.
-const CONTENT_JS: &str = include_str!("../../../../../../../browser/page-runtime/content.js");
+const CONTENT_JS: &str = include_str!("../../../../../../../browser/page-runtime/src/content.ts");
 /// Where `world.js` opens its table of asset error codes.
 const CODES_OPEN: &str = "const ERROR_CODES = Object.freeze({";
 /// Where `content.js` opens its table of the problem words a refused fill names.
@@ -49,7 +49,7 @@ const LEFT_OUT_OPEN: &str = "const LEFT_OUT = Object.freeze({";
 const LIST_CLOSE: &str = "]);";
 /// The page asset that draws presentation signals.
 const PRESENTATION_JS: &str =
-    include_str!("../../../../../../../browser/page-runtime/presentation.js");
+    include_str!("../../../../../../../browser/page-runtime/src/presentation.ts");
 /// Where `presentation.js` opens its table of signal kinds.
 const SIGNALS_OPEN: &str = "const SIGNAL = Object.freeze({";
 /// Where `presentation.js` opens its table of activities.

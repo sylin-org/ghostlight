@@ -1,4 +1,3 @@
-// Local, opt-in connection evidence that survives worker and browser restarts.
 (function installConnectionLog(root, factory) {
   const api = factory();
   root.GhostlightConnectionLog = api;
@@ -8,36 +7,62 @@
   const KEY = "ghostlight.connection_log";
   const LIMIT = 400;
   const EVENTS = Object.freeze({
-    WORKER_STARTED: "worker_started", INITIALIZE_STARTED: "initialize_started",
-    INITIALIZE_FINISHED: "initialize_finished", CONNECT_REQUESTED: "connect_requested",
-    NATIVE_PORT_OPENED: "native_port_opened", NATIVE_HELLO_SENT: "native_hello_sent",
-    NATIVE_DISCONNECTED: "native_disconnected", CONNECT_FAILED: "connect_failed",
-    RETRY_SCHEDULED: "retry_scheduled", RETRY_FAILED: "retry_failed", ALARM_FIRED: "alarm_fired",
-    BROWSER_STARTED: "browser_started", EXTENSION_INSTALLED: "extension_installed",
-    BACKEND_UNAVAILABLE: "backend_unavailable", ADAPTER_REFUSED: "adapter_refused",
-    HELLO_ACCEPTED: "hello_accepted", PREFERENCES_CHANGED: "preferences_changed"
+    WORKER_STARTED: "worker_started",
+    INITIALIZE_STARTED: "initialize_started",
+    INITIALIZE_FINISHED: "initialize_finished",
+    CONNECT_REQUESTED: "connect_requested",
+    NATIVE_PORT_OPENED: "native_port_opened",
+    NATIVE_HELLO_SENT: "native_hello_sent",
+    NATIVE_DISCONNECTED: "native_disconnected",
+    CONNECT_FAILED: "connect_failed",
+    RETRY_SCHEDULED: "retry_scheduled",
+    RETRY_FAILED: "retry_failed",
+    ALARM_FIRED: "alarm_fired",
+    BROWSER_STARTED: "browser_started",
+    EXTENSION_INSTALLED: "extension_installed",
+    BACKEND_UNAVAILABLE: "backend_unavailable",
+    ADAPTER_REFUSED: "adapter_refused",
+    HELLO_ACCEPTED: "hello_accepted",
+    PREFERENCES_CHANGED: "preferences_changed"
   });
   const names = new Set(Object.values(EVENTS));
-  const fields = new Set(["attempt", "trigger", "stage", "error", "browser_id", "has_port",
-    "pending", "scheduled_time", "duration_ms", "service_version", "compatible"]);
-  const bounded = value => String(value ?? "").slice(0, 500);
+  const fields = /* @__PURE__ */ new Set([
+    "attempt",
+    "trigger",
+    "stage",
+    "error",
+    "browser_id",
+    "has_port",
+    "pending",
+    "scheduled_time",
+    "duration_ms",
+    "service_version",
+    "compatible"
+  ]);
+  const bounded = (value) => String(value ?? "").slice(0, 500);
   function create({ storage, debugKey, context, now = Date.now }) {
-    let enabled = false, entries = [], boots = [], writeFailures = 0;
-    const identity = Object.fromEntries(["epoch", "adapter_version", "extension_id", "browser_version"]
-      .map(key => [key, bounded(context[key])]));
-    let queue = storage.get([debugKey, KEY]).then(saved => {
+    let enabled = false;
+    let entries = [];
+    let boots = [];
+    let writeFailures = 0;
+    const identity = Object.fromEntries(["epoch", "adapter_version", "extension_id", "browser_version"].map((key) => [key, bounded(context[key])]));
+    let queue = storage.get([debugKey, KEY]).then((saved) => {
       enabled = saved[debugKey] === true;
-      // Re-project saved fields as well: arbitrary stored data is never exported as diagnostics.
-      entries = (Array.isArray(saved[KEY]?.entries) ? saved[KEY].entries : []).slice(-LIMIT)
-        .filter(row => names.has(row.event)).map(row => project(row.event, row, row));
-      boots = (Array.isArray(saved[KEY]?.boots) ? saved[KEY].boots : []).slice(-16)
-        .map(row => project(EVENTS.WORKER_STARTED, row, row));
-    }).catch(() => { writeFailures++; });
+      const savedBucket = saved[KEY] && typeof saved[KEY] === "object" ? saved[KEY] : void 0;
+      entries = (Array.isArray(savedBucket?.entries) ? savedBucket.entries : []).slice(-LIMIT).filter((row) => Boolean(row && typeof row === "object" && typeof row.event === "string" && names.has(row.event))).map((row) => project(row.event, row, row));
+      boots = (Array.isArray(savedBucket?.boots) ? savedBucket.boots : []).slice(-16).filter((row) => Boolean(row && typeof row === "object")).map((row) => project(EVENTS.WORKER_STARTED, row, row));
+    }).catch(() => {
+      writeFailures++;
+    });
     function project(event, details, origin = {}) {
-      const row = { time_ms: Number.isFinite(origin.time_ms) ? origin.time_ms : now(),
-        epoch: bounded(origin.epoch ?? identity.epoch), event };
+      const timeMs = origin.time_ms;
+      const row = {
+        time_ms: typeof timeMs === "number" && Number.isFinite(timeMs) ? timeMs : now(),
+        epoch: bounded(origin.epoch ?? identity.epoch),
+        event
+      };
       for (const [key, value] of Object.entries(details)) {
-        if (fields.has(key) && ["string", "boolean", "number"].includes(typeof value)) {
+        if (fields.has(key) && (typeof value === "string" || typeof value === "boolean" || typeof value === "number")) {
           row[key] = typeof value === "string" ? bounded(value) : value;
         }
       }
@@ -46,23 +71,38 @@
     function record(event, details = {}) {
       if (!names.has(event)) return Promise.resolve();
       const row = project(event, details);
-      // Serialize persistence only. Connection work never waits for log writes.
       queue = queue.then(async () => {
         if (!enabled) return;
-        entries.push(row); entries = entries.slice(-LIMIT);
-        if (event === EVENTS.WORKER_STARTED) { boots.push(row); boots = boots.slice(-16); }
+        entries.push(row);
+        entries = entries.slice(-LIMIT);
+        if (event === EVENTS.WORKER_STARTED) {
+          boots.push(row);
+          boots = boots.slice(-16);
+        }
         await storage.set({ [KEY]: { entries, boots } });
-      }).catch(() => { writeFailures++; });
+      }).catch(() => {
+        writeFailures++;
+      });
       return queue;
     }
     function setEnabled(value) {
-      queue = queue.then(() => { enabled = value === true; }).catch(() => { writeFailures++; });
+      queue = queue.then(() => {
+        enabled = value === true;
+      }).catch(() => {
+        writeFailures++;
+      });
       return queue;
     }
     async function snapshot() {
       await queue;
-      return { schema: "ghostlight-connection-log-1", context: identity, enabled,
-        write_failures: writeFailures, boots: structuredClone(boots), entries: structuredClone(entries) };
+      return {
+        schema: "ghostlight-connection-log-1",
+        context: identity,
+        enabled,
+        write_failures: writeFailures,
+        boots: structuredClone(boots),
+        entries: structuredClone(entries)
+      };
     }
     return Object.freeze({ record, setEnabled, snapshot });
   }

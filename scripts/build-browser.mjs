@@ -26,33 +26,58 @@ function writeLf(targetPath, content) {
   fs.writeFileSync(targetPath, finalText, "utf8");
 }
 
-async function buildPageWidgets() {
-  const entry = path.join(ROOT, "browser", "page-runtime", "src", "widgets.ts");
-  const outFile = path.join(ROOT, "browser", "page-runtime", "content-widgets.js");
-  const banner = [
-    "// SPDX-License-Identifier: Apache-2.0 OR MIT",
-    "// Generated from browser/page-runtime/src/widgets.ts by scripts/build-browser (esbuild)."
-  ].join("\n");
+async function transpileScript(srcFile, outFile) {
+  const source = fs.readFileSync(srcFile, "utf8");
+  const result = await esbuild.transform(source, {
+    loader: "ts",
+    target: "es2022",
+    charset: "ascii",
+    legalComments: "inline"
+  });
+  let code = result.code.replace(/\r\n/g, "\n");
+  code = code.replace(/\nexport \{\};\s*$/, "\n");
+  writeLf(outFile, code);
+}
+
+async function buildPageRuntime() {
+  const entry = path.join(ROOT, "browser", "page-runtime", "src", "world.ts");
+  const outFile = path.join(ROOT, "browser", "page-runtime", "dist", "world.bundle.js");
 
   const result = await esbuild.build({
     entryPoints: [entry],
     bundle: true,
     write: false,
     format: "iife",
-    globalName: "__ghostlightWidgetsFactory",
     target: "es2022",
     platform: "browser",
     charset: "ascii",
     legalComments: "none"
   });
 
-  let code = result.outputFiles[0].text.replace(/\r\n/g, "\n");
-  code = code.replace(/^"use strict";\n/, "");
-  if (!code.includes("var __ghostlightWidgetsFactory =")) {
-    throw new Error("Expected esbuild IIFE output to define __ghostlightWidgetsFactory");
+  writeLf(outFile, result.outputFiles[0].text);
+}
+
+async function buildExtensionLib() {
+  const srcDir = path.join(ROOT, "browser", "extension", "src", "lib");
+  const outDir = path.join(ROOT, "browser", "extension", "lib");
+  const files = fs
+    .readdirSync(srcDir)
+    .filter((name) => name.endsWith(".ts") && !name.endsWith(".d.ts"))
+    .sort();
+
+  for (const file of files) {
+    const srcFile = path.join(srcDir, file);
+    const outFile = path.join(outDir, file.replace(/\.ts$/, ".js"));
+    await transpileScript(srcFile, outFile);
   }
-  code = code.replace("var __ghostlightWidgetsFactory =", "const widgets =");
-  writeLf(outFile, `${banner}\n${code}`);
+}
+
+async function buildExtensionScripts() {
+  for (const name of ["worker", "offscreen"]) {
+    const srcFile = path.join(ROOT, "browser", "extension", "src", `${name}.ts`);
+    const outFile = path.join(ROOT, "browser", "extension", `${name}.js`);
+    await transpileScript(srcFile, outFile);
+  }
 }
 
 async function buildExtensionPopup() {
@@ -114,6 +139,8 @@ async function buildExtensionBodyPreview() {
   writeLf(outFile, wrapped);
 }
 
-await buildPageWidgets();
+await buildPageRuntime();
+await buildExtensionLib();
+await buildExtensionScripts();
 await buildExtensionPopup();
 await buildExtensionBodyPreview();

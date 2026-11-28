@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
-// Ghostlight -- the in-page presentation stylesheet, its own module. Included by world.js.
+// Ghostlight -- the in-page presentation stylesheet.
 //
 // build() receives the two values the stylesheet is allowed to interpolate: the identity
 // custom-property block and the reduced-motion selector generated from the effect registry.
 // Everything else is static CSS with no interpolation, so the vocabulary reads as a dictionary
 // and a colour or curve changes in exactly one place.
-const presentationCss = Object.freeze({
-  build(tokens, reducedFadeSelector) {
+export const PRESENTATION_CSS = Object.freeze({
+  build(tokens: string, reducedFadeSelector: string): string {
     return `
       :host{all:initial;position:fixed!important;inset:0!important;z-index:2147483647!important;display:block!important;pointer-events:none!important;${tokens}}:host,*{pointer-events:none!important}*{box-sizing:border-box}
       .surface{position:fixed;inset:0;pointer-events:none;color:var(--gl-ink);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}

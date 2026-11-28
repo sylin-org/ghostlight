@@ -70,7 +70,7 @@ fn the_workbench_wears_the_original_icon_palette_and_spring_curve() {
             "{channels} is not {colour}"
         );
     }
-    let renderer = include_str!("../../../../browser/page-runtime/presentation.js");
+    let renderer = include_str!("../../../../browser/page-runtime/src/presentation.ts");
     for (name, text) in [("the workbench", styles), ("the page assets", renderer)] {
         assert!(
             text.replace(' ', "").contains(SPRING),

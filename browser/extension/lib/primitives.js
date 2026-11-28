@@ -1,111 +1,77 @@
-// Ghostlight -- the primitive dispatcher of adapter protocol 4.
 (function installGhostlightPrimitives(root, factory) {
   const node = typeof module !== "undefined" && module.exports;
-  const api = factory(node
-    ? {
-      args: require("./arguments.js"),
-      protocol: require("./protocol.js"),
-      sessions: require("./sessions.js"),
-      shared: require("./shared.js"),
-      tabsApi: require("./tabs.js")
-    }
-    : {
-      args: root.GhostlightArguments,
-      protocol: root.GhostlightProtocol,
-      sessions: root.GhostlightSessions,
-      shared: root.GhostlightShared,
-      tabsApi: root.GhostlightTabs
-    });
+  const api = factory(node ? {
+    args: require("./arguments.js"),
+    protocol: require("./protocol.js"),
+    sessions: require("./sessions.js"),
+    shared: require("./shared.js"),
+    tabsApi: require("./tabs.js")
+  } : {
+    args: root.GhostlightArguments,
+    protocol: root.GhostlightProtocol,
+    sessions: root.GhostlightSessions,
+    shared: root.GhostlightShared,
+    tabsApi: root.GhostlightTabs
+  });
   root.GhostlightPrimitives = api;
-  if (node) module.exports = api;
+  if (node && typeof module !== "undefined") module.exports = api;
 })(globalThis, function createGhostlightPrimitivesApi(deps) {
   "use strict";
-
-  const { args: check, protocol, sessions, shared, tabsApi } = deps;
+  const check = deps.args;
+  const protocol = deps.protocol;
+  const sessions = deps.sessions;
+  const shared = deps.shared;
+  const tabsApi = deps.tabsApi;
   const { CDP } = sessions;
-
-  // Every request frame names one primitive and gets exactly one receipt. This module is the only
-  // place that decides how: it looks the primitive up in a closed table (an unknown name is
-  // `unsupported` and touches nothing), validates the arguments (a violation is `invalid_request`
-  // and touches nothing), marks the tab managed for primitives that address one, runs the handler,
-  // and builds the receipt from the handler's outcome and the effect facts it gathered.
-  //
-  // Effect facts are per primitive. Each running primitive owns a watch, kept in a per-tab set, so
-  // two primitives on one tab both see every top-frame commit and neither clobbers the other. The
-  // facts are `dispatched` (did the primitive send anything that can change the browser or the
-  // page), `committed_urls`, and the tab as it stands afterwards when something was dispatched
-  // against a tab. The handlers decide what counts as dispatched; this module only reports it.
-  //
-  // A cancel can arrive before its request has finished reassembling from chunks, so cancels are
-  // remembered for a minute and checked when the request starts. The dialog and accessibility
-  // snapshot primitives are small enough to live here.
-
   const CODE = protocol.RECEIPT_FAILURE;
-  const CANCEL_TTL_MS = 60_000;
+  const CANCEL_TTL_MS = 6e4;
   const MESSAGE_CHARS = 500;
   const DIALOG_SETTLE_MS = 50;
   const DIALOG_PROMPT = "prompt";
   const NO_DIALOG = /No dialog is showing/;
   const AX_ROLE_CHARS = 100;
   const AX_TEXT_CHARS = 500;
-  const AX_PROPERTIES = Object.freeze(new Set(["checked", "disabled", "expanded", "focused", "required", "selected", "level"]));
+  const AX_PROPERTIES = Object.freeze(/* @__PURE__ */ new Set(["checked", "disabled", "expanded", "focused", "required", "selected", "level"]));
   const DIALOG_OP = Object.freeze({ STATUS: "status", HANDLE: "handle" });
-
-  // How a thrown error becomes a receipt failure when it does not carry a protocol code itself. The
-  // patterns are closed and ordered; a CDP error (Chrome reports it as JSON with a numeric code)
-  // that none of them claims is the browser refusing the call.
   const ERROR_PATTERNS = Object.freeze([
     { pattern: /No tab with (given )?id/i, code: CODE.TAB_MISSING },
     { pattern: sessions.SESSION_LOST_TEXT, code: CODE.SESSION_LOST },
     { pattern: /Cannot (attach|access)|(Another debugger|debugger) is already attached/i, code: CODE.DEBUGGER_UNAVAILABLE },
     { pattern: /^\s*\{\s*"code"\s*:\s*-?\d+/, code: CODE.BROWSER_REFUSED }
   ]);
-
-  /**
-   * The receipt failure code for a thrown error: its own code when it is a protocol receipt code,
-   * else the first matching pattern, else `other`.
-   */
   function failureCode(error) {
-    if (protocol.isKnown("receipt_failures", error?.code)) return error.code;
-    const text = String(error?.message ?? error);
+    const err = error;
+    if (protocol.isKnown("receipt_failures", err?.code)) return err.code;
+    const text = String(err?.message ?? error);
     const known = ERROR_PATTERNS.find((entry) => entry.pattern.test(text));
     if (known) return known.code;
-    return Number.isInteger(error?.code) ? CODE.BROWSER_REFUSED : CODE.OTHER;
+    return Number.isInteger(err?.code) ? CODE.BROWSER_REFUSED : CODE.OTHER;
   }
-
-  /**
-   * Creates the cancel registry. A cancel is remembered for 60 seconds, whether or not the request it
-   * names has started, so a cancel that beats a chunked request still counts. `now` is the clock.
-   * Give `isCancelled` to the modules whose loops check for cancel, and the registry to `create`.
-   */
   function createCancellations({ now = () => Date.now() } = {}) {
-    const expiry = new Map();
-    const watchers = new Map();
-
+    const expiry = /* @__PURE__ */ new Map();
+    const watchers = /* @__PURE__ */ new Map();
     function prune() {
       const current = now();
       for (const [correlation, until] of expiry) if (until <= current) expiry.delete(correlation);
     }
-
-    /** True when a cancel for `correlation` was seen and has not expired. */
-    function isCancelled(correlation) {
+    function isCancelledBase(correlation) {
       const until = expiry.get(correlation);
-      return until !== undefined && until > now();
+      return until !== void 0 && until > now();
     }
-
-    /**
-     * Registers `listener` to run when `cancel(correlation)` fires, or runs it at once when
-     * `correlation` is already cancelled. Returns an unwatch function.
-     */
     function watch(correlation, listener) {
-      if (typeof listener !== "function") return () => {};
-      if (isCancelled(correlation)) {
-        try { listener(); } catch (_error) { /* a failing watcher never blocks cancellation */ }
-        return () => {};
+      if (typeof listener !== "function") return () => {
+      };
+      if (isCancelledBase(correlation)) {
+        try {
+          listener();
+        } catch (_error) {
+        }
+        return () => {
+        };
       }
       let set = watchers.get(correlation);
       if (!set) {
-        set = new Set();
+        set = /* @__PURE__ */ new Set();
         watchers.set(correlation, set);
       }
       set.add(listener);
@@ -114,9 +80,7 @@
         if (set.size === 0) watchers.delete(correlation);
       };
     }
-
-    isCancelled.watch = watch;
-
+    const isCancelled = Object.assign(isCancelledBase, { watch });
     return Object.freeze({
       /** Remembers a cancel for `correlation` and wakes any watchers waiting on it. */
       cancel(correlation) {
@@ -126,7 +90,10 @@
         if (!set) return;
         watchers.delete(correlation);
         for (const listener of set) {
-          try { listener(); } catch (_error) { /* a failing watcher never blocks cancellation */ }
+          try {
+            listener();
+          } catch (_error) {
+          }
         }
       },
       isCancelled,
@@ -138,18 +105,13 @@
       }
     });
   }
-
   function validateTab(request) {
     check.requireArgs(request);
     check.requireTabId(request.tab_id);
   }
-
-  // The url fact of a dialog: the bounded url of the frame that raised it, and nothing when the
-  // browser did not say.
   function dialogUrl(dialog) {
     return dialog?.url ? { url: shared.bounded(dialog.url, protocol.URL_CHARS) } : {};
   }
-
   function validateDialog(request) {
     validateTab(request);
     if (!check.isObject(request.op) || !protocol.isKnown("dialog_ops", request.op.op)) throw check.invalid("op must name a dialog operation.");
@@ -158,7 +120,6 @@
       if (!check.absent(request.op.text) && typeof request.op.text !== "string") throw check.invalid("op.text must be text.");
     }
   }
-
   function validateAccessibility(request) {
     validateTab(request);
     check.requireFrameRef(request.frame);
@@ -172,34 +133,18 @@
     }
     check.optionalGuard(request.guard);
   }
-
-  // One accessibility node as the protocol reports it: bounded text, and only the properties the
-  // service reads.
   function axFact(node) {
     const fact = {
       node_id: String(node.nodeId),
       role: shared.bounded(node.role?.value, AX_ROLE_CHARS),
       name: shared.bounded(node.name?.value, AX_TEXT_CHARS)
     };
-    if (node.parentId !== undefined) fact.parent_id = String(node.parentId);
-    if (node.value?.value !== undefined) fact.value = shared.bounded(node.value.value, AX_TEXT_CHARS);
-    const properties = (node.properties ?? [])
-      .filter((property) => AX_PROPERTIES.has(property.name) && property.value?.value !== undefined)
-      .map((property) => [property.name, String(property.value.value)]);
+    if (node.parentId !== void 0) fact.parent_id = String(node.parentId);
+    if (node.value?.value !== void 0) fact.value = shared.bounded(node.value.value, AX_TEXT_CHARS);
+    const properties = (node.properties ?? []).filter((property) => AX_PROPERTIES.has(property.name) && property.value?.value !== void 0).map((property) => [property.name, String(property.value.value)]);
     if (properties.length > 0) fact.properties = properties;
     return fact;
   }
-
-  /**
-   * Creates the dispatcher.
-   *
-   * `send(frame)` writes a frame to the native port. `controlled.manage(tabId)` is the worker's
-   * controlled-tab hook, called before any primitive that addresses a tab. `cancellations` is a
-   * `createCancellations()` registry. `lifecycle`, `inventory` and `world` are the sessions,
-   * inventory and world instances. `tabs`, `capture`, `input`, `buffers` and `evaluate` are the
-   * modules whose handlers fill the table. `chromeApi` supplies `tabs.get` for the tab facts.
-   * `sleep` defaults to a timer.
-   */
   function create({
     chromeApi = globalThis.chrome,
     send,
@@ -223,17 +168,14 @@
     }
     if (!chromeApi?.tabs?.get) throw new TypeError("the dispatcher requires chrome.tabs");
     const cdp = lifecycle.cdp;
-    const inflight = new Map();
-    // tab id -> the effect watches of the primitives running on that tab
-    const watching = new Map();
-
-    // ---- effect facts -------------------------------------------------------------------------
-
-    // Opens one primitive's effect watch: the object handlers receive as `fx`.
+    const inflight = /* @__PURE__ */ new Map();
+    const watching = /* @__PURE__ */ new Map();
     function openEffects() {
       let tabId = null;
       const commits = [];
-      const entry = { record: (url) => commits.push(shared.bounded(url, protocol.URL_CHARS)) };
+      const entry = { record: (url) => {
+        commits.push(shared.bounded(url, protocol.URL_CHARS));
+      } };
       const fx = {
         dispatched: false,
         /** Starts collecting the top-frame commits of a tab. A primitive follows one tab. */
@@ -241,8 +183,12 @@
           if (tabId === id) return;
           if (tabId !== null) throw new TypeError("an effect watch follows one tab");
           tabId = id;
-          if (!watching.has(id)) watching.set(id, new Set());
-          watching.get(id).add(entry);
+          let set = watching.get(id);
+          if (!set) {
+            set = /* @__PURE__ */ new Set();
+            watching.set(id, set);
+          }
+          set.add(entry);
         },
         /** Resolves `{ dispatched, committed_urls, tab? }`. The tab is read when something was dispatched against it. */
         async facts() {
@@ -250,7 +196,8 @@
           if (fx.dispatched && tabId !== null) {
             try {
               facts.tab = tabsApi.tabFact(await chromeApi.tabs.get(tabId));
-            } catch (_error) { /* a tab that is gone has no state to report */ }
+            } catch (_error) {
+            }
           }
           return facts;
         },
@@ -264,23 +211,16 @@
       };
       return fx;
     }
-
-    // ---- dialog and accessibility snapshot ----------------------------------------------------
-
     function leaseOptions(correlation) {
       return {
         isCancelled: () => cancellations.isCancelled(correlation),
-        watchCancel: typeof cancellations.watch === "function"
-          ? (listener) => cancellations.watch(correlation, listener)
-          : undefined
+        watchCancel: typeof cancellations.watch === "function" ? (listener) => cancellations.watch(correlation, listener) : void 0
       };
     }
-
     async function dialogStatus(request, correlation) {
       const tabId = request.tab_id;
       let dialog = lifecycle.currentDialog(tabId);
       if (!dialog) {
-        // A dialog that was already open when the debugger attaches is announced just after.
         dialog = await lifecycle.withLease(tabId, async () => {
           await sleep(DIALOG_SETTLE_MS);
           return lifecycle.currentDialog(tabId);
@@ -289,45 +229,37 @@
       return {
         present: Boolean(dialog),
         dialog_type: dialog?.type ?? protocol.UNKNOWN_DIALOG_TYPE,
-        message: dialog ? shared.bounded(dialog.message, MESSAGE_CHARS) : undefined,
+        message: dialog ? shared.bounded(dialog.message, MESSAGE_CHARS) : void 0,
         // A prompt also says what its field holds: the text accept answers with.
-        default_prompt: dialog?.type === DIALOG_PROMPT ? shared.bounded(dialog.defaultPrompt, MESSAGE_CHARS) : undefined,
+        default_prompt: dialog?.type === DIALOG_PROMPT ? shared.bounded(dialog.defaultPrompt, MESSAGE_CHARS) : void 0,
         ...dialogUrl(dialog)
       };
     }
-
-    // The text a prompt is answered with. Given text is sent as it is, empty included. Accepting a
-    // prompt without text answers with the text its field starts with, as OK does: the browser
-    // would otherwise answer with an empty string and drop the page's default.
     function promptText(op, dialog) {
-      return op.text ?? (op.accept && dialog?.type === DIALOG_PROMPT ? dialog.defaultPrompt : undefined);
+      return op.text ?? (op.accept && dialog?.type === DIALOG_PROMPT ? dialog.defaultPrompt : void 0);
     }
-
-    // The dialog is answered on the session that raised it, so a dialog of an out-of-process frame
-    // is answered too.
     async function dialogHandle(request, fx, correlation) {
       const tabId = request.tab_id;
+      const op = request.op;
       return lifecycle.withLease(tabId, async () => {
-      const dialog = lifecycle.currentDialog(tabId);
-      try {
-        fx.watch(tabId);
-        fx.dispatched = true;
-        const target = dialog?.sessionId ? { tabId, sessionId: dialog.sessionId } : { tabId };
-        await cdp(target, CDP.PAGE_HANDLE_JAVASCRIPT_DIALOG, { accept: request.op.accept, promptText: promptText(request.op, dialog) });
-        await lifecycle.closeDialog(tabId);
-        return { present: true, dialog_type: dialog?.type ?? protocol.UNKNOWN_DIALOG_TYPE, handled: true, accepted: request.op.accept, ...dialogUrl(dialog) };
-      } catch (error) {
-        // A dialog whose raising session ended is cleared by the session registry as the answer fails.
-        const cleared = Boolean(dialog) && !lifecycle.currentDialog(tabId);
-        if (!cleared && !NO_DIALOG.test(String(error?.message))) throw error;
-        // The dialog was already gone: nothing was handled, so nothing was dispatched.
-        fx.dispatched = false;
-        await lifecycle.closeDialog(tabId);
-        return { present: false, dialog_type: protocol.UNKNOWN_DIALOG_TYPE, handled: false, accepted: false };
-      }
+        const dialog = lifecycle.currentDialog(tabId);
+        try {
+          fx.watch(tabId);
+          fx.dispatched = true;
+          const target = dialog?.sessionId ? { tabId, sessionId: dialog.sessionId } : { tabId };
+          await cdp(target, CDP.PAGE_HANDLE_JAVASCRIPT_DIALOG, { accept: op.accept, promptText: promptText(op, dialog) });
+          await lifecycle.closeDialog(tabId);
+          return { present: true, dialog_type: dialog?.type ?? protocol.UNKNOWN_DIALOG_TYPE, handled: true, accepted: op.accept, ...dialogUrl(dialog) };
+        } catch (error) {
+          const cleared = Boolean(dialog) && !lifecycle.currentDialog(tabId);
+          const msg = error && typeof error === "object" && "message" in error ? String(error.message) : "";
+          if (!cleared && !NO_DIALOG.test(msg)) throw error;
+          fx.dispatched = false;
+          await lifecycle.closeDialog(tabId);
+          return { present: false, dialog_type: protocol.UNKNOWN_DIALOG_TYPE, handled: false, accepted: false };
+        }
       }, leaseOptions(correlation));
     }
-
     const dialogPrimitive = check.handler({
       addresses: true,
       validate: validateDialog,
@@ -340,7 +272,6 @@
         return request.op.op === DIALOG_OP.STATUS ? dialogStatus(request, correlation) : dialogHandle(request, fx, correlation);
       }
     });
-
     const accessibilityPrimitive = check.handler({
       addresses: true,
       validate: validateAccessibility,
@@ -358,16 +289,14 @@
           if (!owner || owner.loaderId !== request.frame.loader_id) {
             throw protocol.failure(CODE.DOCUMENT_CHANGED, "The frame changed since it was read.");
           }
-          const raw = request.query
-            ? await cdp(owner.session, CDP.ACCESSIBILITY_QUERY_AX_TREE, {
-              objectId: await world.documentObject(tabId, request.frame, snap),
-              role: request.query.role ?? undefined,
-              accessibleName: request.query.name ?? undefined
-            })
-            : await cdp(owner.session, CDP.ACCESSIBILITY_GET_FULL_AX_TREE, {
-              frameId: request.frame.frame_id,
-              depth: request.max_depth ?? undefined
-            });
+          const raw = request.query ? await cdp(owner.session, CDP.ACCESSIBILITY_QUERY_AX_TREE, {
+            objectId: await world.documentObject(tabId, request.frame, snap),
+            role: request.query.role ?? void 0,
+            accessibleName: request.query.name ?? void 0
+          }) : await cdp(owner.session, CDP.ACCESSIBILITY_GET_FULL_AX_TREE, {
+            frameId: request.frame.frame_id,
+            depth: request.max_depth ?? void 0
+          });
           if (await inventory.currentLoader(owner.session, request.frame.frame_id) !== request.frame.loader_id) {
             throw protocol.failure(CODE.DOCUMENT_CHANGED, "The frame changed while it was read.");
           }
@@ -376,9 +305,6 @@
         }, leaseOptions(correlation));
       }
     });
-
-    // ---- the table ----------------------------------------------------------------------------
-
     const handlers = Object.freeze({
       list_tabs: tabs.listTabs,
       open_tab: tabs.openTab,
@@ -401,46 +327,38 @@
     for (const name of protocol.vocabulary.primitives) {
       if (!handlers[name]) throw new TypeError(`the primitive table has no handler for ${name}`);
     }
-
-    // ---- dispatch -----------------------------------------------------------------------------
-
     function reply(correlation, receipt) {
       if (inflight.get(correlation)?.dropped) return;
       send({ kind: protocol.FRAME.RECEIPT, correlation, ...receipt });
     }
-
     function validated(spec, request) {
       try {
         spec.validate(request);
       } catch (error) {
-        // A validator that fails on a malformed shape without naming a code is still the request's fault.
-        throw protocol.isKnown("receipt_failures", error?.code) ? error : check.invalid(String(error?.message ?? error));
+        const err = error;
+        throw protocol.isKnown("receipt_failures", err?.code) ? error : check.invalid(String(err?.message ?? error));
       }
     }
-
-    // A request the service cancelled ends before its effect, however long it waited for its turn.
     function refuseCancelled(correlation) {
       if (cancellations.isCancelled(correlation)) throw protocol.failure(CODE.CANCELLED, "The request was cancelled.");
     }
-
-    // Races custody acquisition against cancellation before the primitive handler begins.
     async function raceCancelled(correlation, work) {
       refuseCancelled(correlation);
       if (typeof cancellations.watch !== "function") return await work;
-      let unwatch = null;
-      const cancelled = new Promise((_resolve, reject) => {
-        unwatch = cancellations.watch(correlation, () => {
-          reject(protocol.failure(CODE.CANCELLED, "The request was cancelled."));
+      const cleanup = {};
+      const cancelled = new Promise((_resolve, reject2) => {
+        cleanup.unwatch = cancellations.watch(correlation, () => {
+          reject2(protocol.failure(CODE.CANCELLED, "The request was cancelled."));
         });
       });
-      Promise.resolve(work).catch(() => {});
+      Promise.resolve(work).catch(() => {
+      });
       try {
         return await Promise.race([work, cancelled]);
       } finally {
-        unwatch?.();
+        cleanup.unwatch?.();
       }
     }
-
     async function execute(correlation, spec, request) {
       const fx = openEffects();
       try {
@@ -451,71 +369,44 @@
           refuseCancelled(correlation);
         }
         const ok = await spec.run(request, fx, correlation);
-        return { ok, ...(await fx.facts()) };
+        return { ok, ...await fx.facts() };
       } catch (error) {
-        const message = shared.bounded(error?.message ?? error, MESSAGE_CHARS);
-        return { failure: failureCode(error), ...(message ? { message } : {}), ...(await fx.facts()) };
+        const msg = error && typeof error === "object" && "message" in error ? error.message : error;
+        const message = shared.bounded(msg, MESSAGE_CHARS);
+        return { failure: failureCode(error), ...message ? { message } : {}, ...await fx.facts() };
       } finally {
         fx.close();
       }
     }
-
-    /**
-     * Runs one request and sends its one receipt. An unknown primitive name is `unsupported` with
-     * nothing dispatched. The receipt is dropped when `disconnect()` ran while the primitive was in flight.
-     */
     async function run(correlation, primitive) {
       inflight.set(correlation, { dropped: false });
       try {
-        const spec = Object.hasOwn(handlers, primitive?.name) ? handlers[primitive.name] : null;
-        const receipt = spec
-          ? await execute(correlation, spec, primitive.args ?? {})
-          : { failure: CODE.UNSUPPORTED, dispatched: false, committed_urls: [] };
+        const name = primitive?.name;
+        const spec = typeof name === "string" && Object.hasOwn(handlers, name) ? handlers[name] : null;
+        const receipt = spec ? await execute(correlation, spec, primitive?.args ?? {}) : { failure: CODE.UNSUPPORTED, dispatched: false, committed_urls: [] };
         reply(correlation, receipt);
       } finally {
         cancellations.forget(correlation);
         inflight.delete(correlation);
       }
     }
-
-    /**
-     * Answers a request that never reached a handler (a rejected chunk transfer) with a failure
-     * receipt and nothing dispatched.
-     */
     function reject(correlation, code, reason) {
       cancellations.forget(correlation);
       reply(correlation, { failure: code, message: shared.bounded(reason, MESSAGE_CHARS), dispatched: false, committed_urls: [] });
     }
-
-    /**
-     * Takes a `cancel` frame. The cancel is remembered, so a request that has not started or
-     * finished reassembling is cancelled when it does, and the world calls in flight for the
-     * request are told to stop.
-     */
     function cancel(correlation) {
       cancellations.cancel(correlation);
       for (const entry of world.inflight(correlation)) world.cancelToken(entry);
     }
-
-    /**
-     * Takes the loss of the native port: every primitive in flight is cancelled and its receipt is
-     * dropped, because the port it would answer on is gone.
-     */
     function disconnect() {
       for (const [correlation, flight] of inflight) {
         flight.dropped = true;
         cancel(correlation);
       }
     }
-
-    /**
-     * Takes a top-frame commit (`webNavigation.onCommitted` with frame 0): every primitive watching
-     * the tab records the url.
-     */
     function committed(tabId, url) {
       for (const entry of watching.get(tabId) ?? []) entry.record(url);
     }
-
     return Object.freeze({
       run,
       reject,
@@ -526,6 +417,5 @@
       handlers
     });
   }
-
   return Object.freeze({ create, createCancellations, failureCode, CODE });
 });

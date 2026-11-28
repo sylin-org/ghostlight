@@ -1,15 +1,6 @@
-// Ghostlight -- the document that decodes recording frames and encodes the animated GIF.
-//
-// This runs off the service worker deliberately. Chrome may evict an MV3 worker in the middle of
-// a long encode, and an offscreen document is the sanctioned place for canvas and blob work
-// (ADR-0109). It holds no recording state: the service worker hands it frames, it hands back one
-// finished GIF, and it forgets.
 "use strict";
-
 const { OFFSCREEN, TRANSFER } = globalThis.GhostlightMessages;
-const OBJECT_URLS = new Set();
-
-/** Decode one base64 JPEG frame into raw RGBA pixels. */
+const OBJECT_URLS = /* @__PURE__ */ new Set();
 async function decodeFrame(data) {
   const binary = atob(data);
   const bytes = new Uint8Array(binary.length);
@@ -26,20 +17,14 @@ async function decodeFrame(data) {
     bitmap.close();
   }
 }
-
 const composer = globalThis.GhostlightGif.create({ decode: decodeFrame });
-
 function encodeBase64(bytes) {
   let binary = "";
-  // Chunked so a multi-megabyte GIF does not blow the argument limit of String.fromCharCode.
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(offset, offset + 0x8000));
+  for (let offset = 0; offset < bytes.length; offset += 32768) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(offset, offset + 32768));
   }
   return btoa(binary);
 }
-
-// The GIF materializes in exactly one form per destination: an object URL the browser can
-// download without anyone reading the bytes, or base64 for a caller that must receive them.
 function deliverable(encoded, transfer) {
   if (transfer === TRANSFER.OBJECT_URL) {
     const url = URL.createObjectURL(new Blob([encoded.bytes], { type: encoded.mime_type }));
@@ -48,15 +33,13 @@ function deliverable(encoded, transfer) {
   }
   return { data: encodeBase64(encoded.bytes) };
 }
-
 function release(url) {
   if (!OBJECT_URLS.delete(url)) return false;
   URL.revokeObjectURL(url);
   return true;
 }
-
 chrome.runtime.onMessage.addListener((message, _sender, respond) => {
-  if (message?.target !== OFFSCREEN.TARGET) return false;
+  if (!message || message.target !== OFFSCREEN.TARGET) return false;
   if (message.kind === OFFSCREEN.RELEASE) {
     respond({ ok: true, released: release(message.object_url) });
     return false;
@@ -65,23 +48,24 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
     respond({ ok: false, reason: `unsupported offscreen request ${message.kind}` });
     return false;
   }
-  composer
-    .encode(message.frames, { maxBytes: message.max_bytes })
-    .then((encoded) => {
-      respond({
-        ok: true,
-        measurements: {
-          frame_count: encoded.frame_count,
-          captured_frame_count: encoded.captured_frame_count,
-          duration_ms: encoded.duration_ms,
-          width: encoded.width,
-          height: encoded.height,
-          byte_count: encoded.byte_count
-        },
-        mime_type: encoded.mime_type,
-        ...deliverable(encoded, message.transfer)
-      });
-    })
-    .catch((error) => respond({ ok: false, reason: String(error?.message ?? error) }));
+  const encodeMessage = message;
+  composer.encode(encodeMessage.frames, { maxBytes: encodeMessage.max_bytes }).then((encoded) => {
+    respond({
+      ok: true,
+      measurements: {
+        frame_count: encoded.frame_count,
+        captured_frame_count: encoded.captured_frame_count,
+        duration_ms: encoded.duration_ms,
+        width: encoded.width,
+        height: encoded.height,
+        byte_count: encoded.byte_count
+      },
+      mime_type: encoded.mime_type,
+      ...deliverable(encoded, encodeMessage.transfer)
+    });
+  }).catch((error) => {
+    const reason = error && typeof error === "object" && "message" in error ? error.message : error;
+    respond({ ok: false, reason: String(reason ?? error) });
+  });
   return true;
 });

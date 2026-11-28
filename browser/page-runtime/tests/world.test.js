@@ -27,7 +27,7 @@ const LOCAL = Object.freeze({
 });
 
 function install(dom, id = ID, source = SOURCE) {
-  dom.run(bundle.registration(id, source), "world.js");
+  dom.run(bundle.registration(id, source), "world.bundle.js");
   return dom.context.__ghostlightRuntime;
 }
 
@@ -36,7 +36,12 @@ function hostOf(dom) {
 }
 
 function sources() {
-  return fs.readdirSync(bundle.ASSETS).filter((name) => name.endsWith(".js")).sort();
+  const tsFiles = fs
+    .readdirSync(bundle.SRC)
+    .filter((name) => name.endsWith(".ts"))
+    .sort()
+    .map((name) => path.join("src", name));
+  return [...tsFiles, bundle.BUNDLE];
 }
 
 test("the bundle hash equals the pinned asset id", () => {
@@ -45,10 +50,10 @@ test("the bundle hash equals the pinned asset id", () => {
   assert.equal(ID, pinned, "an asset changed: update tests/golden/protocol4/assets.sha256 deliberately");
 });
 
-// The ERROR_CODES table world.js defines, as [key, code] pairs in its order.
+// The ERROR_CODES table errors.ts defines, as [key, code] pairs in its order.
 function errorCodes() {
-  const match = /const ERROR_CODES = Object\.freeze\(\{([^}]*)\}\);/.exec(bundle.read("world.js"));
-  assert.ok(match, "world.js defines ERROR_CODES as a frozen object literal");
+  const match = /const ERROR_CODES = Object\.freeze\(\{([^}]*)\}\);/.exec(bundle.read(path.join("src", "errors.ts")));
+  assert.ok(match, "errors.ts defines ERROR_CODES as a frozen object literal");
   return [...match[1].matchAll(/(\w+): "([a-z_]+)"/g)].map((entry) => [entry[1], entry[2]]);
 }
 

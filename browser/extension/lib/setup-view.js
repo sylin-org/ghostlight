@@ -1,6 +1,3 @@
-// Ghostlight -- what the setup page says. A pure function from the extension's connection snapshot
-// and the computer it runs on to the words, the command and the three steps; no DOM, no chrome.*.
-// The words live here, once, so the page script only places them and a test can read them all.
 (function installGhostlightSetupView(root, factory) {
   const required = typeof module !== "undefined" && module.exports;
   const shared = required ? require("./shared.js") : root.GhostlightShared;
@@ -10,7 +7,6 @@
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(globalThis, function createGhostlightSetupView(shared, messages) {
   "use strict";
-
   const STATE = Object.freeze({
     COMPUTER: "computer",
     START: "start",
@@ -22,22 +18,15 @@
   const STEP = Object.freeze({ DONE: "done", CURRENT: "current", TODO: "todo", OFF: "off" });
   const LIGHT = Object.freeze({ WAITING: "waiting", LIT: "lit", OFF: "off" });
   const PLATFORM = Object.freeze({ WIN: "win", LINUX: "linux" });
-  // The one page message the met state sends. The worker answers it by asking the service to show
-  // its window.
   const SHOW_GHOSTLIGHT = messages.PAGE.SHOW_GHOSTLIGHT;
-
-  // A fallback appears only when Ghostlight still does not answer after the person had time to
-  // run the command. The get script downloads three images, so a cold run is not instant.
-  const FALLBACK_AFTER_COPY_MS = 90000;
-  const FALLBACK_AFTER_OPEN_MS = 120000;
-
+  const FALLBACK_AFTER_COPY_MS = 9e4;
+  const FALLBACK_AFTER_OPEN_MS = 12e4;
   const BROWSER_SHORT = Object.freeze({
     "google chrome": "Chrome",
     "microsoft edge": "Edge",
     "brave": "Brave"
   });
   const BROWSER_FALLBACK = "Chromium";
-
   const WORDS = Object.freeze({
     title: "Set up Ghostlight",
     eyebrow: "Set up Ghostlight",
@@ -80,13 +69,9 @@
       text: "Run this once from a regular terminal."
     })
   });
-
   const LINKS = Object.freeze({
     documentation: Object.freeze({ label: "Documentation", url: "https://sylin.org/ghostlight/" })
   });
-
-  // Each command is shown in a panel. install is the get script one-liner; finish is the install's
-  // own finishing command by full path, for a person who ran the first one inside another app.
   const COMMANDS = Object.freeze({
     [PLATFORM.WIN]: Object.freeze({
       install: Object.freeze({
@@ -113,30 +98,21 @@
       })
     })
   });
-
-  // chrome.runtime.getPlatformInfo().os -> the two computers Ghostlight runs on, or null.
   function platformKey(os) {
     if (os === "win") return PLATFORM.WIN;
     if (os === "linux") return PLATFORM.LINUX;
     return null;
   }
-
   function shortBrowser(name) {
     const key = typeof name === "string" ? name.trim().toLowerCase() : "";
     return BROWSER_SHORT[key] ?? BROWSER_FALLBACK;
   }
-
   function step(state, word = "") {
     return { state, word };
   }
-
-  // The steps a person sees while this computer is the missing half: Ghostlight is not answering,
-  // the browser side is already in place.
   function waitingSteps() {
     return [step(STEP.CURRENT), step(STEP.DONE, WORDS.added), step(STEP.TODO)];
   }
-
-  // `refusal` is the service's own sentence when it refused this extension as outdated.
   function view({ link_state, connected, compatible, platform, browser, refusal = null } = {}) {
     const key = platformKey(platform);
     if (!key) {
@@ -212,16 +188,11 @@
       fallback: null
     };
   }
-
-  // True when the fallback should show: Ghostlight still does not answer, the page is in front of
-  // the person, and enough time passed. The clock is the copy when there was one, otherwise the
-  // moment the page opened.
   function fallbackDue({ openedAt, copiedAt, now, visible, connected }) {
     if (connected || !visible) return false;
     if (typeof copiedAt === "number") return now - copiedAt >= FALLBACK_AFTER_COPY_MS;
     return now - openedAt >= FALLBACK_AFTER_OPEN_MS;
   }
-
   return Object.freeze({
     STATE,
     STEP,

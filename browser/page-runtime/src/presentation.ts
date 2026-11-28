@@ -1,11 +1,49 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
-// Ghostlight -- policy-free rendering of the established product visual language. Included by
-// world.js.
+// Ghostlight -- policy-free rendering of the established product visual language.
 //
 // The page cannot reach this module. Its markup is built with DOM calls, never an HTML string, so
 // pages that enforce Trusted Types still render it. Every timer and animation frame it starts is
 // tracked, and dispose removes the host and stops them all.
-const presentation = (() => {
+
+import type { ClickShape, NoticeSignal } from "../../protocol/protocol";
+import { PRESENTATION_CSS } from "./presentation-css";
+import { shared, type PresentationPreferences, type ViewportRect, type WorldEnv } from "./shared";
+
+interface TransientEffect {
+  readonly selector: string;
+  readonly effect?: string;
+  readonly beat?: number;
+}
+
+interface VisualIdentity {
+  readonly sky: string;
+  readonly ink: string;
+  readonly ground: string;
+  readonly spring: string;
+  readonly cursor_ms: number;
+  readonly border_breathe_ms: number;
+  readonly ripple_ms: number | undefined;
+  readonly field_splash_ms: number | undefined;
+  readonly read_scan_ms: number | undefined;
+  readonly navigation_ms: number | undefined;
+  readonly screenshot_ms: number | undefined;
+  readonly zoom_ms: number | undefined;
+  readonly denial_ms: number;
+}
+
+export interface Presentation {
+  render(signal: NoticeSignal, preferences: PresentationPreferences, rectangle: ViewportRect | null): boolean;
+  clearTransient(): void;
+  setManaged(value: unknown): void;
+  setHidden(value: unknown): void;
+  setRecording(value: unknown): void;
+  setRuntimeState(value: string): void;
+  readonly visualIdentity: VisualIdentity;
+}
+
+type TimerHandle = ReturnType<typeof setTimeout>;
+
+export function createPresentation(world: WorldEnv): Presentation {
   const ROOT_ID = "ghostlight-presentation-root";
   // A replacement runtime cannot reach a predecessor's closed shadow root. Retire its
   // owned host immediately so old controls cannot survive until the next page signal.
@@ -73,7 +111,7 @@ const presentation = (() => {
   // A row without a `beat` loops inside a signature medallion and is cleared by that signature's
   // lifecycle rather than by a timer of its own.
   const CLEANUP_GRACE_MS = 100;
-  const TRANSIENT_EFFECTS = Object.freeze([
+  const TRANSIENT_EFFECTS: readonly TransientEffect[] = Object.freeze([
     { selector: "trail-dot", beat: 520 },
     { selector: "field-shimmer", beat: 900 },
     { selector: "field-splash", beat: 700 },
@@ -100,8 +138,8 @@ const presentation = (() => {
     .map((row) => `.${row.selector}`)
     .join(",");
 
-  const EFFECT_BEATS = new Map(
-    TRANSIENT_EFFECTS.filter((row) => typeof row.beat === "number").map((row) => [
+  const EFFECT_BEATS = new Map<string, number>(
+    TRANSIENT_EFFECTS.filter((row): row is TransientEffect & { beat: number } => typeof row.beat === "number").map((row) => [
       row.effect || row.selector,
       row.beat
     ])
@@ -109,7 +147,7 @@ const presentation = (() => {
 
   // A treatment is torn down one grace period after it stops being visible. Deriving this from
   // the row keeps the animation and its cleanup from drifting apart.
-  function lifetimeFor(className) {
+  function lifetimeFor(className: string): number {
     const beat = EFFECT_BEATS.get(className);
     return (beat || 0) + CLEANUP_GRACE_MS;
   }
@@ -119,7 +157,7 @@ const presentation = (() => {
   // template, and a colour or curve changes in exactly one place.
   const TOKENS = `--gl-sky:${SKY};--gl-argb:${SKY_RGB};--gl-ink:${INK};` +
     `--gl-ground:${GROUND};--gl-spring:${SPRING}`;
-  const visualIdentity = Object.freeze({
+  const visualIdentity: VisualIdentity = Object.freeze({
     sky: SKY,
     ink: INK,
     ground: GROUND,
@@ -136,10 +174,10 @@ const presentation = (() => {
   });
 
   // Every timer and animation frame this module starts, so dispose can stop them all.
-  const timers = new Set();
-  const frames = new Set();
+  const timers = new Set<TimerHandle>();
+  const frames = new Set<number>();
 
-  function later(callback, delay) {
+  function later(callback: () => void, delay: number): TimerHandle {
     const id = setTimeout(() => {
       timers.delete(id);
       callback();
@@ -148,12 +186,13 @@ const presentation = (() => {
     return id;
   }
 
-  function unlater(id) {
+  function unlater(id: TimerHandle | null): void {
+    if (id === null) return;
     clearTimeout(id);
     timers.delete(id);
   }
 
-  function nextFrame(callback) {
+  function nextFrame(callback: () => void): number {
     const id = requestAnimationFrame(() => {
       frames.delete(id);
       callback();
@@ -162,39 +201,43 @@ const presentation = (() => {
     return id;
   }
 
-  // SVG is built node by node: an HTML string assigned to innerHTML is refused on pages that
+  // SVG is built node by node: an HTML string assigned to HTML sinks is refused on pages that
   // require Trusted Types.
   const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
-  function svgElement(tag, attributes = {}, children = []) {
+  function svgElement(
+    tag: string,
+    attributes: Record<string, string | number> = {},
+    children: Element[] = []
+  ): SVGElement {
     const element = document.createElementNS(SVG_NAMESPACE, tag);
     for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value));
     element.append(...children);
     return element;
   }
 
-  let host = null;
-  let surface = null;
-  let scope = null;
-  let cursor = null;
-  let fxLayer = null;
-  let caption = null;
-  let signatureLayer = null;
-  let denialLayer = null;
-  let signature = null;
-  let signatureKind = null;
-  let signatureInvocation = null;
-  let signatureTimer = null;
-  let signatureExpiryTimer = null;
-  let denialTimer = null;
-  let captionTimer = null;
+  let host: HTMLDivElement | null = null;
+  let surface: HTMLDivElement | null = null;
+  let scope: HTMLDivElement | null = null;
+  let cursor: HTMLDivElement | null = null;
+  let fxLayer: HTMLDivElement | null = null;
+  let caption: HTMLDivElement | null = null;
+  let signatureLayer: HTMLDivElement | null = null;
+  let denialLayer: HTMLDivElement | null = null;
+  let signature: HTMLDivElement | null = null;
+  let signatureKind: string | null = null;
+  let signatureInvocation: string | null = null;
+  let signatureTimer: TimerHandle | null = null;
+  let signatureExpiryTimer: TimerHandle | null = null;
+  let denialTimer: TimerHandle | null = null;
+  let captionTimer: TimerHandle | null = null;
   let managed = false;
   let runtimeReachable = true;
   let hiddenForTool = false;
   let recordingActive = false;
-  let lastPointer = null;
+  let lastPointer: { x: number; y: number } | null = null;
 
-  function chevron() {
+  function chevron(): SVGElement {
     return svgElement("svg", { width: 40, height: 24, viewBox: "0 0 40 24", fill: "none", "aria-hidden": "true" }, [
       svgElement("path", {
         d: "M6 6 L20 18 L34 6",
@@ -206,7 +249,7 @@ const presentation = (() => {
     ]);
   }
 
-  function mount() {
+  function mount(): void {
     if (host?.isConnected) return;
     host = document.createElement("div");
     host.id = ROOT_ID;
@@ -219,7 +262,7 @@ const presentation = (() => {
     });
     const shadow = host.attachShadow({ mode: "closed" });
     const style = document.createElement("style");
-    style.textContent = presentationCss.build(TOKENS, REDUCED_FADE_SELECTOR);
+    style.textContent = PRESENTATION_CSS.build(TOKENS, REDUCED_FADE_SELECTOR);
 
     surface = document.createElement("div");
     surface.className = "surface";
@@ -252,17 +295,17 @@ const presentation = (() => {
     syncVisibility();
   }
 
-  function syncVisibility() {
-    if (!host) return;
+  function syncVisibility(): void {
+    if (!host || !scope) return;
     host.style.setProperty("display", hiddenForTool ? "none" : "block", "important");
     scope.classList.toggle("on", managed && runtimeReachable && !recordingActive);
   }
 
-  function addEffect(className, styles) {
+  function addEffect(className: string, styles: Partial<CSSStyleDeclaration>): HTMLDivElement {
     const element = document.createElement("div");
     element.className = className;
     Object.assign(element.style, styles);
-    fxLayer.appendChild(element);
+    fxLayer!.appendChild(element);
     let removed = false;
     const remove = () => {
       if (removed) return;
@@ -274,7 +317,7 @@ const presentation = (() => {
     return element;
   }
 
-  function center(rectangle) {
+  function center(rectangle: ViewportRect | null): { x: number; y: number } {
     if (!rectangle) return { x: innerWidth / 2, y: innerHeight / 2 };
     return {
       x: rectangle.left + rectangle.width / 2,
@@ -282,7 +325,7 @@ const presentation = (() => {
     };
   }
 
-  function paddedRectangle(rectangle, padding) {
+  function paddedRectangle(rectangle: ViewportRect, padding: number): ViewportRect {
     return {
       left: rectangle.left - padding,
       top: rectangle.top - padding,
@@ -291,24 +334,24 @@ const presentation = (() => {
     };
   }
 
-  function placeRectangle(element, rectangle) {
+  function placeRectangle(element: HTMLElement, rectangle: ViewportRect): void {
     element.style.left = `${rectangle.left}px`;
     element.style.top = `${rectangle.top}px`;
     element.style.width = `${rectangle.width}px`;
     element.style.height = `${rectangle.height}px`;
   }
 
-  function moveCursor(rectangle) {
+  function moveCursor(rectangle: ViewportRect | null): { previous: { x: number; y: number }; point: { x: number; y: number } } {
     const point = center(rectangle);
     lastPointer = lastPointer || { x: point.x - 48, y: point.y - 24 };
-    cursor.style.transform = `translate3d(${Math.round(point.x)}px,${Math.round(point.y)}px,0)`;
-    cursor.classList.add("on");
+    cursor!.style.transform = `translate3d(${Math.round(point.x)}px,${Math.round(point.y)}px,0)`;
+    cursor!.classList.add("on");
     const previous = lastPointer;
     lastPointer = point;
     return { previous, point };
   }
 
-  function targetGlow(rectangle) {
+  function targetGlow(rectangle: ViewportRect | null): void {
     if (!rectangle) return;
     const effect = addEffect("target-glow", {});
     placeRectangle(effect, paddedRectangle(rectangle, 4));
@@ -317,10 +360,10 @@ const presentation = (() => {
   // One ring per click on the language's stagger unit, dashed for a secondary button.
   // Without a shape this stays exactly one primary ring, so an orchestrator that does not
   // describe the click renders what it always did.
-  function clickRipple(rectangle, shape) {
+  function clickRipple(rectangle: ViewportRect | null, shape: ClickShape | null | undefined): void {
     const point = center(rectangle);
     const clicks = Math.min(3, Math.max(1, Number(shape && shape.clicks) || 1));
-    const secondary = Boolean(shape) && shape.button === "secondary";
+    const secondary = Boolean(shape) && shape!.button === "secondary";
     for (let index = 0; index < clicks; index += 1) {
       later(() => {
         const effect = addEffect("ripple", { left: `${point.x}px`, top: `${point.y}px` });
@@ -329,7 +372,7 @@ const presentation = (() => {
     }
   }
 
-  function dragTrail(rectangle) {
+  function dragTrail(rectangle: ViewportRect | null): void {
     const { previous, point } = moveCursor(rectangle);
     for (let step = 0; step < 12; step += 1) {
       const ratio = (step + 1) / 12;
@@ -339,14 +382,14 @@ const presentation = (() => {
     }
   }
 
-  function fieldEffect(rectangle, treatment) {
+  function fieldEffect(rectangle: ViewportRect | null, treatment: string): void {
     if (!rectangle) return;
     const padding = treatment === "field-splash" ? 4 : 3;
     const effect = addEffect(treatment, {});
     placeRectangle(effect, paddedRectangle(rectangle, padding));
   }
 
-  function scrollCue(rectangle) {
+  function scrollCue(rectangle: ViewportRect | null): void {
     const point = center(rectangle);
     const effect = addEffect("chevrons", {});
     effect.style.left = `${point.x}px`;
@@ -355,12 +398,12 @@ const presentation = (() => {
     if (rectangle) targetGlow(rectangle);
   }
 
-  function readScan() {
+  function readScan(): void {
     addEffect("read-scan", {});
   }
 
   /** The pill's arrow: the kit's right arrow, drawn in the pill's sky. */
-  function navigationArrow() {
+  function navigationArrow(): SVGElement {
     return svgElement("svg", {
       class: "nav-arrow", width: 12, height: 12, viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true"
     }, [
@@ -374,7 +417,7 @@ const presentation = (() => {
     ]);
   }
 
-  function navigationPill() {
+  function navigationPill(): void {
     const path = `${location.host}${location.pathname === "/" ? "" : location.pathname}` || "this page";
     const pill = addEffect("nav-pill", {});
     const arrow = navigationArrow();
@@ -383,19 +426,19 @@ const presentation = (() => {
     pill.append(arrow, destination);
   }
 
-  function keyLozenge() {
+  function keyLozenge(): void {
     const lozenge = addEffect("key-lozenge", {});
     const keycap = document.createElement("span");
     keycap.className = "private-keycap";
     lozenge.appendChild(keycap);
   }
 
-  function screenshotEffect() {
+  function screenshotEffect(): void {
     addEffect("capture-flash", {});
     addEffect("capture-frame", {});
   }
 
-  function zoomEffect(rectangle) {
+  function zoomEffect(rectangle: ViewportRect | null): void {
     const region = rectangle || {
       left: innerWidth * 0.2,
       top: innerHeight * 0.2,
@@ -406,7 +449,7 @@ const presentation = (() => {
     placeRectangle(effect, region);
   }
 
-  function signatureMarkup(kind) {
+  function signatureMarkup(kind: string): HTMLDivElement {
     const icon = document.createElement("div");
     icon.className = "signature-icon";
     if (kind === ACTIVITY.script) {
@@ -492,23 +535,25 @@ const presentation = (() => {
     return icon;
   }
 
-  function removeSignature() {
+  function removeSignature(): void {
     unlater(signatureTimer);
     unlater(signatureExpiryTimer);
+    signatureTimer = null;
+    signatureExpiryTimer = null;
     if (signature) signature.remove();
     signature = null;
     signatureKind = null;
     signatureInvocation = null;
   }
 
-  function beginSignature(kind, invocation, confirming = false) {
+  function beginSignature(kind: string, invocation: string, confirming = false): void {
     if (signature && signatureKind === kind && signatureInvocation === invocation
       && !signature.classList.contains("completing")) return;
     removeSignature();
     signature = document.createElement("div");
     signature.className = `signature entering${confirming ? " confirming" : ""}`;
     signature.appendChild(signatureMarkup(kind));
-    signatureLayer.appendChild(signature);
+    signatureLayer!.appendChild(signature);
     signatureKind = kind;
     signatureInvocation = invocation;
     const started = signature;
@@ -519,7 +564,7 @@ const presentation = (() => {
     if (confirming) signatureTimer = later(() => finishSignature(invocation), CONFIRMING_SIGNATURE_MS);
   }
 
-  function finishSignature(invocation) {
+  function finishSignature(invocation: string): void {
     if (!signature || signatureInvocation !== invocation || signature.classList.contains("completing")) return;
     const finishing = signature;
     finishing.classList.add("completing");
@@ -536,17 +581,17 @@ const presentation = (() => {
     }, SIGNATURE_COMPLETE_MS);
   }
 
-  function showCaption(label, enabled) {
+  function showCaption(label: string | null | undefined, enabled: boolean): void {
     if (!enabled || !label) return;
     unlater(captionTimer);
-    caption.textContent = label;
-    caption.classList.add("on");
-    captionTimer = later(() => caption.classList.remove("on"), CAPTION_MS);
+    caption!.textContent = label;
+    caption!.classList.add("on");
+    captionTimer = later(() => caption?.classList.remove("on"), CAPTION_MS);
   }
 
-  function showDenial(signal) {
+  function showDenial(signal: NoticeSignal): void {
     unlater(denialTimer);
-    denialLayer.replaceChildren();
+    denialLayer!.replaceChildren();
     const ribbon = document.createElement("section");
     ribbon.className = "denial-ribbon";
     ribbon.setAttribute("role", "status");
@@ -568,21 +613,21 @@ const presentation = (() => {
     description.textContent = shared.bounded(signal.detail, 240);
     text.append(title, description);
     ribbon.append(badge, text);
-    denialLayer.appendChild(ribbon);
-    denialTimer = later(() => denialLayer.replaceChildren(), DENIAL_MS);
+    denialLayer!.appendChild(ribbon);
+    denialTimer = later(() => denialLayer?.replaceChildren(), DENIAL_MS);
   }
 
-  function clearTransient() {
-    if (!surface) return;
+  function clearTransient(): void {
+    if (!surface || !fxLayer || !caption) return;
     fxLayer.replaceChildren();
     caption.classList.remove("on");
     removeSignature();
   }
 
-  function render(signal, preferences, rectangle) {
+  function render(signal: NoticeSignal, preferences: PresentationPreferences, rectangle: ViewportRect | null): boolean {
     mount();
-    const kind = signal.signal;
-    const activity = signal.activity || ACTIVITY.quiet;
+    const kind: string = signal.signal;
+    const activity: string = signal.activity || ACTIVITY.quiet;
     if (kind === SIGNAL.denial) {
       if (signatureInvocation === signal.invocation) removeSignature();
       showDenial(signal);
@@ -600,19 +645,19 @@ const presentation = (() => {
 
     if (kind === SIGNAL.start || kind === SIGNAL.progress) {
       if (activity === ACTIVITY.read) readScan();
-      if ([ACTIVITY.find, ACTIVITY.script, ACTIVITY.type, ACTIVITY.wait].includes(activity)) beginSignature(activity, signal.invocation);
+      if (([ACTIVITY.find, ACTIVITY.script, ACTIVITY.type, ACTIVITY.wait] as readonly string[]).includes(activity)) beginSignature(activity, signal.invocation);
       if (activity === ACTIVITY.key) keyLozenge();
       if (activity === ACTIVITY.scroll) scrollCue(null);
     }
 
     if (kind === SIGNAL.target) {
-      if ([ACTIVITY.click, ACTIVITY.hover].includes(activity)) moveCursor(rectangle);
+      if (([ACTIVITY.click, ACTIVITY.hover] as readonly string[]).includes(activity)) moveCursor(rectangle);
       if (activity === ACTIVITY.click) {
         targetGlow(rectangle);
         clickRipple(rectangle, signal.click);
       }
       if (activity === ACTIVITY.drag) dragTrail(rectangle);
-      if ([ACTIVITY.fill, ACTIVITY.upload].includes(activity)) fieldEffect(rectangle, "field-splash");
+      if (([ACTIVITY.fill, ACTIVITY.upload] as readonly string[]).includes(activity)) fieldEffect(rectangle, "field-splash");
       if (activity === ACTIVITY.type) fieldEffect(rectangle, "field-shimmer");
       if (activity === ACTIVITY.scroll) scrollCue(rectangle);
     }
@@ -628,27 +673,27 @@ const presentation = (() => {
     return true;
   }
 
-  function setManaged(value) {
+  function setManaged(value: unknown): void {
     managed = Boolean(value);
     mount();
     if (!managed) clearTransient();
     syncVisibility();
   }
 
-  function setHidden(value) {
+  function setHidden(value: unknown): void {
     hiddenForTool = Boolean(value);
     mount();
     syncVisibility();
     if (hiddenForTool) clearTransient();
   }
 
-  function setRecording(value) {
+  function setRecording(value: unknown): void {
     recordingActive = Boolean(value);
     mount();
     syncVisibility();
   }
 
-  function setRuntimeState(value) {
+  function setRuntimeState(value: string): void {
     mount();
     if (value !== "active") clearTransient();
     runtimeReachable = !["ended", "disconnected"].includes(value);
@@ -674,4 +719,4 @@ const presentation = (() => {
     setRuntimeState,
     visualIdentity
   });
-})();
+}

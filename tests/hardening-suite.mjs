@@ -113,7 +113,7 @@ if (lane === "all") {
   await run("format", "cargo", ["fmt", "--all", "--", "--check"]);
   await run("clippy", "cargo", ["clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"]);
   await run("rust", "cargo", ["test", "--workspace", "--locked", "--no-fail-fast"]);
-  const extensionTests = readdirSync(join(root, "extension/tests")).filter(path => path.endsWith(".test.js")).sort();
+  const extensionTests = readdirSync(join(root, "browser/extension/tests")).filter(path => path.endsWith(".test.js")).sort();
   await run("extension", process.execPath, ["--test", ...extensionTests.map(path => `tests/${path}`)], join(root, "browser", "extension"));
   await node("npm-launcher", "packaging/npm/test/launcher.test.js");
   await node("mcpb-launcher", "packaging/mcpb/test/launcher.test.js");

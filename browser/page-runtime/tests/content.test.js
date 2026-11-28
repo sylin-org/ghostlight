@@ -13,6 +13,7 @@ const bundle = require("./bundle.js");
 const { createFakeDom, plain } = require("./fake-dom.js");
 
 const REPO = path.join(__dirname, "..", "..", "..");
+const esbuild = require(path.join(REPO, "browser", "node_modules", "esbuild"));
 const GOLDEN = path.join(REPO, "tests", "golden", "protocol4");
 const vocabulary = JSON.parse(fs.readFileSync(path.join(GOLDEN, "vocabulary.json"), "utf8"));
 
@@ -1915,13 +1916,22 @@ test("an empty page that is still loading waits for a control or the ceiling", a
 
 /** The settle sensor alone, loaded into a fake page, for options no message sets. */
 function sensorIn(dom) {
-  const source = bundle.read("sensor.js");
-  return dom.run(`(function () {
-    class AssetError extends Error { constructor(code, message) { super(message); this.code = code; } }
-    const world = { onDispose() {} };
-    ${source}
-    return sensor;
-  })()`, "sensor.js");
+  const result = esbuild.buildSync({
+    entryPoints: [path.join(bundle.SRC, "sensor.ts")],
+    bundle: true,
+    write: false,
+    format: "iife",
+    globalName: "__ghostlightSensorModule",
+    target: "es2022",
+    platform: "browser",
+    charset: "ascii",
+    legalComments: "none"
+  });
+  const code = result.outputFiles[0].text.replace(/\r\n/g, "\n");
+  return dom.run(`(() => {
+    ${code}
+    return __ghostlightSensorModule.createSensor({ IS_TOP: true, EPOCH: "00000000", onDispose() {} });
+  })()`, "sensor.ts");
 }
 
 test("a satisfied sample that a later mutation empties does not end a loading page's wait", async () => {
@@ -3115,7 +3125,7 @@ test("a pre-effect refusal in a multi-field fill leaves the earlier fields alone
 // ---- the vocabulary ---------------------------------------------------------------------------------
 
 test("the dispatched kinds equal the vocabulary's world kinds exactly", () => {
-  const source = bundle.read("content.js");
+  const source = bundle.read(path.join("src", "content.ts"));
   const open = "const HANDLERS = Object.freeze({";
   const start = source.indexOf(open);
   assert.notEqual(start, -1, "content.js defines HANDLERS");
@@ -3223,7 +3233,7 @@ test("every world kind has a golden message that content.js reads and accepts", 
   const directory = path.join(GOLDEN, "world");
   const files = fs.readdirSync(directory).filter((name) => name.endsWith(".json")).sort();
   assert.deepEqual(files.map((name) => name.replace(/\.json$/, "")), [...vocabulary.world_message_kinds].sort());
-  const source = bundle.read("content.js");
+  const source = bundle.read(path.join("src", "content.ts"));
   const attachment = { media_type: "image/gif", data: "aGVsbG8=", size: 5 };
   for (const file of files) {
     const message = JSON.parse(fs.readFileSync(path.join(directory, file), "utf8"));
