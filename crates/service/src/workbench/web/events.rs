@@ -166,6 +166,13 @@ impl EventHub {
         !lock(&self.subscribers).is_empty()
     }
 
+    /// Whether at least one control-context stream (`WebContext::Control`) is currently open.
+    pub fn has_control_subscribers(&self) -> bool {
+        lock(&self.subscribers)
+            .iter()
+            .any(|subscriber| subscriber.context == WebContext::Control)
+    }
+
     /// How many streams are open for `context`.
     #[cfg(test)]
     pub fn open_streams(&self, context: WebContext) -> usize {

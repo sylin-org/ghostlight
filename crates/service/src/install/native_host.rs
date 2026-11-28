@@ -10,8 +10,8 @@
 //! differs from what is read, so an install that runs inside an app container (whose registry
 //! writes only that app sees) and finds the right value already registered writes nothing. When
 //! it would have to write one, it leaves the value alone and names the browser in
-//! [`NativeHostActionResult::private`] (ADR-0197 amendment, 2026-10-14). On Linux the browsers
-//! read each manifest file itself from their own configuration directory.
+//! [`NativeHostActionResult::private`] (ADR-0197 amendment, 2026-10-14). On Linux and macOS the
+//! browsers read each manifest file itself from their own configuration directory.
 
 use std::collections::HashSet;
 use std::env;
@@ -49,6 +49,8 @@ pub enum NativeHostPlatform {
     Windows,
     /// Per-browser files below the XDG user configuration directory.
     Linux,
+    /// Per-browser files below the macOS Application Support directory.
+    MacOs,
 }
 
 impl NativeHostPlatform {
@@ -327,6 +329,8 @@ impl NativeHostContext {
         let dirs = UserDirs::system();
         let platform = if cfg!(target_os = "windows") {
             NativeHostPlatform::Windows
+        } else if cfg!(target_os = "macos") {
+            NativeHostPlatform::MacOs
         } else {
             NativeHostPlatform::Linux
         };
@@ -450,6 +454,11 @@ struct BrowserSpec {
     /// The browser's directory below the XDG configuration home on Linux: its profiles, and its
     /// native-messaging manifests in [`NATIVE_MESSAGING_HOSTS`] below it.
     linux_config_directory: &'static str,
+    /// The browser's directory below `~/Library/Application Support` on macOS: its profiles, and
+    /// its native-messaging manifests in [`NATIVE_MESSAGING_HOSTS`] below it.
+    macos_config_directory: &'static str,
+    /// Relative path to the browser binary inside an Applications directory on macOS.
+    macos_app_executable: &'static str,
     package: BrowserPackageSpec,
 }
 
@@ -464,6 +473,8 @@ const BROWSERS: &[BrowserSpec] = &[
         windows_vendor: &["Google", "Chrome"],
         windows_executable: "chrome.exe",
         linux_config_directory: "google-chrome",
+        macos_config_directory: "Google/Chrome",
+        macos_app_executable: "Google Chrome.app/Contents/MacOS/Google Chrome",
         package: BrowserPackageSpec {
             executables: &["google-chrome", "google-chrome-stable"],
             snap_executable: "google-chrome",
@@ -477,6 +488,8 @@ const BROWSERS: &[BrowserSpec] = &[
         windows_vendor: &["Microsoft", "Edge"],
         windows_executable: "msedge.exe",
         linux_config_directory: "microsoft-edge",
+        macos_config_directory: "Microsoft Edge",
+        macos_app_executable: "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
         package: BrowserPackageSpec {
             executables: &["microsoft-edge", "microsoft-edge-stable"],
             snap_executable: "microsoft-edge",
@@ -490,6 +503,8 @@ const BROWSERS: &[BrowserSpec] = &[
         windows_vendor: &["BraveSoftware", "Brave-Browser"],
         windows_executable: "brave.exe",
         linux_config_directory: "BraveSoftware/Brave-Browser",
+        macos_config_directory: "BraveSoftware/Brave-Browser",
+        macos_app_executable: "Brave Browser.app/Contents/MacOS/Brave Browser",
         package: BrowserPackageSpec {
             executables: &["brave-browser", "brave"],
             snap_executable: "brave",
@@ -503,6 +518,8 @@ const BROWSERS: &[BrowserSpec] = &[
         windows_vendor: &["Chromium"],
         windows_executable: "chrome.exe",
         linux_config_directory: "chromium",
+        macos_config_directory: "Chromium",
+        macos_app_executable: "Chromium.app/Contents/MacOS/Chromium",
         package: BrowserPackageSpec {
             executables: &["chromium", "chromium-browser"],
             snap_executable: "chromium",
@@ -558,6 +575,9 @@ fn user_data_directory(context: &NativeHostContext, browser: &BrowserSpec) -> Pa
             })
             .join(WINDOWS_USER_DATA_DIRECTORY),
         NativeHostPlatform::Linux => context.config.join(browser.linux_config_directory),
+        NativeHostPlatform::MacOs => {
+            macos_support_directory(context).join(browser.macos_config_directory)
+        }
     }
 }
 
@@ -595,6 +615,16 @@ fn browser_executable(context: &NativeHostContext, browser: &BrowserSpec) -> Opt
         NativeHostPlatform::Linux => browser.package.executables.iter().find_map(|name| {
             browser_package::native_executable_path(&context.browser_packages, name)
         }),
+        NativeHostPlatform::MacOs => {
+            let applications = [
+                PathBuf::from("/Applications"),
+                context.home.join("Applications"),
+            ];
+            applications
+                .into_iter()
+                .map(|root| root.join(browser.macos_app_executable))
+                .find(|candidate| candidate.is_file())
+        }
     }
 }
 
@@ -839,7 +869,7 @@ fn inspect_browser(
                 ),
             )
         }
-        NativeHostPlatform::Linux => {
+        NativeHostPlatform::Linux | NativeHostPlatform::MacOs => {
             let path = browser_manifest_path(context, browser);
             classify_manifest(
                 registration_io.read_file(&path)?.as_deref(),
@@ -999,7 +1029,7 @@ fn apply_install_for_mode(
                 }
             }
         }
-        NativeHostPlatform::Linux => {
+        NativeHostPlatform::Linux | NativeHostPlatform::MacOs => {
             for browser in browsers {
                 let state = observed_state(browser);
                 if state != NativeHostState::NeedsAttention {
@@ -1147,7 +1177,7 @@ fn apply_uninstall_for(
             }
             owned_manifests.insert(windows_manifest_path(context));
         }
-        NativeHostPlatform::Linux => {
+        NativeHostPlatform::Linux | NativeHostPlatform::MacOs => {
             for browser in browsers {
                 let path = browser_manifest_path(context, browser);
                 let owned = registration_io
@@ -1274,18 +1304,32 @@ fn legacy_windows_manifest_directory(context: &NativeHostContext) -> PathBuf {
         .join(NATIVE_MESSAGING_HOSTS)
 }
 
-fn browser_manifest_path(context: &NativeHostContext, browser: &BrowserSpec) -> PathBuf {
-    if context.platform == NativeHostPlatform::Windows {
-        return windows_manifest_path(context);
+fn macos_support_directory(context: &NativeHostContext) -> PathBuf {
+    if context.registry_isolated {
+        context.config.clone()
+    } else {
+        context.home.join("Library").join("Application Support")
     }
-    // One join keeps the separators the browser's own path uses.
-    context
-        .config
-        .join(format!(
-            "{}/{NATIVE_MESSAGING_HOSTS}",
-            browser.linux_config_directory
-        ))
-        .join(manifest_file_name())
+}
+
+fn browser_manifest_path(context: &NativeHostContext, browser: &BrowserSpec) -> PathBuf {
+    match context.platform {
+        NativeHostPlatform::Windows => windows_manifest_path(context),
+        // One join keeps the separators the browser's own path uses.
+        NativeHostPlatform::Linux => context
+            .config
+            .join(format!(
+                "{}/{NATIVE_MESSAGING_HOSTS}",
+                browser.linux_config_directory
+            ))
+            .join(manifest_file_name()),
+        NativeHostPlatform::MacOs => macos_support_directory(context)
+            .join(format!(
+                "{}/{NATIVE_MESSAGING_HOSTS}",
+                browser.macos_config_directory
+            ))
+            .join(manifest_file_name()),
+    }
 }
 
 /// Whether `path` names a manifest file of Ghostlight's host, `org.sylin.ghostlight.json`, in any
@@ -2472,5 +2516,85 @@ mod tests {
             .map(|half| char::from(b'a' + half))
             .collect();
         assert_eq!(identity, DEVELOPMENT_EXTENSION_ID);
+    }
+
+    #[test]
+    fn macos_native_host_install_inspect_and_uninstall_round_trip() {
+        let (_root, mut context) = context(NativeHostPlatform::MacOs);
+        fs::create_dir_all(context.connector.parent().unwrap()).unwrap();
+        fs::write(&context.connector, b"connector").unwrap();
+
+        let expected_tails = [
+            "Library/Application Support/Google/Chrome/NativeMessagingHosts/org.sylin.ghostlight.json",
+            "Library/Application Support/Microsoft Edge/NativeMessagingHosts/org.sylin.ghostlight.json",
+            "Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/org.sylin.ghostlight.json",
+            "Library/Application Support/Chromium/NativeMessagingHosts/org.sylin.ghostlight.json",
+        ];
+        for (browser, tail) in BROWSERS.iter().zip(expected_tails) {
+            let manifest_path = browser_manifest_path(&context, browser);
+            assert_eq!(manifest_path, context.home.join(tail), "{}", browser.id);
+        }
+
+        let io = DiskFiles::default();
+        let before = inspect(&context, &io).unwrap();
+        assert!(before
+            .browsers
+            .iter()
+            .all(|browser| browser.state == NativeHostState::Missing));
+
+        let installed = apply_install(&context, &io).unwrap();
+        assert!(installed.changed);
+        assert!(installed
+            .report
+            .browsers
+            .iter()
+            .all(|browser| browser.state == NativeHostState::Current));
+
+        let checked = inspect(&context, &io).unwrap();
+        assert!(checked
+            .browsers
+            .iter()
+            .all(|browser| browser.state == NativeHostState::Current));
+
+        for browser in BROWSERS {
+            let path = browser_manifest_path(&context, browser);
+            let manifest: HostManifest =
+                serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+            assert_eq!(manifest.name, HOST_NAME);
+            assert_eq!(manifest.description, HOST_DESCRIPTION);
+            assert_eq!(manifest.connection_type, "stdio");
+            assert_eq!(manifest.path, canonical_path(&context.connector));
+            assert_eq!(manifest.allowed_origins, expected_origins());
+        }
+
+        assert!(!apply_install(&context, &io).unwrap().changed);
+
+        let removed = apply_uninstall(&context, &io).unwrap();
+        assert!(removed.changed);
+        assert!(removed
+            .report
+            .browsers
+            .iter()
+            .all(|browser| browser.state == NativeHostState::Missing));
+        assert!(inspect(&context, &io)
+            .unwrap()
+            .browsers
+            .iter()
+            .all(|browser| browser.state == NativeHostState::Missing));
+
+        // With GHOSTLIGHT_NATIVE_HOST_DIR set (registry_isolated), manifests root below config.
+        context.registry_isolated = true;
+        let isolated_manifest = browser_manifest_path(&context, &BROWSERS[0]);
+        assert_eq!(
+            isolated_manifest,
+            context
+                .config
+                .join("Google/Chrome/NativeMessagingHosts/org.sylin.ghostlight.json")
+        );
+        let isolated_install = apply_install(&context, &io).unwrap();
+        assert!(isolated_install.changed);
+        assert!(isolated_manifest.is_file());
+        assert!(apply_uninstall(&context, &io).unwrap().changed);
+        assert!(!isolated_manifest.exists());
     }
 }

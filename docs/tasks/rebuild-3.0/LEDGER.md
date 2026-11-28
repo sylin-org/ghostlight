@@ -81,10 +81,10 @@ Governed by [BOOTSTRAP.md](BOOTSTRAP.md), [INVARIANTS.md](INVARIANTS.md), and
         `skills/ghostlight/SKILL.md`.
 
 ### Phase 4 -- Declarative `agents.toml`, Step-Up Workbench UI, Cutover & Live Proof (`Flash` + `Pro`)
-- [ ] **P4-A (`declarative-host-installer`, `Flash`)**: `crates/service/src/host/agents.toml` +
-      surgical `json`/`jsonc`/`toml` patchers + Windows/Linux/macOS native-host & autostart
+- [x] **P4-A (`declarative-host-installer`, `Flash`)**: `crates/service/src/install/harness/agents.toml` +
+      surgical `json`/`jsonc`/`toml` patchers + Windows/Linux/macOS native-host & `LaunchAgents`
       registrations + icon cache + release update/restore.
-- [ ] **P4-B (`workbench-and-desktop-step-up`, `Flash`)**: Bind `workbench/` + `crates/desktop`
+- [x] **P4-B (`workbench-and-desktop-step-up`, `Flash`)**: Bind `workbench/` + `crates/desktop`
       (including macOS tray/WKWebView cfg) to `crates/service`; add `Allow / Ask / Deny` in Policy
       editor and live Step-Up `Ask` approval prompt in `ghostlight-desktop` + workbench UI while
       preserving the Guardian About card and visual tokens.

@@ -426,13 +426,26 @@ export function copyImages(from, directory) {
 }
 
 /**
+ * Scratch root inside the repository (`.tmp/journeys`), falling back to `os.tmpdir()` only on Unix
+ * checkouts nested deeply enough that `<home>/run/relay.sock` would crowd `sockaddr_un`.
+ */
+export function journeyScratchRoot() {
+  const repoScratch = join(repository, ".tmp", "journeys");
+  if (process.platform !== "win32" && socketPath(join(repoScratch, "ghostlight-session-end-xxxxxx", "home")).length > 100) {
+    return realpathSync.native(tmpdir());
+  }
+  mkdirSync(repoScratch, { recursive: true });
+  return realpathSync.native(repoScratch);
+}
+
+/**
  * A fresh Ghostlight home with the two executables in its `bin`, a policy, an audit file path and
  * a user profile fixture, all under one scratch area. Everything a journey starts runs with this
  * environment. `cleanup` stops what the journey started and removes the area.
  */
 export class JourneyHome {
   constructor({ policy = openPolicy(), label = "journey" } = {}) {
-    this.area = mkdtempSync(join(realpathSync.native(tmpdir()), `ghostlight-${label}-`));
+    this.area = mkdtempSync(join(journeyScratchRoot(), `ghostlight-${label}-`));
     this.path = join(this.area, "home");
     this.bin = join(this.path, BIN_DIRECTORY);
     this.edge = join(this.bin, EDGE_NAME);

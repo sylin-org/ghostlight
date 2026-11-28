@@ -115,10 +115,16 @@ impl Shells {
         }
     }
 
+    /// Whether a desktop shell window stream is currently attached.
+    #[must_use]
+    pub fn has_attached(&self) -> bool {
+        matches!(lock(&self.registry).place, Place::Attached(_))
+    }
+
     /// Whether a shell is attached.
     #[cfg(test)]
     pub(crate) fn attached(&self) -> usize {
-        usize::from(matches!(lock(&self.registry).place, Place::Attached(_)))
+        usize::from(self.has_attached())
     }
 
     fn current(&self) -> Current {

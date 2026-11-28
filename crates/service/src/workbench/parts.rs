@@ -33,6 +33,7 @@ use crate::language::audit_health::AuditHealth;
 use crate::language::coverage::HumanCoverage;
 use crate::language::policy as policy_words;
 use crate::language::workbench::{self as words, ConnectionCounts};
+use crate::workspace::approvals::PendingApproval;
 
 /// The environment variable that names the user's home directory.
 #[cfg(windows)]
@@ -164,6 +165,9 @@ pub struct StatusPart {
     /// Where the pause came from, present only while agents are paused.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub runtime_note: Option<String>,
+    /// Pending interactive step-up approvals waiting on a human choice.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending_approvals: Vec<PendingApproval>,
 }
 
 /// The configuration facts the status part carries.
@@ -741,13 +745,16 @@ impl Projection {
         }
     }
 
-    /// The status part, as this audience sees it. Every audience sees all of it, less what the
-    /// passport repeats about the organization ([`PASSPORT_NAMING`]).
+    /// The status part, as this audience sees it. Watchers never see pending interactive
+    /// approvals or what the passport repeats about the organization ([`PASSPORT_NAMING`]).
     #[must_use]
     pub fn status(&self, status: &StatusPart) -> Value {
         let mut value = to_value(status);
         if let Some(passport) = value.pointer_mut("/configuration/managed_policy") {
             remove(passport, PASSPORT_NAMING);
+        }
+        if self.watching() {
+            remove(&mut value, &["pending_approvals"]);
         }
         value
     }

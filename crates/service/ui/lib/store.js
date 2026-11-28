@@ -157,6 +157,7 @@
       snapshot.readiness = status.readiness;
       snapshot.audit_health = status.audit_health;
       snapshot.audit_notice = status.audit_notice;
+      snapshot.pending_approvals = status.pending_approvals ?? [];
       if (status.runtime_note) snapshot.runtime_note = status.runtime_note;
       else delete snapshot.runtime_note;
       snapshot.configuration = {

@@ -72,7 +72,7 @@ test("a snapshot is one GET naming the six parts, put back into today's flat sha
   assert.deepEqual(Object.keys(snapshot).sort(), [
     "audit_health", "audit_notice", "browsers", "configuration", "controls", "counts", "diagnostics",
     "document_coverage", "harnesses", "harnesses_in_use", "history", "instance", "operations",
-    "readiness", "runtime_note", "seq", "service", "sessions"
+    "pending_approvals", "readiness", "runtime_note", "seq", "service", "sessions"
   ]);
   assert.deepEqual(snapshot.controls, parts.controls);
   assert.deepEqual(snapshot.harnesses_in_use, ["codex"], "the rows the service says are in use");
@@ -528,7 +528,7 @@ test("every act the page names is a key of the context a window is given", () =>
       "search", "check_policy", "rescan", "continue_in_window", "hold", "resume", "start_session",
       "end_session", "apply_policy", "remove_policy", "set_diagnostics", "set_watching", "setup_all",
       "harness_act", "test_notification", "open", "reveal_diagnostics", "locate", "setup_act", "quit",
-      "check_update", "install_update"
+      "check_update", "install_update", "decide_approval"
     ].map((act) => [act, { available: true, why_not: null }]))
   };
   const named = Object.values(Transport.ACT);
@@ -537,4 +537,16 @@ test("every act the page names is a key of the context a window is given", () =>
   assert.equal(Transport.CONTEXT.closed, "closed");
   assert.deepEqual({ ...Transport.COPY_KIND }, { command: "command", setup: "setup" });
   assert.throws(() => { "use strict"; Transport.ACT.rescan = "other"; }, TypeError);
+});
+
+test("decideApproval posts the approval decision and preserves the response sequence", async () => {
+  const send = fakeFetch(() => answer(200, { decided: true }, { "ghostlight-seq": "14" }));
+  const transport = Transport.overHttp({ fetch: send, bearer: "window-secret" });
+  const result = await transport.decideApproval("approval_abc", "allow_session");
+  assert.equal(result.decided, true);
+  assert.equal(Transport.seqOf(result), 14);
+  assert.equal(send.calls.length, 1);
+  assert.equal(send.calls[0].method, "POST");
+  assert.equal(send.calls[0].path, "/api/approvals/decide");
+  assert.equal(send.calls[0].body, JSON.stringify({ id: "approval_abc", choice: "allow_session" }));
 });

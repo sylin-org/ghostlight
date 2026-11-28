@@ -3,6 +3,16 @@
 
 use super::*;
 
+/// Declarative catalog manifest of every supported agent harness (ADR-0209 Decision 8).
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "agents.toml manifest parser is validated in unit tests ahead of runtime roster migration"
+    )
+)]
+pub(crate) const AGENTS_MANIFEST: &str = include_str!("agents.toml");
+
 /// The package name of the Claude desktop app, which reads the Claude Desktop configuration.
 pub(super) const CLAUDE_DESKTOP_PACKAGE: &str = "Claude";
 /// The package name of the Codex desktop app.
@@ -837,4 +847,228 @@ pub fn app_catalog() -> Vec<apps::AgentAppSources> {
                 .collect(),
         })
         .collect()
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) struct DeclaredMonogram {
+    pub(crate) letters: String,
+    pub(crate) palette: String,
+    pub(crate) tile: String,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) struct DeclaredHarness {
+    pub(crate) id: String,
+    pub(crate) agent_id: String,
+    pub(crate) product_id: String,
+    pub(crate) name: String,
+    pub(crate) aliases: Vec<String>,
+    pub(crate) target: String,
+    pub(crate) monogram: DeclaredMonogram,
+    pub(crate) download_url: Option<String>,
+    pub(crate) dialect: String,
+    pub(crate) candidates: Vec<String>,
+    pub(crate) executables: Vec<String>,
+    pub(crate) own_package: Option<String>,
+    pub(crate) icon_family: Option<String>,
+    pub(crate) runs_inside: Vec<String>,
+}
+
+fn required_str(table: &Table, key: &str, context: &str) -> Result<String, String> {
+    table
+        .get(key)
+        .and_then(Item::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| format!("{context}: missing or empty string '{key}'"))
+}
+
+fn optional_str(table: &Table, key: &str, context: &str) -> Result<Option<String>, String> {
+    match table.get(key) {
+        None => Ok(None),
+        Some(item) => item
+            .as_str()
+            .filter(|value| !value.is_empty())
+            .map(|value| Some(value.to_owned()))
+            .ok_or_else(|| format!("{context}: '{key}' must be a non-empty string")),
+    }
+}
+
+fn string_array(table: &Table, key: &str, context: &str) -> Result<Vec<String>, String> {
+    let array = table
+        .get(key)
+        .and_then(Item::as_array)
+        .ok_or_else(|| format!("{context}: missing string array '{key}'"))?;
+    array
+        .iter()
+        .map(|value| {
+            value
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| format!("{context}: non-string item in '{key}'"))
+        })
+        .collect()
+}
+
+fn validate_config_path(table: &Table, context: &str) -> Result<(), String> {
+    let config_path = table
+        .get("config_path")
+        .and_then(Item::as_table)
+        .ok_or_else(|| format!("{context}: missing [harness.config_path] table"))?;
+    let kind = required_str(config_path, "kind", context)?;
+    match kind.as_str() {
+        "home" | "config_root" => {
+            required_str(config_path, "relative", context)?;
+        }
+        "config_root_os" => {
+            required_str(config_path, "windows", context)?;
+            required_str(config_path, "unix", context)?;
+        }
+        "env_dir_file" => {
+            required_str(config_path, "env", context)?;
+            required_str(config_path, "default_root", context)?;
+            required_str(config_path, "relative", context)?;
+            required_str(config_path, "file", context)?;
+        }
+        "env_file" => {
+            required_str(config_path, "env", context)?;
+            required_str(config_path, "default_root", context)?;
+            required_str(config_path, "relative", context)?;
+        }
+        other => return Err(format!("{context}: unsupported config_path.kind '{other}'")),
+    }
+    Ok(())
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "agents.toml manifest parser is validated in unit tests ahead of runtime roster migration"
+    )
+)]
+fn config_dialect_key(dialect: ConfigDialect) -> &'static str {
+    match dialect {
+        ConfigDialect::Json(JsonDialect::McpServers) => "mcp_servers",
+        ConfigDialect::Json(JsonDialect::Copilot) => "copilot",
+        ConfigDialect::Json(JsonDialect::Servers) => "servers",
+        ConfigDialect::Json(JsonDialect::ContextServers) => "zed_context_servers",
+        ConfigDialect::Json(JsonDialect::Crush) => "crush",
+        ConfigDialect::Json(JsonDialect::OpenCodeV1) => "opencode_v1",
+        ConfigDialect::Json(JsonDialect::OpenCodeV2) => "opencode_v2",
+        ConfigDialect::Json(JsonDialect::ZCode) => "zcode",
+        ConfigDialect::Manual(ManualDialect::Goose) => "goose_extensions",
+        ConfigDialect::Manual(ManualDialect::Continue) => "manual",
+        ConfigDialect::CodexToml => "codex_toml",
+        ConfigDialect::OpenCode => "opencode_mcp",
+    }
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "agents.toml manifest parser is validated in unit tests ahead of runtime roster migration"
+    )
+)]
+pub(crate) fn parse_agents_manifest(source: &str) -> Result<Vec<DeclaredHarness>, String> {
+    let document: DocumentMut = source
+        .parse()
+        .map_err(|error| format!("agents.toml parse error: {error}"))?;
+    let harnesses = document
+        .get("harness")
+        .and_then(Item::as_array_of_tables)
+        .ok_or_else(|| "agents.toml must contain [[harness]] tables".to_owned())?;
+    let mut parsed = Vec::with_capacity(harnesses.len());
+    for (index, table) in harnesses.iter().enumerate() {
+        let context = format!("harness[{index}]");
+        let id = required_str(table, "id", &context)?;
+        let monogram_table = table
+            .get("monogram")
+            .and_then(Item::as_table)
+            .ok_or_else(|| format!("{context} ({id}): missing [harness.monogram] table"))?;
+        let monogram = DeclaredMonogram {
+            letters: required_str(monogram_table, "letters", &context)?,
+            palette: required_str(monogram_table, "palette", &context)?,
+            tile: required_str(monogram_table, "tile", &context)?,
+        };
+        let dialect = required_str(table, "dialect", &context)?;
+        if !matches!(
+            dialect.as_str(),
+            "codex_toml"
+                | "mcp_servers"
+                | "servers"
+                | "zed_context_servers"
+                | "zcode"
+                | "opencode_mcp"
+                | "crush"
+                | "copilot"
+                | "opencode_v1"
+                | "goose_extensions"
+                | "manual"
+        ) {
+            return Err(format!("{context} ({id}): unsupported dialect '{dialect}'"));
+        }
+        validate_config_path(table, &context)?;
+        parsed.push(DeclaredHarness {
+            id,
+            agent_id: required_str(table, "agent_id", &context)?,
+            product_id: required_str(table, "product_id", &context)?,
+            name: required_str(table, "name", &context)?,
+            aliases: string_array(table, "aliases", &context)?,
+            target: required_str(table, "target", &context)?,
+            monogram,
+            download_url: optional_str(table, "download_url", &context)?,
+            dialect,
+            candidates: string_array(table, "candidates", &context)?,
+            executables: string_array(table, "executables", &context)?,
+            own_package: optional_str(table, "own_package", &context)?,
+            icon_family: optional_str(table, "icon_family", &context)?,
+            runs_inside: string_array(table, "runs_inside", &context)?,
+        });
+    }
+    Ok(parsed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{config_dialect_key, parse_agents_manifest, AGENTS_MANIFEST, ROSTER};
+
+    #[test]
+    fn agents_toml_matches_roster_contract() {
+        let declared = parse_agents_manifest(AGENTS_MANIFEST)
+            .expect("agents.toml parses and validates cleanly");
+        assert_eq!(
+            declared.len(),
+            ROSTER.len(),
+            "agents.toml harness count must match ROSTER"
+        );
+        for (entry, row) in declared.iter().zip(ROSTER.iter()) {
+            assert_eq!(entry.id, row.id);
+            assert_eq!(entry.agent_id, row.agent_id, "{}", row.id);
+            assert_eq!(entry.product_id, row.product_id, "{}", row.id);
+            assert_eq!(entry.name, row.name, "{}", row.id);
+            assert_eq!(entry.aliases, row.aliases, "{}", row.id);
+            assert_eq!(entry.target, row.target, "{}", row.id);
+            assert_eq!(
+                entry.download_url.as_deref(),
+                row.download_url,
+                "{}",
+                row.id
+            );
+            assert_eq!(entry.dialect, config_dialect_key(row.dialect), "{}", row.id);
+            assert_eq!(entry.candidates, row.candidates, "{}", row.id);
+            assert_eq!(entry.executables, row.executables, "{}", row.id);
+            assert_eq!(entry.own_package.as_deref(), row.own_package, "{}", row.id);
+            assert_eq!(entry.icon_family.as_deref(), row.icon_family, "{}", row.id);
+            assert_eq!(entry.runs_inside, row.runs_inside, "{}", row.id);
+        }
+        for entry in &declared {
+            for other in &declared {
+                if entry.agent_id == other.agent_id {
+                    assert_eq!(entry.monogram, other.monogram, "{}", entry.agent_id);
+                }
+            }
+        }
+    }
 }

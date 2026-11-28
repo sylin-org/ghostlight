@@ -51,7 +51,8 @@
     setupAct: "setup_act",
     quit: "quit",
     checkUpdate: "check_update",
-    installUpdate: "install_update"
+    installUpdate: "install_update",
+    decideApproval: "decide_approval"
   });
   /**
    * The contexts a window is in, as the service names them (`WebContext`): the window with this
@@ -131,7 +132,8 @@
     },
     quit_ghostlight: { method: POST, path: "/api/quit", body: () => ({}) },
     check_update: { method: POST, path: "/api/update/check", body: () => ({}) },
-    install_update: { method: POST, path: "/api/update/install", body: () => ({}) }
+    install_update: { method: POST, path: "/api/update/install", body: () => ({}) },
+    decide_approval: { method: POST, path: "/api/approvals/decide", body: ({ id, choice }) => ({ id, choice }) }
   });
 
   /**
@@ -163,7 +165,8 @@
       history: activity.history ?? [],
       document_coverage: activity.document_coverage ?? [],
       harnesses: integrations.harnesses ?? [],
-      diagnostics: diagnostics.diagnostics ?? []
+      diagnostics: diagnostics.diagnostics ?? [],
+      pending_approvals: status.pending_approvals ?? []
     };
     if (status.runtime_note !== undefined) flat.runtime_note = status.runtime_note;
     if (connections.no_browser !== undefined) flat.no_browser = connections.no_browser;
@@ -532,7 +535,10 @@
       continueInWindow: (address) => call("continue_in_window", { address }),
 
       /** Quit Ghostlight, as the tray does. Answers the sentence the page then shows. */
-      quit: () => call("quit_ghostlight")
+      quit: () => call("quit_ghostlight"),
+
+      /** Record a human decision for one pending step-up approval prompt. */
+      decideApproval: (id, choice) => call("decide_approval", { id, choice })
     };
   }
 

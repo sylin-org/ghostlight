@@ -194,7 +194,8 @@
           hosts: rule.allow.join(", "),
           deny: Array.isArray(rule.deny) ? rule.deny.join(", ") : "",
           description: rule.description || "",
-          allowed: new Set(rule.allowed)
+          allowed: new Set(rule.allowed),
+          ask: new Set(Array.isArray(rule.ask) ? rule.ask : [])
         })),
         settings: settingsFrom(layer.settings)
       };
@@ -480,6 +481,9 @@
         };
       }
       if (active.dataset?.capability !== undefined) return { key, kind: "capability", value: active.dataset.capability };
+      if (active.dataset?.capabilityMode !== undefined) {
+        return { key, kind: "capability_mode", value: active.dataset.capabilityMode };
+      }
       return null;
     }
 
@@ -497,7 +501,9 @@
       if (saved.kind === "toggle") target = card.querySelector?.("[data-rule-toggle]");
       else if (saved.kind === "field") target = card.querySelector?.(`[data-field="${saved.value}"]`);
       else if (saved.kind === "capability") target = card.querySelector?.(`[data-capability="${saved.value}"]`);
-      else if (saved.kind === "action") {
+      else if (saved.kind === "capability_mode") {
+        target = card.querySelector?.(`[data-capability-mode="${saved.value}"]`);
+      } else if (saved.kind === "action") {
         target = card.querySelector?.(`[data-rule-action="${saved.value}"]`);
         if (target?.disabled) {
           const sibling = saved.value === "up" ? "down" : saved.value === "down" ? "up" : null;
@@ -538,12 +544,21 @@
     }
 
     /** The sentence a rule reads as, which is the whole row when it is closed. */
-    function sentenceFor(hosts, deny, capabilities) {
+    function sentenceFor(hosts, deny, capabilities, askCapabilities = []) {
       const where = hosts.length ? hosts.map(escapeHtml).join(", ") : "no sites";
       const except = deny.length ? ` except ${deny.map(escapeHtml).join(", ")}` : "";
       const verbs = capabilities.length
         ? capabilities.map((capability) => escapeHtml(words(capability))).join(", ")
         : "nothing";
+      const askVerbs = askCapabilities.length
+        ? askCapabilities.map((capability) => escapeHtml(words(capability))).join(", ")
+        : "";
+      if (askVerbs && capabilities.length) {
+        return `On <b>${where}</b>${except}, agents may ${verbs} (ask: ${askVerbs}).`;
+      }
+      if (askVerbs) {
+        return `On <b>${where}</b>${except}, agents must ask to ${askVerbs}.`;
+      }
       return `On <b>${where}</b>${except}, agents may ${verbs}.`;
     }
 
@@ -569,7 +584,7 @@
     }
 
     function organizationRow(rule, layer) {
-      return readOnlyRow(`org:${layer.title}:${rule.id}`, sentenceFor(rule.allow, rule.deny, rule.allowed),
+      return readOnlyRow(`org:${layer.title}:${rule.id}`, sentenceFor(rule.allow, rule.deny, rule.allowed, rule.ask || []),
         layer.title, ruleDetail(rule.description, rule.allow, rule.deny, rule.id));
     }
 
@@ -577,9 +592,10 @@
       const key = rule._key;
       const open = opened.has(key);
       const capabilities = CAPABILITY_ORDER.filter((capability) => rule.allowed.has(capability));
+      const askCapabilities = CAPABILITY_ORDER.filter((capability) => rule.ask.has(capability));
       const allow = splitHosts(rule.hosts);
       const deny = splitHosts(rule.deny);
-      const sentence = sentenceFor(allow, deny, capabilities);
+      const sentence = sentenceFor(allow, deny, capabilities, askCapabilities);
       // A screen that cannot write the rules reads this person's own as it reads an organization's.
       if (!can(ACT.applyPolicy)) {
         return readOnlyRow(key, sentence, applied?.layers?.find((layer) => layer.kind === "user")?.title ?? "",
@@ -599,13 +615,19 @@
     function userEditor(rule, index, shadow) {
       const boxes = CAPABILITY_ORDER.map((capability) => {
         const blocked = ceilingFor(capability);
-        const checked = rule.allowed.has(capability) && !blocked;
-        return `<label class="cap-box${blocked ? " cap-box-blocked" : ""}">`
+        const isAsk = rule.ask.has(capability);
+        const checked = (rule.allowed.has(capability) || isAsk) && !blocked;
+        return `<span class="cap-item${isAsk ? " cap-item-ask" : ""}">`
+          + `<label class="cap-box${blocked ? " cap-box-blocked" : ""}">`
           + `<input type="checkbox" data-rule="${index}" data-capability="${capability}"`
           + `${checked ? " checked" : ""}${blocked ? " disabled" : ""}>`
           + `<span>${escapeHtml(words(capability))}</span>`
           + (blocked ? `<em>${escapeHtml(blocked)}</em>` : "")
-          + `</label>`;
+          + `</label>`
+          + (checked
+            ? `<button class="cap-mode${isAsk ? " cap-mode-ask" : ""}" type="button" data-rule="${index}" data-capability-mode="${capability}" aria-label="${escapeHtml(words(capability))} approval mode">${isAsk ? "Ask" : "Allow"}</button>`
+            : "")
+          + `</span>`;
       }).join("");
       const readback = splitHosts(rule.hosts).map((pattern) => hostReadback(pattern)).join("; ");
       return `<div class="rule-detail">`
@@ -692,7 +714,10 @@
       const ruleDeny = splitHosts(rule.deny);
       for (let earlier = 0; earlier < index; earlier += 1) {
         const above = draft.rules[earlier];
-        const covers = [...rule.allowed].every((capability) => above.allowed.has(capability));
+        const coversAllowed = [...rule.allowed].every((capability) => above.allowed.has(capability));
+        const coversAsk = [...rule.ask].every((capability) =>
+          above.allowed.has(capability) || above.ask.has(capability));
+        const covers = coversAllowed && coversAsk;
         const hosts = splitHosts(above.hosts);
         if (!covers || !patterns.every((pattern) => hosts.some((broad) => patternCovers(broad, pattern)))) {
           continue;
@@ -712,7 +737,7 @@
 
     /** What a draft says: its rules and its settings, and nothing about when it was written. */
     function documentBody(source) {
-      const open = { ...OPEN_RULE, allowed: new Set(CAPABILITY_ORDER) };
+      const open = { ...OPEN_RULE, allowed: new Set(CAPABILITY_ORDER), ask: new Set() };
       const rules = source.rules.length || !source.open ? source.rules : [open];
       const usedIds = new Set();
       let maxSuffix = 0;
@@ -742,6 +767,8 @@
             hosts,
             allowed: CAPABILITY_ORDER.filter((capability) => rule.allowed.has(capability))
           };
+          const ask = CAPABILITY_ORDER.filter((capability) => rule.ask?.has(capability));
+          if (ask.length) grant.ask = ask;
           if (rule.description.trim()) grant.description = rule.description.trim();
           return grant;
         }),
@@ -760,8 +787,9 @@
       const body = documentBody(draft);
       const user = applied?.layers?.find((layer) => layer.kind === "user");
       const unchanged = Boolean(user) && JSON.stringify(body) === JSON.stringify(documentBody(draftFrom(applied)));
+      const schema = body.grants.some((grant) => Array.isArray(grant.ask) && grant.ask.length > 0) ? 5 : 4;
       return JSON.stringify({
-        schema: 4,
+        schema,
         name: draft.name || "Your rules",
         version: unchanged ? user.version : new Date().toISOString().slice(0, 10),
         grants: body.grants,
@@ -799,7 +827,8 @@
       const header = card?.querySelector?.(".rule-sentence");
       if (header) {
         const capabilities = CAPABILITY_ORDER.filter((capability) => rule.allowed.has(capability));
-        header.innerHTML = sentenceFor(splitHosts(rule.hosts), splitHosts(rule.deny), capabilities);
+        const askCapabilities = CAPABILITY_ORDER.filter((capability) => rule.ask.has(capability));
+        header.innerHTML = sentenceFor(splitHosts(rule.hosts), splitHosts(rule.deny), capabilities, askCapabilities);
       }
       if (field === "hosts" || field === "deny") {
         for (let i = 0; i < draft.rules.length; i += 1) refreshRuleHints(i);
@@ -841,9 +870,31 @@
     }
 
     function toggleCapability(index, capability, on) {
-      if (!draft?.rules[index]) return;
-      if (on) draft.rules[index].allowed.add(capability);
-      else draft.rules[index].allowed.delete(capability);
+      const rule = draft?.rules[index];
+      if (!rule) return;
+      if (on) {
+        rule.allowed.add(capability);
+        rule.ask.delete(capability);
+      } else {
+        rule.allowed.delete(capability);
+        rule.ask.delete(capability);
+      }
+      draft.dirty = true;
+      renderRules();
+    }
+
+    function toggleCapabilityMode(index, capability) {
+      const rule = draft?.rules[index];
+      if (!rule) return;
+      if (rule.allowed.has(capability)) {
+        rule.allowed.delete(capability);
+        rule.ask.add(capability);
+      } else if (rule.ask.has(capability)) {
+        rule.ask.delete(capability);
+        rule.allowed.add(capability);
+      } else {
+        return;
+      }
       draft.dirty = true;
       renderRules();
     }
@@ -873,7 +924,8 @@
         hosts: seed || "",
         deny: "",
         description: "",
-        allowed: new Set(["read"])
+        allowed: new Set(["read"]),
+        ask: new Set()
       });
       draft.dirty = true;
       // A rule you just asked for opens on its own; anything else is a second click for nothing.
@@ -936,7 +988,7 @@
     }
 
     return Object.freeze({
-      policy, policyAccess, draftDocument, draftIsDirty, editRule, toggleCapability, ruleAction, addRule, toggleRule,
+      policy, policyAccess, draftDocument, draftIsDirty, editRule, toggleCapability, toggleCapabilityMode, ruleAction, addRule, toggleRule,
       setPermission, setChoice, setSacred, discardDraft, renderRules, previewResult, previewCleared, editorStatus
     });
   }

@@ -264,3 +264,34 @@ test("a settled action adds to the recorded count past the list's length, up to 
   store.applyChange({ seq: 4, change: { kind: "operation_settled", record: settled } });
   assert.equal(store.snapshot().history.length, Words.HISTORY_HELD, "no more than the service holds");
 });
+
+test("status_changed updates pending_approvals on the live snapshot", () => {
+  const { store, kinds } = recording();
+  store.applySnapshot({ ...snapshotAt(1), pending_approvals: [] }, true);
+  kinds.length = 0;
+
+  const pending = [{
+    id: "approval_1",
+    workspace: "w1",
+    agent: "Claude Code",
+    host: "bank.example",
+    tool: "browser_fill_form",
+    summary: "Fill form fields on bank.example",
+    capabilities: ["write"],
+    is_credential: false,
+    created_at_ms: 100,
+    expires_at_ms: 60100
+  }];
+  assert.equal(store.applyChange({
+    seq: 2,
+    change: { kind: "status_changed", status: { ...status, pending_approvals: pending } }
+  }), "applied");
+  assert.deepEqual(store.snapshot().pending_approvals, pending);
+  assert.ok(kinds.includes(Store.CHANGE.Collections));
+
+  assert.equal(store.applyChange({
+    seq: 3,
+    change: { kind: "status_changed", status }
+  }), "applied");
+  assert.deepEqual(store.snapshot().pending_approvals, []);
+});

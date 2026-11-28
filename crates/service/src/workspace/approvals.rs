@@ -123,12 +123,27 @@ struct BrokerState {
     session_grants: HashMap<SessionGrantKey, Instant>,
 }
 
-#[derive(Debug, Default)]
+type UiProbe = Arc<dyn Fn() -> bool + Send + Sync>;
+type ChangeHook = Arc<dyn Fn() + Send + Sync>;
+
+#[derive(Default)]
 struct BrokerInner {
     state: Mutex<BrokerState>,
     changed: Condvar,
     ui_attached: AtomicBool,
     listeners: AtomicUsize,
+    ui_probe: Mutex<Option<UiProbe>>,
+    on_change: Mutex<Option<ChangeHook>>,
+}
+
+impl std::fmt::Debug for BrokerInner {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("BrokerInner")
+            .field("ui_attached", &self.ui_attached.load(Ordering::Relaxed))
+            .field("listeners", &self.listeners.load(Ordering::Relaxed))
+            .finish_non_exhaustive()
+    }
 }
 
 /// Thread-safe broker coordinating interactive step-up approvals across callers and UI surfaces.
@@ -138,6 +153,12 @@ pub struct ApprovalBroker {
 }
 
 impl ApprovalBroker {
+    /// Construct an empty broker with no interactive listeners attached.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
     /// Record whether the primary desktop/workbench UI surface is attached.
     ///
     /// When zero interactive listeners remain attached, waiting or newly arriving approval requests
@@ -145,6 +166,27 @@ impl ApprovalBroker {
     pub fn set_ui_attached(&self, attached: bool) {
         self.inner.ui_attached.store(attached, Ordering::Release);
         self.inner.changed.notify_all();
+    }
+
+    /// Attach a dynamic probe reporting whether an interactive UI surface is attached.
+    pub fn attach_ui_probe(&self, probe: UiProbe) {
+        *lock(&self.inner.ui_probe) = Some(probe);
+        self.inner.changed.notify_all();
+    }
+
+    /// Register a callback notified whenever the set of pending approvals changes.
+    pub fn on_change(&self, hook: ChangeHook) {
+        *lock(&self.inner.on_change) = Some(hook);
+    }
+
+    /// Whether a desktop/workbench UI surface is currently attached (statically or via probe).
+    #[must_use]
+    pub fn is_ui_attached(&self) -> bool {
+        if self.inner.ui_attached.load(Ordering::Acquire) {
+            return true;
+        }
+        let probe = lock(&self.inner.ui_probe).clone();
+        probe.is_some_and(|probe| probe())
     }
 
     /// Register an additional interactive listener (such as an active extension popup).
@@ -167,8 +209,14 @@ impl ApprovalBroker {
     /// Whether at least one interactive UI or popup listener is currently attached.
     #[must_use]
     pub fn has_interactive_listener(&self) -> bool {
-        self.inner.ui_attached.load(Ordering::Acquire)
-            || self.inner.listeners.load(Ordering::Acquire) > 0
+        self.is_ui_attached() || self.inner.listeners.load(Ordering::Acquire) > 0
+    }
+
+    fn notify_change(&self) {
+        let hook = lock(&self.inner.on_change).clone();
+        if let Some(hook) = hook {
+            hook();
+        }
     }
 
     /// Request interactive step-up confirmation, blocking until resolved, cancelled, or timed out.
@@ -231,8 +279,11 @@ impl ApprovalBroker {
             key,
             choice: None,
         });
+        drop(state);
+        self.notify_change();
 
         let deadline = now_instant + timeout;
+        let mut state = lock(&self.inner.state);
         loop {
             if let Some(pos) = state
                 .pending
@@ -241,15 +292,21 @@ impl ApprovalBroker {
             {
                 if let Some(choice) = state.pending[pos].choice {
                     state.pending.remove(pos);
+                    drop(state);
+                    self.notify_change();
                     return choice;
                 }
                 if !self.has_interactive_listener() || cancelled() {
                     state.pending.remove(pos);
+                    drop(state);
+                    self.notify_change();
                     return ApprovalChoice::Deny;
                 }
                 let now = Instant::now();
                 if now >= deadline {
                     state.pending.remove(pos);
+                    drop(state);
+                    self.notify_change();
                     return ApprovalChoice::Deny;
                 }
                 let wait = deadline
@@ -285,7 +342,14 @@ impl ApprovalBroker {
                 .insert(key, Instant::now() + SESSION_APPROVAL_TTL);
         }
         self.inner.changed.notify_all();
+        drop(state);
+        self.notify_change();
         true
+    }
+
+    /// Alias for [`Self::resolve`] used by workbench and IPC callers.
+    pub fn decide(&self, id: &str, choice: ApprovalChoice) -> bool {
+        self.resolve(id, choice)
     }
 
     /// Return all currently waiting, unexpired approval requests.

@@ -2,11 +2,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { frameIdOf, loaderIdOf } from "./peers.mjs";
 import {
-  DIAGNOSTICS_DIRECTORY, EVIDENCE_PROGRAMS_FILE, EVIDENCE_VARIABLE, JourneyHome, decodeFrames, encodeFrame, fnv1a32, goodbyeIn, homeHash, pipeName, role, vocabulary
+  DIAGNOSTICS_DIRECTORY, EVIDENCE_PROGRAMS_FILE, EVIDENCE_VARIABLE, JourneyHome, decodeFrames, encodeFrame, fnv1a32, goodbyeIn, homeHash, journeyScratchRoot, pipeName, role, vocabulary
 } from "./home.mjs";
 
 const example = vocabulary.endpoint.windows.example;
@@ -60,7 +59,7 @@ test("the synthetic browser mints ids in the browser's alphabet", () => {
 });
 
 test("cleanup keeps each program's exit and output as evidence, then removes the home", async () => {
-  const evidence = mkdtempSync(join(tmpdir(), "ghostlight-evidence-test-"));
+  const evidence = mkdtempSync(join(journeyScratchRoot(), "ghostlight-evidence-test-"));
   const earlier = process.env[EVIDENCE_VARIABLE];
   process.env[EVIDENCE_VARIABLE] = evidence;
   const home = new JourneyHome({ label: "evidence-test" });

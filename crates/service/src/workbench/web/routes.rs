@@ -28,6 +28,7 @@ use crate::workbench::{
     PolicyWriteError, RuntimeSource, WorkbenchDestination, WorkbenchRuntimeIntent,
     POLICY_DOCUMENT_LIMIT,
 };
+use crate::workspace::approvals::ApprovalChoice;
 
 /// The prefix of every route that carries data or takes a change.
 const API_PREFIX: &str = "/api/";
@@ -113,6 +114,7 @@ enum Api {
     Quit,
     CheckUpdate,
     InstallUpdate,
+    DecideApproval,
 }
 
 /// What a route does, which decides whom it answers: a read answers every context that receives
@@ -147,7 +149,7 @@ const fn route(api: Api, method: Method, path: &'static str, does: Does, body_ca
 }
 
 /// The closed table. Anything not here is not served.
-static ROUTES: [Route; 23] = [
+static ROUTES: [Route; 24] = [
     route(Api::Context, Method::Get, "/api/context", Does::Read, 0),
     route(Api::Snapshot, Method::Get, "/api/snapshot", Does::Read, 0),
     route(Api::Events, Method::Get, "/api/events", Does::Read, 0),
@@ -283,6 +285,13 @@ static ROUTES: [Route; 23] = [
         Method::Post,
         "/api/update/install",
         Does::Act(WebAct::InstallUpdate),
+        SMALL_BODY,
+    ),
+    route(
+        Api::DecideApproval,
+        Method::Post,
+        "/api/approvals/decide",
+        Does::Act(WebAct::DecideApproval),
         SMALL_BODY,
     ),
 ];
@@ -742,6 +751,7 @@ fn api(
         Api::Quit => quit(shared, &body),
         Api::CheckUpdate => check_update(shared, &body),
         Api::InstallUpdate => install_update(shared, &body),
+        Api::DecideApproval => acted(shared, decide_approval(shared, &body)),
     };
     drop(preview_permit);
     response
@@ -863,6 +873,13 @@ struct OpenArguments {
 #[serde(deny_unknown_fields)]
 struct LocateArguments {
     id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DecideApprovalArguments {
+    id: String,
+    choice: ApprovalChoice,
 }
 
 /// The query key that names the parts a snapshot should hold.
@@ -1248,4 +1265,16 @@ fn locate(shared: &Shared, projection: &Projection, body: &[u8]) -> Response {
         Ok(None) => json_response(Status::Ok, &Value::Null),
         Err(error) => refused(&error.to_string()),
     }
+}
+
+/// Record a human decision for a pending step-up approval prompt.
+fn decide_approval(shared: &Shared, body: &[u8]) -> Response {
+    let arguments: DecideApprovalArguments = match decode(body) {
+        Ok(arguments) => arguments,
+        Err(response) => return response,
+    };
+    let decided = shared
+        .facade
+        .decide_approval(&arguments.id, arguments.choice);
+    json_response(Status::Ok, &json!({ "decided": decided }))
 }

@@ -435,6 +435,14 @@ impl ServiceHost {
             workspaces.clone(),
             browser_port.clone(),
         );
+        workbench.attach_approvals(Arc::clone(executor.approvals()));
+        {
+            let shells = quit.shells();
+            let ui_workbench = workbench.clone();
+            executor.approvals().attach_ui_probe(Arc::new(move || {
+                shells.has_attached() || ui_workbench.has_control_ui()
+            }));
+        }
         let ending: presence::Ending = {
             let quit = quit.clone();
             Arc::new(move || quit.drain.is_quitting())

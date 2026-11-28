@@ -184,6 +184,8 @@ impl PendingWorkbench {
         facade.attach_events(Arc::clone(&events) as Arc<dyn WorkbenchEventSink>);
         let events_probe = Arc::clone(&events);
         facade.attach_sse_probe(Arc::new(move || events_probe.has_subscribers()));
+        let control_probe = Arc::clone(&events);
+        facade.attach_control_sse_probe(Arc::new(move || control_probe.has_control_subscribers()));
         let mut random = Zeroizing::new([0_u8; BEARER_BYTES]);
         getrandom::getrandom(&mut *random).expect("the operating system supplies random bytes");
         let bearer =

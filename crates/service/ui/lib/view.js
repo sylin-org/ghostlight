@@ -19,7 +19,7 @@
     LOAD_FAILED, TRY_AGAIN, CONTINUE_LABEL, RECONNECTING, leftOutCount, KIND_GLYPHS, GLYPH, SYMBOL_GLYPHS,
     symbolMarkup, INTAKE, INTAKE_MARK, toolWords, GLANCE, GLANCE_CARD_LINES, CARD, browserChipTitle, agentsCount,
     browsersCount, tabsCount, sessionsCount, andMore, sessionLine, FEED_LIMIT, HIT_KIND, SEARCH_FOUND_NOTHING,
-    searchAll, CHEVRON
+    searchAll, CHEVRON, CAPABILITY_CLASS, APPROVAL
   } = globalThis.GhostlightWords;
   const { settledMs, isRunning, isPending, isUnsettled, isBlocked } = globalThis.GhostlightEntries;
   const { ACT, OPENER_SERVICE } = globalThis.GhostlightTransport;
@@ -949,6 +949,7 @@
       chip(told);
       el["refresh-integrations"].hidden = !can(ACT.rescan);
       el["setup-integrations"].hidden = !can(ACT.setupAll) || el["setup-integrations"].dataset.actionable !== "true";
+      approvals(lastApprovals);
       policyAccess();
     }
 
@@ -957,6 +958,7 @@
       access = told;
       closedMode = true;
       chip(told);
+      approvals([]);
       for (const panel of DATA_PANELS) {
         el[panel.line].textContent = told.sentence;
         el[panel.line].hidden = false;
@@ -1183,13 +1185,64 @@
 
     // Policy: the compiled rules and the draft the editor holds, in policy-view.js.
     const {
-      policy, policyAccess, draftDocument, draftIsDirty, editRule, toggleCapability, ruleAction, addRule, toggleRule,
+      policy, policyAccess, draftDocument, draftIsDirty, editRule, toggleCapability, toggleCapabilityMode, ruleAction, addRule, toggleRule,
       setPermission, setChoice, setSacred, discardDraft, renderRules, previewResult, previewCleared, editorStatus
     } = globalThis.GhostlightPolicyView.create({ el, can, continueMarkup, drawnOnce });
+
+    let lastApprovals = [];
+
+    /** Render pending interactive step-up approvals for control screens, or clear when empty/disallowed. */
+    function approvals(items) {
+      lastApprovals = Array.isArray(items) ? items : [];
+      const banner = el["approval-banner"];
+      if (!banner) return;
+      if (closedMode || !can(ACT.decideApproval) || !lastApprovals.length) {
+        if (painted["approval-banner"] !== "") {
+          painted["approval-banner"] = "";
+          banner.hidden = true;
+          banner.innerHTML = "";
+        }
+        return;
+      }
+      ifChanged("approval-banner", lastApprovals, () => {
+        banner.hidden = false;
+        banner.innerHTML = lastApprovals.map((item) => {
+          const caps = (item.capabilities ?? []).map((cap) => {
+            const tone = CAPABILITY_CLASS[cap] ?? CAPABILITY_CLASS.read;
+            return `<span class="approval-cap ${tone}">${escapeHtml(words(cap))}</span>`;
+          }).join("");
+          const where = item.host ? ` ${escapeHtml(APPROVAL.onSite(item.host))}` : "";
+          const agent = item.agent ? `<span class="approval-agent">${escapeHtml(item.agent)}</span>` : "";
+          const cred = item.is_credential
+            ? `<span class="approval-credential">${escapeHtml(APPROVAL.credentialNote)}</span>`
+            : "";
+          const summary = item.summary
+            ? `<p class="approval-summary">${escapeHtml(item.summary)}</p>`
+            : "";
+          const id = escapeHtml(item.id);
+          return `<article class="approval-card" data-approval-card="${id}">`
+            + `<div class="approval-body">`
+            + `<div class="approval-head">`
+            + `<span class="approval-kicker">${escapeHtml(APPROVAL.heading)}</span>`
+            + `${agent}${cred}`
+            + `</div>`
+            + `<p class="approval-title"><strong>${escapeHtml(toolWords(item.tool))}</strong>${where}</p>`
+            + (caps ? `<div class="approval-caps">${caps}</div>` : "")
+            + summary
+            + `</div>`
+            + `<div class="approval-actions">`
+            + `<button class="primary-button" type="button" data-approval-id="${id}" data-approval-choice="allow_once">${escapeHtml(APPROVAL.allowOnce)}</button>`
+            + `<button class="ghost-button" type="button" data-approval-id="${id}" data-approval-choice="allow_session">${escapeHtml(APPROVAL.allowSession)}</button>`
+            + `<button class="danger-button" type="button" data-approval-id="${id}" data-approval-choice="deny">${escapeHtml(APPROVAL.deny)}</button>`
+            + `</div></article>`;
+        }).join("");
+      });
+    }
 
     /** Repaint a section only when its own facts changed, so a safety pull never rewrites a
      * surface the user is pointing at. */
     function collections(snapshot, pending) {
+      approvals(snapshot.pending_approvals ?? []);
       attempt("painting history health", () => {
         el["audit-health"].textContent = snapshot.audit_notice ?? "";
         el["audit-health"].hidden = !snapshot.audit_notice;
@@ -1541,7 +1594,7 @@
       context, closed, chip, reconnecting, leaving,
       band, collections, navigate, writeAddress, showing: () => current, showingSection: () => currentSection, toast,
       showAgent, showGlanceAgent,
-      policy, draftDocument, draftIsDirty, editRule, toggleCapability, ruleAction, addRule, toggleRule,
+      policy, draftDocument, draftIsDirty, editRule, toggleCapability, toggleCapabilityMode, ruleAction, addRule, toggleRule,
       setPermission, setChoice, setSacred,
       discardDraft, renderRules, previewResult, previewCleared, editorStatus,
       loadFailed, loaded,

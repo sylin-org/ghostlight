@@ -727,6 +727,22 @@ async function handleHarnessAction(button) {
   }
 }
 
+async function decideApproval(button) {
+  const id = button.dataset.approvalId;
+  const choice = button.dataset.approvalChoice;
+  if (!id || !choice) return;
+  const card = button.closest("[data-approval-card]");
+  const buttons = card ? [...card.querySelectorAll("[data-approval-choice]")] : [button];
+  for (const item of buttons) item.disabled = true;
+  try {
+    const result = await transport.decideApproval(id, choice);
+    await settled(result);
+  } catch (error) {
+    for (const item of buttons) item.disabled = false;
+    sayFailure(error);
+  }
+}
+
 /** Look for the agents again from a Re-check, in the page heading or inside the Integrations pane. */
 async function recheckFrom(button) {
   if (button.disabled) return;
@@ -974,8 +990,18 @@ function wire() {
   const STOP = true;
   const CLICKS = [
     ["[data-confirm]", (node) => (view.answerConfirmation(node.dataset.confirm === "accept") ? STOP : undefined)],
+    ["[data-approval-choice]", (node) => {
+      if (node.disabled) return undefined;
+      decideApproval(node);
+      return STOP;
+    }],
     ["[data-view]", (node) => { go(node.dataset.view); }],
     ["[data-settings-section]", (node) => { go("settings", node.dataset.settingsSection); }],
+    ["[data-capability-mode]", (node) => {
+      if (node.disabled) return undefined;
+      view.toggleCapabilityMode(Number(node.dataset.rule), node.dataset.capabilityMode);
+      return STOP;
+    }],
     ["[data-rule-action]", (node) => {
       if (node.disabled) return undefined;
       view.ruleAction(Number(node.dataset.rule), node.dataset.ruleAction);

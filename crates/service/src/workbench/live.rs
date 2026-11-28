@@ -59,6 +59,7 @@ use crate::language::setup::{SetupAction, SetupView};
 use crate::language::workbench::{self as words, ConnectionCounts};
 use crate::provenance::ConnectionDetails;
 use crate::sync::lock;
+use crate::workspace::approvals::{ApprovalBroker, PendingApproval};
 use crate::workspace::WorkspaceStore;
 
 /// What one look at the service says, gathered once so every part built from it agrees.
@@ -94,6 +95,8 @@ pub(super) struct Gathered {
     pub enforced: Arc<AuthoritySnapshot>,
     /// The one aggregate answer.
     pub readiness: ReadinessSummary,
+    /// Interactive step-up approvals currently waiting on a human choice.
+    pub pending_approvals: Vec<PendingApproval>,
 }
 
 impl Gathered {
@@ -368,7 +371,9 @@ pub(super) struct Live {
     browser: Arc<dyn BrowserPort>,
     diagnostics: Arc<DiagnosticsHub>,
     diagnostics_cache: Mutex<CachedDiagnostics>,
+    approvals: Arc<Mutex<Arc<ApprovalBroker>>>,
     sse_probe: Mutex<Option<SseProbe>>,
+    control_sse_probe: Mutex<Option<SseProbe>>,
     web: Arc<OnceLock<WebFacts>>,
     started_at_ms: u64,
     published: Mutex<Published>,
@@ -386,12 +391,17 @@ impl Live {
     /// that every change of work or of saving health refreshes them.
     ///
     /// The projection holds only a weak reference, so dropping the facade drops this.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the live workbench reads one parameter per domain owner it projects"
+    )]
     pub fn new(
         projection: &WorkbenchProjection,
         workspaces: WorkspaceStore,
         governance: GovernanceFacade,
         browser: Arc<dyn BrowserPort>,
         diagnostics: Arc<DiagnosticsHub>,
+        approvals: Arc<Mutex<Arc<ApprovalBroker>>>,
         web: Arc<OnceLock<WebFacts>>,
         harnesses: HarnessRegistry,
     ) -> Arc<Self> {
@@ -422,7 +432,9 @@ impl Live {
             browser,
             diagnostics,
             diagnostics_cache: Mutex::new(initial_diagnostics),
+            approvals,
             sse_probe: Mutex::new(None),
+            control_sse_probe: Mutex::new(None),
             web,
             started_at_ms: super::unix_ms(),
             published: Mutex::default(),
@@ -536,6 +548,7 @@ impl Live {
             agents_on_mcp: agents_on(IntakeChannel::Mcp),
             agents_on_cli: agents_on(IntakeChannel::Cli),
         });
+        let pending_approvals = Arc::clone(&lock(&self.approvals)).pending();
         Gathered {
             runtime_note: self.runtime_note(runtime_state),
             policy: published.chip().clone(),
@@ -552,6 +565,7 @@ impl Live {
             audit_required,
             enforced,
             readiness,
+            pending_approvals,
         }
     }
 
@@ -576,6 +590,7 @@ impl Live {
                 organization: OrganizationView::of(gathered.enforced.organization()),
             },
             runtime_note: gathered.runtime_note.clone(),
+            pending_approvals: gathered.pending_approvals.clone(),
         }
     }
 
@@ -607,6 +622,18 @@ impl Live {
     /// Attach a probe reporting whether at least one SSE client stream is currently open.
     pub fn attach_sse_probe(&self, probe: SseProbe) {
         *lock(&self.sse_probe) = Some(probe);
+    }
+
+    /// Attach a probe reporting whether at least one control-context SSE stream is open.
+    pub fn attach_control_sse_probe(&self, probe: SseProbe) {
+        *lock(&self.control_sse_probe) = Some(probe);
+    }
+
+    /// Whether at least one control-context SSE subscriber is currently connected.
+    pub fn has_control_ui(&self) -> bool {
+        lock(&self.control_sse_probe)
+            .as_ref()
+            .is_some_and(|probe| probe())
     }
 
     /// Update the cached diagnostics report after an explicit toggle, prune, or notification.

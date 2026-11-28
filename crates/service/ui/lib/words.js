@@ -787,6 +787,18 @@
     execute: "cap-execute"
   };
 
+  /**
+   * Copy for interactive step-up approval prompts surfaced above the active view.
+   */
+  const APPROVAL = Object.freeze({
+    heading: "Approval required",
+    allowOnce: "Allow once",
+    allowSession: "Allow 15m",
+    deny: "Deny",
+    credentialNote: "Credential entry",
+    onSite: (host) => (host ? `on ${host}` : "")
+  });
+
   /* ------------------------------ formatting ------------------------------ */
 
   function escapeHtml(value) {
@@ -1239,7 +1251,7 @@
     removeNote, removeLabel, confirmRemovalWords, confirmFixWords,
     GLYPHS, GLYPH, SYMBOL_GLYPHS, SYMBOL_SIZES, ICON_ATTRIBUTE, symbolMarkup, symbolAbout, KIND_GLYPHS, EFFECT_STORY, READINESS_NOTE, readinessNeedsAttention,
     DESTINATIONS, glyphFor, capabilitiesOf, capabilityWord, capabilityClass, capabilityLabel, capabilitiesSaid, stepsUsed,
-    CAPABILITY_ORDER, CAPABILITY_WORDS,
+    CAPABILITY_ORDER, CAPABILITY_WORDS, CAPABILITY_CLASS, APPROVAL,
     CAPABILITY_BADGE, CAPABILITY_TONE, SETTING_GROUPS, SACRED_KEY, settingWords, settingLimits,
     OPEN_RULE, OPEN_RULE_NOTE, NO_RULES_LEFT, NO_RULES,
     validHostPattern, hostReadback, patternCovers,

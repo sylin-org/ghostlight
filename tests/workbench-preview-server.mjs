@@ -893,7 +893,8 @@ window.__GHOSTLIGHT_POLICY__ = ${JSON.stringify(policyFor(choice.scene))};
       // The window's own context: every act is available, so the page draws all of it.
       const acts = ["search", "check_policy", "rescan", "continue_in_window", "hold", "resume",
         "start_session", "end_session", "apply_policy", "remove_policy", "set_diagnostics", "set_watching",
-        "setup_all", "harness_act", "test_notification", "open", "reveal_diagnostics", "locate", "setup_act", "quit"];
+        "setup_all", "harness_act", "test_notification", "open", "reveal_diagnostics", "locate", "setup_act", "quit",
+        "decide_approval"];
       return {
         context: "control", word: "Shared",
         sentence: "Others on this computer can watch this view in a browser.",
@@ -963,6 +964,11 @@ window.__GHOSTLIGHT_POLICY__ = ${JSON.stringify(policyFor(choice.scene))};
       if (args.kind === "add_in_browser" || args.kind === "open_browser") setTimeout(() => setSetup("agent"), 4000);
       return preview.setup;
     }
+    if (command === "decide_approval") {
+      preview.pending_approvals = (preview.pending_approvals ?? []).filter((item) => item.id !== args.id);
+      publishLive();
+      return { decided: true };
+    }
     throw new Error("Unknown preview command " + command);
   };
 
@@ -985,7 +991,8 @@ window.__GHOSTLIGHT_POLICY__ = ${JSON.stringify(policyFor(choice.scene))};
     "POST /api/setup/act": "setup_act",
     "POST /api/notifications/test": "test_notification",
     "POST /api/window": "continue_in_window",
-    "POST /api/quit": "quit_ghostlight"
+    "POST /api/quit": "quit_ghostlight",
+    "POST /api/approvals/decide": "decide_approval"
   };
   const reply = (status, body) => new Response(body === undefined ? "" : JSON.stringify(body), {
     status, headers: { "content-type": "application/json" }

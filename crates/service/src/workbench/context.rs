@@ -115,11 +115,13 @@ pub enum WebAct {
     CheckUpdate,
     /// Install the newer release a check found (ADR-0206).
     InstallUpdate,
+    /// Respond to a pending interactive step-up approval prompt.
+    DecideApproval,
 }
 
 impl WebAct {
     /// Every act, in the order the context document lists them.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Search,
         Self::CheckPolicy,
         Self::Rescan,
@@ -142,6 +144,7 @@ impl WebAct {
         Self::Quit,
         Self::CheckUpdate,
         Self::InstallUpdate,
+        Self::DecideApproval,
     ];
 
     /// The key the page names this act by.
@@ -170,6 +173,7 @@ impl WebAct {
             Self::Quit => "quit",
             Self::CheckUpdate => "check_update",
             Self::InstallUpdate => "install_update",
+            Self::DecideApproval => "decide_approval",
         }
     }
 

@@ -23,6 +23,7 @@ use super::command_path::{CommandPath, CommandPathState, PATH_ENTRY_REGISTRATION
 use super::container::{AppContainer, Residence};
 use super::desktop_entry::DesktopIntegration;
 use super::layout::Layout;
+use super::macos_entry::MacOsLaunchAgent;
 use super::native_host::{NativeHostRegistry, NativeHostState, NATIVE_HOST_DIR_VARIABLE};
 use super::user_assets::UserAssets;
 #[cfg(windows)]
@@ -414,6 +415,13 @@ fn reconcile_platform(
         )),
         Ok(_) => {}
         Err(error) => report.failures.push(format!("Applications entry: {error}")),
+    }
+    match MacOsLaunchAgent::discover().install() {
+        Ok(result) if result.changed => report
+            .platform
+            .push(format!("launch agent: {}", result.report.state.label())),
+        Ok(_) => {}
+        Err(error) => report.failures.push(format!("Launch agent: {error}")),
     }
     reconcile_windows(layout, version, residence, report);
 }

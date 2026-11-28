@@ -75,6 +75,7 @@ use crate::language::outcome::Observed;
 use crate::language::readiness;
 use crate::language::workbench::{self as words, ConnectionCounts};
 use crate::sync::lock;
+use crate::workspace::approvals::{ApprovalBroker, ApprovalChoice, PendingApproval};
 use crate::workspace::WorkspaceStore;
 
 const HISTORY_LIMIT: usize = 500;
@@ -446,6 +447,7 @@ pub struct WorkbenchFacade {
     /// The agents' own icons, once the service attaches its cache.
     icons: Arc<OnceLock<IconCache>>,
     live: Arc<live::Live>,
+    approvals: Arc<Mutex<Arc<ApprovalBroker>>>,
     web: Arc<OnceLock<WebFacts>>,
     native_acts: Arc<Mutex<Option<Arc<dyn WorkbenchNativeActs>>>>,
     quit: Arc<Mutex<Option<Arc<dyn WorkbenchQuitPort>>>>,
@@ -490,12 +492,14 @@ impl WorkbenchFacade {
     ) -> Self {
         let web: Arc<OnceLock<WebFacts>> = Arc::default();
         let harnesses = HarnessRegistry::discover();
+        let approvals = Arc::new(Mutex::new(Arc::new(ApprovalBroker::new())));
         let live = live::Live::new(
             &projection,
             workspaces,
             governance.clone(),
             browser,
             Arc::clone(&diagnostics),
+            Arc::clone(&approvals),
             Arc::clone(&web),
             harnesses.clone(),
         );
@@ -506,6 +510,7 @@ impl WorkbenchFacade {
             harnesses,
             icons: Arc::default(),
             live,
+            approvals,
             web,
             native_acts: Arc::default(),
             quit: Arc::default(),
@@ -652,6 +657,40 @@ impl WorkbenchFacade {
 
     pub(super) fn attach_sse_probe(&self, probe: live::SseProbe) {
         self.live.attach_sse_probe(probe);
+    }
+
+    pub(super) fn attach_control_sse_probe(&self, probe: live::SseProbe) {
+        self.live.attach_control_sse_probe(probe);
+    }
+
+    /// Whether a control-context UI screen is currently subscribed over SSE.
+    #[must_use]
+    pub fn has_control_ui(&self) -> bool {
+        self.live.has_control_ui()
+    }
+
+    /// Attach the service's interactive step-up approval broker and refresh live parts when its
+    /// pending requests change.
+    pub fn attach_approvals(&self, approvals: Arc<ApprovalBroker>) {
+        *lock(&self.approvals) = Arc::clone(&approvals);
+        let live = Arc::downgrade(&self.live);
+        approvals.on_change(Arc::new(move || {
+            if let Some(live) = live.upgrade() {
+                live.refresh();
+            }
+        }));
+        self.refresh_live_parts();
+    }
+
+    /// Pending step-up approvals currently waiting on a human choice.
+    #[must_use]
+    pub fn pending_approvals(&self) -> Vec<PendingApproval> {
+        Arc::clone(&lock(&self.approvals)).pending()
+    }
+
+    /// Record a human decision for a pending step-up approval prompt.
+    pub fn decide_approval(&self, id: &str, choice: ApprovalChoice) -> bool {
+        Arc::clone(&lock(&self.approvals)).decide(id, choice)
     }
 
     /// Sequence number of the most recently published change.

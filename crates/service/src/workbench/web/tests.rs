@@ -454,6 +454,10 @@ fn act_call(act: WebAct) -> Call {
         WebAct::Quit => post("/api/quit", "{}"),
         WebAct::CheckUpdate => post("/api/update/check", "{}"),
         WebAct::InstallUpdate => post("/api/update/install", "{}"),
+        WebAct::DecideApproval => post(
+            "/api/approvals/decide",
+            r#"{"id":"approval_1","choice":"deny"}"#,
+        ),
     }
 }
 
@@ -1464,6 +1468,16 @@ fn every_route_takes_exactly_its_arguments_and_anything_else_changes_nothing() {
         r#"{"kind":"add_in_browser"}"#,
     ] {
         calls.push(post("/api/setup/act", body));
+    }
+    for body in [
+        "",
+        "[]",
+        "{}",
+        r#"{"id":"approval_1"}"#,
+        r#"{"id":"approval_1","choice":"always"}"#,
+        r#"{"id":"approval_1","choice":"deny","extra":1}"#,
+    ] {
+        calls.push(post("/api/approvals/decide", body));
     }
     calls.push(runtime("nonsense"));
 

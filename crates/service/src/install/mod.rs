@@ -4,7 +4,7 @@
 //! [`deployment`] installs a payload into the home's `bin`; [`reconcile`] then points every
 //! registration at `bin`: the browsers' native hosts ([`native_host`]), the agents' MCP
 //! configurations ([`harness`]), the command entry ([`command_path`]) and the platform entries
-//! ([`desktop_entry`], `windows_entry`). The entry rule ([`entry`]) decides what any `ghostlight`
+//! ([`desktop_entry`], [`macos_entry`], `windows_entry`). The entry rule ([`entry`]) decides what any `ghostlight`
 //! process does first. [`icons`] and [`apps`] find where each catalog agent's app is installed, for
 //! the window and for provenance. The shared mechanics live in their own modules: the home's names
 //! ([`layout`]), files ([`files`]), paths ([`paths`]), processes ([`processes`]) and the user's
@@ -25,6 +25,7 @@ pub mod harness;
 pub mod icons;
 pub mod last_browser;
 pub mod layout;
+pub mod macos_entry;
 pub mod native_host;
 mod packaged;
 pub mod paths;
