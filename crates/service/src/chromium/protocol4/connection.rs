@@ -155,6 +155,7 @@ pub(crate) fn attach(
         attended: hello.attended,
     })?;
     settle_control_state(port, &line, carried);
+    settle_popup_context(port, &line);
     let reading = Reading {
         reader,
         line: line.clone(),
@@ -182,6 +183,15 @@ fn settle_control_state(port: &RelayBrowserPort, line: &Line, carried: wire::Run
     let current = port.control_state();
     if wire::RuntimeControlState::from(*current) != carried {
         let _ = line.control_state(*current, Instant::now() + CONTROL_DELIVERY_TIMEOUT);
+    }
+}
+
+/// Send a newly registered connection the service's current popup context when any approval or
+/// session is active, so opening the popup right after reconnect renders current state.
+fn settle_popup_context(port: &RelayBrowserPort, line: &Line) {
+    let (pending, sessions) = port.wire_popup_context();
+    if pending.is_some() || !sessions.is_empty() {
+        let _ = line.popup_context(pending, sessions, Instant::now() + CONTROL_DELIVERY_TIMEOUT);
     }
 }
 
@@ -296,6 +306,29 @@ fn browser_event(event: wire::Event) -> Option<BrowserEvent> {
             control.map(|intent| BrowserEvent::RuntimeControlRequested { intent })
         }
         wire::Event::ShowRequested => Some(BrowserEvent::ShowRequested),
+        wire::Event::ApprovalDecided {
+            approval_id,
+            choice,
+        } => Some(BrowserEvent::ApprovalDecided {
+            approval_id,
+            choice,
+        }),
+        wire::Event::TabShared {
+            tab_id,
+            url,
+            title,
+            readiness,
+            workspace,
+        } => Some(BrowserEvent::TabShared {
+            tab: crate::chromium::PhysicalTab {
+                tab_id,
+                title,
+                url,
+                active: true,
+                readiness: readiness.into(),
+            },
+            workspace,
+        }),
         wire::Event::Attended | wire::Event::Unknown => None,
     }
 }

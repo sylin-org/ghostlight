@@ -17,7 +17,7 @@ mod frames;
 mod mirrors;
 mod primitives;
 
-pub use frames::{Assets, Event, Hello, Inbound, Outbound, Receipt};
+pub use frames::{Assets, Event, Hello, Inbound, Outbound, PopupApproval, PopupSession, Receipt};
 pub use mirrors::{
     ClickShape, Delivery, DiagnosticDetail, DiagnosticEntry, DiagnosticSource, Encoded,
     PresentationActivity, PresentationKind, Readiness, RecordingState, RecordingStopReason,

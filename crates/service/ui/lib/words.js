@@ -794,10 +794,43 @@
     heading: "Approval required",
     allowOnce: "Allow once",
     allowSession: "Allow 15m",
+    alwaysAllow: (host) => (host ? `Always allow on ${host}` : "Always allow"),
     deny: "Deny",
     credentialNote: "Credential entry",
     onSite: (host) => (host ? `on ${host}` : "")
   });
+
+  /** Canonical name and 1-click Schema 5 starter document for Co-Pilot Guardrails (ADR-0210). */
+  const CO_PILOT_GUARDRAILS_NAME = "Co-Pilot Guardrails";
+  const CONFIRM_GUARDRAILS = Object.freeze({
+    title: "Replace your rules with Co-Pilot Guardrails?",
+    detail: "Localhost stays open, ordinary websites allow reading and clicking, and form fills or page scripts ask first.",
+    action: "Apply preset"
+  });
+
+  function coPilotGuardrailsDocument(version) {
+    return JSON.stringify({
+      schema: 5,
+      name: CO_PILOT_GUARDRAILS_NAME,
+      version: String(version || new Date().toISOString().slice(0, 10)),
+      grants: [
+        {
+          id: "local-dev",
+          hosts: { allow: ["localhost", "127.0.0.1", "*.localhost"] },
+          allowed: ["read", "action", "write", "execute"],
+          description: "Allow full browser verification and interaction on local development servers."
+        },
+        {
+          id: "web-co-pilot",
+          hosts: { allow: ["*"] },
+          allowed: ["read", "action"],
+          ask: ["write", "execute"],
+          description: "Allow reading and navigation on websites; ask before form writes or page scripts."
+        }
+      ],
+      config: []
+    }, null, 2);
+  }
 
   /* ------------------------------ formatting ------------------------------ */
 
@@ -1252,6 +1285,7 @@
     GLYPHS, GLYPH, SYMBOL_GLYPHS, SYMBOL_SIZES, ICON_ATTRIBUTE, symbolMarkup, symbolAbout, KIND_GLYPHS, EFFECT_STORY, READINESS_NOTE, readinessNeedsAttention,
     DESTINATIONS, glyphFor, capabilitiesOf, capabilityWord, capabilityClass, capabilityLabel, capabilitiesSaid, stepsUsed,
     CAPABILITY_ORDER, CAPABILITY_WORDS, CAPABILITY_CLASS, APPROVAL,
+    CO_PILOT_GUARDRAILS_NAME, CONFIRM_GUARDRAILS, coPilotGuardrailsDocument,
     CAPABILITY_BADGE, CAPABILITY_TONE, SETTING_GROUPS, SACRED_KEY, settingWords, settingLimits,
     OPEN_RULE, OPEN_RULE_NOTE, NO_RULES_LEFT, NO_RULES,
     validHostPattern, hostReadback, patternCovers,

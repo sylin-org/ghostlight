@@ -15,13 +15,19 @@
       ],
       "properties": {
         "action": {
-          "description": "list: List this session's tabs (the default). focus: Bring the tab to the front. close: Close the tab.",
+          "description": "list: List session tabs (default). focus: Focus the tab. close: Close the tab. close_all: Close all session tabs. await_shared: Wait for a popup-shared tab.",
           "enum": [
             "list",
             "focus",
-            "close"
+            "close",
+            "close_all",
+            "await_shared"
           ],
           "type": "string"
+        },
+        "digest": {
+          "default": true,
+          "type": "boolean"
         },
         "tab": {
           "description": "From browser_tabs list.",

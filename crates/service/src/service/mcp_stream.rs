@@ -88,8 +88,14 @@ pub(super) fn serve_mcp(
     let attribution =
         Attribution::accepted(IntakeChannel::of_opening(requested.channel.as_deref()));
     let observation = context.sources.read(connection.peer_process_id());
+    let declared_scope = match &marker {
+        Some(SessionMarker::Declared { key }) => Some(key.as_str()),
+        _ => None,
+    };
     let accepted = Accepted {
-        attribution: attribution.observed(observation.as_ref()),
+        attribution: attribution
+            .observed(observation.as_ref())
+            .with_session_scope(declared_scope),
         marker,
     };
     let mut reader =

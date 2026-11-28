@@ -29,7 +29,13 @@
     const approvalSummary = byId("approval-summary");
     const allowOnceButton = byId("approval-allow-once");
     const allowSessionButton = byId("approval-allow-session");
+    const alwaysAllowButton = byId("approval-always-allow");
     const denyButton = byId("approval-deny");
+    const shareSection = byId("share");
+    const sharePicker = byId("share-picker");
+    const shareSessionLabel = byId("share-session-label");
+    const shareSessionSelect = byId("share-session");
+    const shareTabButton = byId("share-tab");
     const note = byId("note");
     const actions = byId("actions");
     const problem = byId("problem");
@@ -38,6 +44,7 @@
     const approvalButtons = [
       [allowOnceButton, APPROVAL_CHOICE.ALLOW_ONCE],
       [allowSessionButton, APPROVAL_CHOICE.ALLOW_SESSION],
+      [alwaysAllowButton, APPROVAL_CHOICE.ALWAYS_ALLOW],
       [denyButton, APPROVAL_CHOICE.DENY]
     ];
     const UNREACHABLE = Object.freeze({
@@ -47,7 +54,9 @@
       attached_tabs: 0,
       recording_tabs: 0,
       activity: [],
-      pending_approval: null
+      pending_approval: null,
+      sessions: [],
+      active_tab: null
     });
     let platform = null;
     let shortcut = null;
@@ -131,10 +140,42 @@
       if (!item) {
         approvalMeta.textContent = "";
         approvalSummary.textContent = "";
+        alwaysAllowButton.textContent = "";
+        alwaysAllowButton.hidden = true;
         return;
       }
       approvalMeta.textContent = [item.agent, item.host].filter(Boolean).join(" - ");
       approvalSummary.textContent = item.summary;
+      alwaysAllowButton.textContent = item.alwaysAllowLabel ?? "";
+      alwaysAllowButton.hidden = item.alwaysAllowLabel === null;
+    }
+    function renderShare(share) {
+      shareSection.hidden = share === null;
+      if (!share) {
+        sharePicker.hidden = true;
+        shareSessionSelect.replaceChildren();
+        return;
+      }
+      shareTabButton.textContent = share.label;
+      shareTabButton.disabled = share.disabled;
+      shareSessionLabel.textContent = share.sessionLabel;
+      const previous = shareSessionSelect.value;
+      shareSessionSelect.replaceChildren();
+      if (share.sessions.length > 1) {
+        sharePicker.hidden = false;
+        for (const option of share.sessions) {
+          const node = element("option", void 0, option.agent);
+          node.value = option.workspace;
+          shareSessionSelect.append(node);
+        }
+        if (share.sessions.some((entry) => entry.workspace === previous)) {
+          shareSessionSelect.value = previous;
+        } else if (share.defaultWorkspace) {
+          shareSessionSelect.value = share.defaultWorkspace;
+        }
+      } else {
+        sharePicker.hidden = true;
+      }
     }
     function renderActions(model) {
       actions.replaceChildren();
@@ -163,6 +204,7 @@
       settings.textContent = settingsAction?.label ?? "";
       settings.hidden = settingsAction === null;
       renderApproval(model.approval);
+      renderShare(model.share);
       renderActions(model);
     }
     async function refresh(force = false) {
@@ -186,6 +228,14 @@
           void send({ kind: MESSAGE.APPROVAL_DECISION, approval_id: pendingApprovalId, choice });
         });
       }
+      shareTabButton.addEventListener("click", () => {
+        shareTabButton.disabled = true;
+        const selectedWorkspace = !sharePicker.hidden && shareSessionSelect.value ? shareSessionSelect.value : void 0;
+        void send({
+          kind: MESSAGE.SHARE_TAB,
+          ...selectedWorkspace ? { workspace: selectedWorkspace } : {}
+        });
+      });
       show.addEventListener("click", () => {
         if (showAction) void send({ kind: showAction.kind });
       });

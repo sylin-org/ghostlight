@@ -274,15 +274,12 @@ fn tabs_schema() -> Value {
     union(
         vec![
             object(
-                vec![(
-                    "action",
-                    constant("list", "List this session's tabs (the default)."),
-                )],
+                vec![("action", constant("list", "List session tabs (default)."))],
                 vec![],
             ),
             object(
                 vec![
-                    ("action", constant("focus", "Bring the tab to the front.")),
+                    ("action", constant("focus", "Focus the tab.")),
                     ("tab", handle(HandleKind::Tab, "From browser_tabs list.")),
                 ],
                 vec!["action", "tab"],
@@ -290,9 +287,23 @@ fn tabs_schema() -> Value {
             object(
                 vec![
                     ("action", constant("close", "Close the tab.")),
-                    ("tab", handle(HandleKind::Tab, "From browser_tabs list.")),
+                    ("tab", handle(HandleKind::Tab, "")),
                 ],
                 vec!["action", "tab"],
+            ),
+            object(
+                vec![("action", constant("close_all", "Close all session tabs."))],
+                vec!["action"],
+            ),
+            object(
+                vec![
+                    (
+                        "action",
+                        constant("await_shared", "Wait for a popup-shared tab."),
+                    ),
+                    ("digest", boolean(true, "")),
+                ],
+                vec!["action"],
             ),
         ],
         vec![

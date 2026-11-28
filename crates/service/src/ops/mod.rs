@@ -559,6 +559,8 @@ impl ApplicationExecutor {
                 self.reload_page(context, lease, value.tab.as_deref(), value.bypass_cache)
             }
             Operation::CloseTab(value) => self.close_tab(context, lease, &value.tab),
+            Operation::CloseAllTabs(_) => self.close_all_tabs(context, lease),
+            Operation::AwaitSharedTab(value) => self.await_shared_tab(context, lease, value.digest),
             Operation::ReadPage(value) => self.read_page(context, lease, value),
             Operation::InspectPage(value) => self.inspect_page(context, lease, value),
             Operation::Find(value) => self.find(context, lease, value),
@@ -1820,9 +1822,11 @@ fn operation_requires_workspace_lease(operation: &Operation) -> bool {
 
 fn operation_activity(operation: &Operation) -> PresentationActivity {
     match operation {
-        Operation::ListTabs(_) | Operation::ActivateTab(_) | Operation::CloseTab(_) => {
-            PresentationActivity::Quiet
-        }
+        Operation::ListTabs(_)
+        | Operation::ActivateTab(_)
+        | Operation::CloseTab(_)
+        | Operation::CloseAllTabs(_) => PresentationActivity::Quiet,
+        Operation::AwaitSharedTab(_) => PresentationActivity::Wait,
         Operation::OpenPage(_)
         | Operation::NavigatePage(_)
         | Operation::NavigateHistory(_)

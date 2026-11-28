@@ -54,6 +54,11 @@ const EXIT_FAILED: i32 = 4;
 const EXIT_CANCELLED: i32 = 5;
 const EXIT_UNKNOWN: i32 = 6;
 
+/// Validation error message when `--session` is empty, over 64 chars, or contains characters
+/// outside `[A-Za-z0-9._-]`.
+pub(crate) const INVALID_SESSION_SCOPE: &str =
+    "--session must be 1..=64 ASCII characters in [A-Za-z0-9._-]";
+
 /// How a caller wants results rendered, and where bounded content should land.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Rendering {
@@ -64,6 +69,8 @@ pub struct Rendering {
     /// Without this an image is reported as omitted: a script asking for a capture wants a file,
     /// not a megabyte of base64 in its terminal.
     pub output: Option<PathBuf>,
+    /// Optional explicit user session scope (`--session <name>`), overriding `GHOSTLIGHT_SESSION`.
+    pub session: Option<String>,
 }
 
 /// What the caller asked the command line to do.
@@ -115,6 +122,22 @@ pub fn parse(arguments: &[String]) -> Result<Command> {
             other if other.starts_with("--output=") => {
                 rendering.output = Some(PathBuf::from(&other["--output=".len()..]));
             }
+            "--session" => {
+                let raw = remaining
+                    .next()
+                    .ok_or_else(|| anyhow!("--session needs a scope name"))?;
+                rendering.session = Some(
+                    crate::provenance::bounded_session_scope(raw)
+                        .ok_or_else(|| anyhow!(INVALID_SESSION_SCOPE))?,
+                );
+            }
+            other if other.starts_with("--session=") => {
+                let raw = &other["--session=".len()..];
+                rendering.session = Some(
+                    crate::provenance::bounded_session_scope(raw)
+                        .ok_or_else(|| anyhow!(INVALID_SESSION_SCOPE))?,
+                );
+            }
             other if other.starts_with("--") => {
                 return Err(anyhow!("unknown option {other}"));
             }
@@ -141,7 +164,7 @@ pub fn parse(arguments: &[String]) -> Result<Command> {
             rendering,
         }),
         [] => Err(anyhow!(
-            "ghostlight call <tool> [json] [--json] [--output <file>]"
+            "ghostlight call <tool> [json] [--session <name>] [--json] [--output <file>]"
         )),
         _ => Err(anyhow!("one tool and at most one JSON input per call")),
     }
@@ -149,7 +172,13 @@ pub fn parse(arguments: &[String]) -> Result<Command> {
 
 /// Run one command against the local service and return the process exit code.
 pub fn run(command: Command, out: &mut impl Write) -> i32 {
-    let mut client = match McpClient::connect(caller::marker()) {
+    let session = match &command {
+        Command::Call { rendering, .. } | Command::Batch { rendering } => {
+            rendering.session.as_deref()
+        }
+        Command::Catalog { .. } => None,
+    };
+    let mut client = match McpClient::connect(caller::marker_for(session)) {
         Ok(client) => client,
         Err(error) => return report_transport(&error),
     };
@@ -216,7 +245,8 @@ pub fn run(command: Command, out: &mut impl Write) -> i32 {
 
 /// Run one parsed first-class verb against the local service and return the process exit code.
 pub fn run_verb(call: &verbs::VerbCall, out: &mut impl Write) -> i32 {
-    let mut client = match McpClient::connect(caller::marker()) {
+    let mut client = match McpClient::connect(caller::marker_for(call.rendering.session.as_deref()))
+    {
         Ok(client) => client,
         Err(error) => return report_transport(&error),
     };
@@ -426,10 +456,24 @@ mod tests {
                     input: "{\"url\":\"x\"}".into(),
                     rendering: Rendering {
                         json: true,
-                        output: None
+                        output: None,
+                        session: None,
                     }
                 }
             );
+            assert_eq!(
+                parse(&arguments(&["browser_tabs", "--session", "docs-check",])).unwrap(),
+                Command::Call {
+                    tool: "browser_tabs".into(),
+                    input: "{}".into(),
+                    rendering: Rendering {
+                        json: false,
+                        output: None,
+                        session: Some("docs-check".into()),
+                    }
+                }
+            );
+            assert!(parse(&arguments(&["browser_tabs", "--session", "bad scope!"])).is_err());
             assert_eq!(
                 parse(&arguments(&["--catalog"])).unwrap(),
                 Command::Catalog { json: false }
@@ -450,7 +494,8 @@ mod tests {
                 Command::Batch {
                     rendering: Rendering {
                         json: true,
-                        output: Some(PathBuf::from("shot.jpg"))
+                        output: Some(PathBuf::from("shot.jpg")),
+                        session: None,
                     }
                 }
             );
@@ -461,7 +506,8 @@ mod tests {
                     input: "{}".into(),
                     rendering: Rendering {
                         json: false,
-                        output: Some(PathBuf::from("shot.jpg"))
+                        output: Some(PathBuf::from("shot.jpg")),
+                        session: None,
                     }
                 }
             );

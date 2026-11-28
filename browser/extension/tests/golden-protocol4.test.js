@@ -109,6 +109,13 @@ test("the vocabulary keeps every name and limit 2.0.0 shipped with", () => {
     assert.ok(key in vocabulary, `${key} was removed`);
     if (Array.isArray(value)) {
       for (const name of value) assert.ok(vocabulary[key].includes(name), `${key} lost ${name}`);
+    } else if (key === "frame_kinds") {
+      for (const [direction, kinds] of Object.entries(value)) {
+        assert.ok(Array.isArray(vocabulary.frame_kinds[direction]), `frame_kinds.${direction} was removed`);
+        for (const kind of kinds) {
+          assert.ok(vocabulary.frame_kinds[direction].includes(kind), `frame_kinds.${direction} lost ${kind}`);
+        }
+      }
     } else {
       assert.deepStrictEqual(vocabulary[key], value, `${key} changed`);
     }

@@ -22,6 +22,36 @@ Only `main` and `dev`, locally and on the remote (AGENTS.md, Branches). `main` h
 2.0.0 product and its public state (e789913b). `dev` holds all work toward the next release.
 Older branch heads are kept as `archive/` tags.
 
+## Landed on dev: co-pilot-3.1 (ADR-0210)
+
+Opened, implemented, verified, and deployed live on `dev` on 2026-11-28
+([ADR-0210](adr/0210-co-pilot-tab-lending-cli-scopes-and-progressive-trust.md)):
+
+- **Human-initiated tab lending and wake listener (`Decision 1`).** Added **Hand this tab to
+  Ghostlight** (with session selector when multiple sessions are open) in the MV3 extension popup
+  (`tabs.shareTab` + Protocol 4 `Event::TabShared`), workspace `preferred_tab` selection for
+  omitted-`tab` calls, and zero-polling `Condvar`-backed `browser_tabs` `action: "await_shared"`
+  (`ghostlight tabs wait` / `ghostlight tabs --wait-shared`).
+- **Named CLI session scopes (`Decision 2`).** Added `--session <name>` (`[A-Za-z0-9._-]{1,64}`)
+  across all 11 first-class CLI verbs and `ghostlight call` (taking precedence over
+  `GHOSTLIGHT_SESSION`), isolated `<ghost> Command line (<name>)` tab groups and `reuse_key`
+  bindings, `browser_tabs` `action: "close_all"` (`ghostlight tabs close-all`), and durable
+  `session_scope` attribution in `audit.jsonl`.
+- **Progressive trust and live Protocol 4 popup sync (`Decision 3`).** Added `ApprovalChoice::AlwaysAllow`
+  (`always_allow`) exact-host Schema 5 local user-policy persistence in both Workbench and the
+  extension popup (never offered for credentials, non-exact hosts, or org-managed `Ask`/`Deny`
+  ceilings), specificity-aware `allow` vs `ask` evaluation in `authority`, the 1-click **Use
+  Co-Pilot Guardrails** preset in Workbench, and live Protocol 4 `Outbound::PopupContext` +
+  `Event::ApprovalDecided` synchronization.
+- **Live UI verification skill (`Decision 4`).** Added `skills/ghostlight-verify/SKILL.md` (mirrored
+  to `packaging/plugin/ghostlight/skills/ghostlight-verify/SKILL.md`) and updated `ghostlight` and
+  `ghostlight-cli` skills.
+- **macOS validation note (`Decision 5`).** Automated macOS build and headless Relay 6 checks can
+  run legally on GitHub Actions `macos-15` Apple Silicon runners; interactive menu-bar
+  (`NSStatusItem`), `WKWebView` workbench, Arc/Brave/Dia profile checks, and Developer ID
+  notarization wait on physical Apple Silicon hardware (refurbished/used M-series Mac) rather than
+  emulation.
+
 ## Landed on dev: rebuild-3.0 + deep-3.0 (ADR-0209)
 
 Opened, built, deep-refactored, and verified live on `dev` on 2026-11-27

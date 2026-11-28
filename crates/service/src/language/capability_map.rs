@@ -56,6 +56,20 @@ const TABS_CLOSE: CapabilityVariant = variant(
     "Close one controlled tab.",
 );
 
+const TABS_CLOSE_ALL: CapabilityVariant = variant(
+    Tool::Tabs.name(),
+    Some("close_all"),
+    CapabilitySet::ACTION,
+    "Close every controlled tab in this workspace.",
+);
+
+const TABS_AWAIT_SHARED: CapabilityVariant = variant(
+    Tool::Tabs.name(),
+    Some("await_shared"),
+    CapabilitySet::EMPTY,
+    "Wait for the user to hand a browser tab to this workspace.",
+);
+
 const NAVIGATE: CapabilityVariant = variant(
     Tool::Navigate.name(),
     None,
@@ -299,6 +313,8 @@ pub const DIRECTORY: &[CapabilityVariant] = &[
     TABS_LIST,
     TABS_FOCUS,
     TABS_CLOSE,
+    TABS_CLOSE_ALL,
+    TABS_AWAIT_SHARED,
     NAVIGATE,
     HISTORY,
     WINDOW_ZOOM,
@@ -353,6 +369,8 @@ fn entry(operation: &Operation) -> &'static CapabilityVariant {
         Operation::ListTabs(_) => &TABS_LIST,
         Operation::ActivateTab(_) => &TABS_FOCUS,
         Operation::CloseTab(_) => &TABS_CLOSE,
+        Operation::CloseAllTabs(_) => &TABS_CLOSE_ALL,
+        Operation::AwaitSharedTab(_) => &TABS_AWAIT_SHARED,
         Operation::OpenPage(_) | Operation::NavigatePage(_) => &NAVIGATE,
         Operation::NavigateHistory(_) | Operation::ReloadPage(_) => &HISTORY,
         Operation::SetZoom(_) => &WINDOW_ZOOM,
@@ -449,6 +467,21 @@ mod tests {
                 Some("close"),
                 A,
                 vec![json!({"action":"close","tab":"tab_1"})],
+            ),
+            (
+                "browser_tabs",
+                Some("close_all"),
+                A,
+                vec![json!({"action":"close_all"})],
+            ),
+            (
+                "browser_tabs",
+                Some("await_shared"),
+                NONE,
+                vec![
+                    json!({"action":"await_shared"}),
+                    json!({"action":"await_shared","digest":false}),
+                ],
             ),
             (
                 "browser_navigate",

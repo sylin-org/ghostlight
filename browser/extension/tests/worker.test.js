@@ -1189,27 +1189,44 @@ test("connection diagnostics are for the popup only", async () => {
   } finally { worker.dispose(); }
 });
 
-test("pending_approval surfaces in ui_snapshot, clears on disconnect, and approval_decision forwards to the native port", async () => {
+test("popup_context, approval_decision, and share_tab sync over protocol 4 events and clear on disconnect", async () => {
   const worker = await boot();
   try {
     await worker.accept();
-    const pending = { id: "approval_7", agent: "Claude Code", host: "bank.example", summary: "Enter password" };
-    await worker.deliver({ kind: "pending_approval", approval: pending });
-    assert.deepEqual((await worker.ask({ kind: "ui_snapshot" })).value.pending_approval, pending);
+    const pending = {
+      id: "approval_7",
+      agent: "Claude Code",
+      host: "docs.example",
+      tool: "browser_click",
+      summary: "browser_click on docs.example",
+      capabilities: ["action"],
+      is_credential: false,
+      can_always_allow: true
+    };
+    const sessions = [{ workspace: "workspace_1", agent: "Claude Code", group_title: "\ud83d\udc7b Claude Code" }];
+    await worker.deliver({ kind: "popup_context", approval: pending, sessions });
+    const snap = (await worker.ask({ kind: "ui_snapshot" })).value;
+    assert.deepEqual(snap.pending_approval, pending);
+    assert.deepEqual(snap.sessions, sessions);
 
     const bad = await worker.ask({ kind: "approval_decision", approval_id: "approval_7", choice: "always" });
     assert.equal(bad.ok, false);
     assert.match(bad.error, /Unknown approval choice/);
 
-    const sent = await worker.ask({ kind: "approval_decision", approval_id: "approval_7", choice: "allow_once" });
+    const sent = await worker.ask({ kind: "approval_decision", approval_id: "approval_7", choice: "always_allow" });
     assert.deepEqual(sent, { ok: true, value: { queued: true } });
-    assert.deepEqual(worker.port.posted.at(-1), { kind: "approval_decision", approval_id: "approval_7", choice: "allow_once" });
+    assert.deepEqual(worker.port.posted.at(-1), {
+      kind: "event",
+      event: { event: "approval_decided", approval_id: "approval_7", choice: "always_allow" }
+    });
     assert.equal((await worker.ask({ kind: "ui_snapshot" })).value.pending_approval, null);
 
     await worker.deliver({ kind: "pending_approval", approval: pending });
     assert.deepEqual((await worker.ask({ kind: "ui_snapshot" })).value.pending_approval, pending);
     await worker.close("Native host has exited.");
-    assert.equal((await worker.ask({ kind: "ui_snapshot" })).value.pending_approval, null);
+    const cleared = (await worker.ask({ kind: "ui_snapshot" })).value;
+    assert.equal(cleared.pending_approval, null);
+    assert.deepEqual(cleared.sessions, []);
 
     const offline = await worker.ask({ kind: "approval_decision", approval_id: "approval_7", choice: "deny" });
     assert.equal(offline.ok, false);

@@ -1496,3 +1496,113 @@ fn schema_five_ask_tightens_allow_composes_across_layers_and_keeps_schema_four_l
         Verdict::Deny
     );
 }
+
+/// ADR-0210 Decision 3: the Co-Pilot Guardrails starter policy admits full local-dev capabilities
+/// while gating web `write`/`execute` behind `Ask`, and `grant_user_host_capabilities` (`AlwaysAllow`)
+/// persists an exact-host `Allow` grant that outranks wildcard `*` `Ask` without ever relaxing a
+/// managed organization `Ask` or `Deny` ceiling.
+#[test]
+fn co_pilot_guardrails_and_always_allow_grant_exact_hosts_without_relaxing_org_ceilings() {
+    use super::{co_pilot_guardrails_document, Verdict};
+
+    let user_file = temporary("guardrails-user");
+    let facade = GovernanceFacade::owning_user_policy(user_file.to_path_buf());
+    let doc = co_pilot_guardrails_document("2026-11-28");
+    facade
+        .apply_user_policy(&doc)
+        .expect("guardrails document parses and applies");
+
+    let initial = facade.snapshot();
+    for local_url in [
+        "http://localhost:3000/",
+        "http://127.0.0.1:5173/",
+        "https://app.localhost:8443/",
+    ] {
+        for cap in Capability::ALL {
+            assert_eq!(
+                initial.authorize_landing(cap, local_url).verdict,
+                Verdict::Allow,
+                "{cap:?} on {local_url}"
+            );
+        }
+    }
+    assert_eq!(
+        initial
+            .authorize_landing(Capability::Read, "https://github.com/sylin-org/ghostlight")
+            .verdict,
+        Verdict::Allow
+    );
+    assert_eq!(
+        initial
+            .authorize_landing(
+                Capability::Action,
+                "https://github.com/sylin-org/ghostlight"
+            )
+            .verdict,
+        Verdict::Allow
+    );
+    assert_eq!(
+        initial
+            .authorize_landing(Capability::Write, "https://github.com/sylin-org/ghostlight")
+            .verdict,
+        Verdict::Ask
+    );
+    assert_eq!(
+        initial
+            .authorize_landing(
+                Capability::Execute,
+                "https://github.com/sylin-org/ghostlight"
+            )
+            .verdict,
+        Verdict::Ask
+    );
+
+    assert!(facade.can_persist_host_grant("github.com", CapabilitySet::WRITE));
+    assert!(!facade.can_persist_host_grant("*.github.com", CapabilitySet::WRITE));
+    facade
+        .grant_user_host_capabilities("github.com", CapabilitySet::WRITE)
+        .expect("exact-host AlwaysAllow persists");
+
+    let updated = facade.snapshot();
+    assert_eq!(
+        updated
+            .authorize_landing(Capability::Write, "https://github.com/sylin-org/ghostlight")
+            .verdict,
+        Verdict::Allow,
+        "exact-host Allow outranks wildcard * Ask"
+    );
+    assert_eq!(
+        updated
+            .authorize_landing(
+                Capability::Execute,
+                "https://github.com/sylin-org/ghostlight"
+            )
+            .verdict,
+        Verdict::Ask,
+        "ungranted Ask capabilities stay Ask on github.com"
+    );
+    assert_eq!(
+        updated
+            .authorize_landing(Capability::Write, "https://other.example/")
+            .verdict,
+        Verdict::Ask,
+        "other websites remain Ask"
+    );
+
+    // Managed org Ask/Deny ceilings forbid persisting user-layer AlwaysAllow for those capabilities.
+    let org_policy = r#"{"schema":5,"name":"org","version":"1","grants":[{"id":"org-rule","hosts":{"allow":["*"]},"allowed":["read","action"],"ask":["write"]}]}"#;
+    let org_root = Scratch::named("guardrails-under-org");
+    let org_user_file = temporary("guardrails-user-under-org");
+    let under_org = GovernanceFacade::publishing(
+        PolicySources::owning(org_user_file.to_path_buf()),
+        Some(managed::ManagedAuthority::from_paths(
+            managed::ManagedPaths::signed(&org_root, org_policy),
+        )),
+    );
+    under_org.apply_user_policy(&doc).unwrap();
+    assert!(!under_org.can_persist_host_grant("github.com", CapabilitySet::WRITE));
+    assert!(!under_org.can_persist_host_grant("github.com", CapabilitySet::EXECUTE));
+    assert!(under_org
+        .grant_user_host_capabilities("github.com", CapabilitySet::WRITE)
+        .is_err());
+}

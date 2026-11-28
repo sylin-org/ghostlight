@@ -202,6 +202,10 @@ impl ApplicationExecutor {
             host_str.as_str()
         };
         let summary = format!("{} on {}", context.tool, host_or_local);
+        let can_always_allow = !host_str.is_empty()
+            && self
+                .governance
+                .can_persist_host_grant(&host_str, decision.ask_capabilities);
         let req = ApprovalRequest {
             workspace: context.workspace.as_str().to_owned(),
             agent: context.provenance.details().agent.name,
@@ -210,6 +214,7 @@ impl ApplicationExecutor {
             summary,
             capabilities: decision.ask_capabilities.iter().collect(),
             is_credential: false,
+            can_always_allow,
         };
         let budget = if interactive {
             context.deadline.saturating_duration_since(Instant::now())
@@ -220,7 +225,9 @@ impl ApplicationExecutor {
             .approvals
             .request_approval(req, budget, &|| context.cancellation.is_cancelled());
         match choice {
-            ApprovalChoice::AllowOnce | ApprovalChoice::AllowSession => {
+            ApprovalChoice::AllowOnce
+            | ApprovalChoice::AllowSession
+            | ApprovalChoice::AlwaysAllow => {
                 decision.allowed = true;
                 decision.verdict = Verdict::Allow;
                 decision.reason = ReasonCode::Permitted;

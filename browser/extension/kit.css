@@ -538,8 +538,16 @@ code.gl-inline { font: 0.9em var(--mono); color: var(--al); }
 .gl-pop__approval-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
 .gl-pop__approval-actions .gl-btn { width: auto; min-height: 32px; margin-top: 0; padding: 6px 8px;
   font-size: 12px; line-height: 1.2; white-space: nowrap; }
+.gl-pop__always-allow { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; }
 .gl-pop__deny { border-color: rgba(var(--danger-rgb), .35); color: var(--danger-soft); }
 .gl-pop__deny:hover { border-color: rgba(var(--danger-rgb), .65); color: var(--danger); }
+.gl-pop__share { margin-top: 14px; }
+.gl-pop__share > .gl-btn { margin-top: 0; }
+.gl-pop__share-picker + .gl-btn { margin-top: 8px; }
+.gl-pop__share-label { display: block; font-size: 11px; line-height: 1.3; color: var(--ink-3); margin-bottom: 4px; }
+.gl-pop__share-select { display: block; width: 100%; min-height: 34px; padding: 6px 10px;
+  border-radius: var(--r-2); border: 1px solid var(--line-2); background: var(--bg);
+  color: var(--ink); font: 400 var(--fs-small)/1.35 var(--sans); }
 .gl-pop__problem { margin-top: 12px; font-size: var(--fs-small); line-height: 1.5; color: var(--danger-soft); }
 .gl-pop__quiet { display: block; margin-top: 14px; padding: 0; border: 0; background: none; font: 400 var(--fs-small)/1.4 var(--sans); color: var(--ink-3); cursor: pointer; transition: color var(--beat-quick) var(--calm); }
 .gl-pop__quiet:hover { color: var(--ink); }

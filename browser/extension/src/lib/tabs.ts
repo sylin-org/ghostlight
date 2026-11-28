@@ -858,7 +858,30 @@ interface TabsDeps {
       return true;
     }
 
-    return Object.freeze({ listTabs, openTab, navigate, focusTab, closeTab, setZoom, resizeWindow, acceptBeforeUnload });
+    /**
+     * Lends an existing user-opened `http(s)` tab to Ghostlight by human gesture from the popup:
+     * places it in the session's group (unless the person already put it in a custom group of their
+     * own), marks it managed, and returns its current `TabFact`.
+     */
+    async function shareTab(tabId: number, groupKey: string, groupTitle: string): Promise<TabFact> {
+      requireTabId(tabId);
+      requireText(groupKey, "group_key", GROUP_KEY_CHARS);
+      requireText(groupTitle, "group_title", protocol.GROUP_TITLE_CHARS);
+      const placed = await serialized(async () => {
+        await loadGroups();
+        const group = await canonicalGroup(groupKey, groupTitle);
+        const tab = await requireTab(tabId);
+        if (typeof tab.groupId === "number" && Number.isInteger(tab.groupId) && tab.groupId !== NO_GROUP && tab.groupId !== group?.id && !inOwnGroup(tab)) {
+          return tab;
+        }
+        return placeInGroup(tabId, groupKey, groupTitle, group);
+      });
+      const resolvedId = placed.id as number;
+      await controlled.manage(resolvedId);
+      return tabFact(await requireTab(resolvedId));
+    }
+
+    return Object.freeze({ listTabs, openTab, navigate, focusTab, closeTab, setZoom, resizeWindow, acceptBeforeUnload, shareTab });
   }
 
   return Object.freeze({ create, tabFact, GROUPS_KEY });

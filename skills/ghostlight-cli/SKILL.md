@@ -34,14 +34,17 @@ policy governance, Step-Up approvals, and audit log, and prints the compact text
 - `ghostlight wait [<text-or-duration>] [--condition <kind>] [--target <id>] [--timeout <ms>] [--tab <id>] [--json]`
   Wait for `load_ready`, `url_contains`, `text_present`, `text_absent`, `target_present`,
   `target_absent`, `visual_settle`, `selector_present`, or `duration` (inferred when omitted).
-- `ghostlight tabs [list|focus|close] [<tab>] [--json]`
-  List session tabs (default), focus a `tab_` handle, or close one.
-- `ghostlight shot [<output-path>] [--target <id>] [--full-page] [--tab <id>] [--json]`
+- `ghostlight tabs [list|focus|close|close-all|wait] [<tab>] [--timeout <ms>] [--no-digest] [--session <name>] [--json]`
+  List session tabs (default), focus or close a `tab_` handle, close every tab in this session
+  (`close-all`), or wait for the user to click **Hand this tab to Ghostlight** in the extension
+  popup (`wait` or `--wait-shared`).
+- `ghostlight shot [<output-path>] [--target <id>] [--full-page] [--tab <id>] [--session <name>] [--json]`
   Capture a screenshot. Defaults to `ghostlight-shot.jpg` when `<output-path>` and `--json`
   are both omitted.
 
 Pass `--help` or `-h` to any verb for its usage without starting the service. Pass `--json` to
-receive the structured result envelope on stdout.
+receive the structured result envelope on stdout, and pass `--session <name>` on any verb or
+`ghostlight call` invocation to bind an isolated named user scope.
 
 ## Full catalog fallback
 
@@ -54,13 +57,17 @@ For tools without a dedicated top-level verb (`browser_flow`, `browser_diagnose`
   process.
 - `ghostlight call --catalog [--json]` to list available tools.
 
-## Session persistence and parallel subshells
+## Session persistence and named scopes
 
 - **Automatic session continuity**: Ghostlight binds commands to your caller process lineage
   (your terminal or agent process). Sequential `ghostlight` commands share the same session and
   tabs automatically, and the first command demand-starts the local service if needed.
-- **Parallel subshells**: Set `GHOSTLIGHT_SESSION=<name>` when running independent browser tasks
-  in parallel subshells so each worker keeps its own tab leases without colliding.
+- **Named user scopes (`--session <name>`)**: Pass `--session <name>` (`[A-Za-z0-9._-]`, up to 64
+  chars) on any verb or `ghostlight call`, or set `GHOSTLIGHT_SESSION=<name>`, to run an isolated
+  workflow in its own `<ghost> Command line (<name>)` tab group with `"session_scope": "<name>"`
+  recorded in `audit.jsonl`. Run `ghostlight tabs close-all --session <name>` when done.
+- **Live UI verification**: See the `ghostlight-verify` skill for frontend verification, console
+  and network diagnostics, and animated GIF PR proof capture.
 
 ## Exit codes
 
@@ -77,5 +84,6 @@ For tools without a dedicated top-level verb (`browser_flow`, `browser_diagnose`
 Capabilities, hosts, or credential fields governed by an `ask` rule (including password,
 one-time-code, and payment fields unless policy says otherwise) pause execution and display an
 OS-side Step-Up approval prompt in `ghostlight-desktop` or the browser extension popup. The user
-can choose **Allow once**, **Allow for session (15 min)**, or **Deny**. If the user denies or no
+can choose **Allow once**, **Allow for session (15 min)**, **Always allow on `<host>`** (for
+non-credential exact hosts when local user policy permits), or **Deny**. If the user denies or no
 human UI is reachable, the command exits with code `2`.

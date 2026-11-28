@@ -837,7 +837,16 @@ export type ProtocolEvent =
   | { event: "tab_closed"; tab_id: number }
   | { event: "attended" }
   | { event: "runtime_control_requested"; intent: string }
-  | { event: "show_requested" };
+  | { event: "show_requested" }
+  | { event: "approval_decided"; approval_id: string; choice: string }
+  | {
+      event: "tab_shared";
+      tab_id: number;
+      url: string;
+      title?: string;
+      readiness?: Readiness;
+      workspace?: string | null;
+    };
 
 /** The extension's answer to one request: facts, never judgement. */
 export interface ReceiptFrame {
@@ -914,6 +923,33 @@ export interface ControlStateFrame {
   state: RuntimeControlState;
 }
 
+/** Bounded step-up approval metadata carried in `popup_context`. */
+export interface PopupApproval {
+  id: string;
+  agent: string;
+  host: string;
+  tool: string;
+  summary: string;
+  capabilities: string[];
+  is_credential: boolean;
+  can_always_allow: boolean;
+}
+
+/** Active session summary carried in `popup_context` for human tab lending. */
+export interface PopupSession {
+  workspace: string;
+  agent: string;
+  group_title: string;
+  tab_count: number;
+}
+
+/** Live popup context frame: pending step-up approval and active sessions. */
+export interface PopupContextFrame {
+  kind: "popup_context";
+  pending_approval?: PopupApproval | null;
+  sessions: PopupSession[];
+}
+
 /** Periodic liveness, never per request. */
 export interface HeartbeatFrame {
   kind: "heartbeat";
@@ -935,5 +971,6 @@ export type OutboundFrame =
   | CancelFrame
   | NoticeFrame
   | ControlStateFrame
+  | PopupContextFrame
   | HeartbeatFrame
   | OutboundErrorFrame;

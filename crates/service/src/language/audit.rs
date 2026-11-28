@@ -190,6 +190,8 @@ impl Outcome {
             | Self::HistoryTraversed { .. }
             | Self::PageReloaded { .. }
             | Self::TabClosed
+            | Self::AllTabsClosed { .. }
+            | Self::SharedTabReceived { .. }
             | Self::TextRead { .. }
             | Self::TargetsListed { .. }
             | Self::Captured { .. }

@@ -517,6 +517,14 @@ async function removePolicy() {
   await writePolicy(() => transport.removePolicy(policyEtag), sayFailure);
 }
 
+async function applyGuardrailsPreset() {
+  if ((view.hasAppliedUserPolicy() || view.draftIsDirty()) && !(await view.confirmGuardrailsReplace())) {
+    return;
+  }
+  const doc = view.guardrailsDocument();
+  await writePolicy(() => transport.applyPolicy(doc, policyEtag), sayFailure);
+}
+
 /* -------------------------------- intents ------------------------------- */
 
 async function applyIntent(intent) {
@@ -1088,6 +1096,7 @@ function wire() {
   });
 
   el["sacred-hosts"].addEventListener("input", (event) => view.setSacred(event.target.value));
+  el["preset-guardrails"]?.addEventListener("click", () => applyGuardrailsPreset());
   el["add-rule"].addEventListener("click", () => view.addRule());
   el["check-policy"].addEventListener("click", () => checkPolicy());
   el["check-update"].addEventListener("click", () => checkForUpdate());

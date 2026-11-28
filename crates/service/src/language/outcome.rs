@@ -416,6 +416,11 @@ pub enum Outcome {
     PageReloaded { host: Option<String> },
     /// A controlled tab was closed.
     TabClosed,
+    /// Every controlled tab in this session was closed (or kept open by the browser's preserve-tabs
+    /// choice).
+    AllTabsClosed { closed: usize, kept: usize },
+    /// The person handed an open browser tab to this session from the extension popup.
+    SharedTabReceived { host: Option<String> },
     /// Bounded page text was read.
     TextRead {
         words: usize,
@@ -649,6 +654,17 @@ impl Outcome {
                 format!("Reloaded {}.", on_page(host))
             }
             Self::TabClosed => "Closed the controlled tab.".into(),
+            Self::AllTabsClosed { closed, kept: 0 } => {
+                format!("Closed {} in this session.", counted(*closed, "tab", "tabs"))
+            }
+            Self::AllTabsClosed { closed, kept } => format!(
+                "Closed {} in this session; the browser kept {} open.",
+                counted(*closed, "tab", "tabs"),
+                counted(*kept, "tab", "tabs")
+            ),
+            Self::SharedTabReceived { host } => {
+                format!("Received {} from the user.", place(host, "a shared tab"))
+            }
             Self::TextRead { words, host, .. } => format!(
                 "Read {} from {}.",
                 counted(*words, "word", "words"),
@@ -1104,7 +1120,7 @@ impl Outcome {
     /// The measurements the sentence names.
     fn measurements(&self) -> Observed {
         match self {
-            Self::TabsListed { count } => Observed {
+            Self::TabsListed { count } | Self::AllTabsClosed { closed: count, .. } => Observed {
                 count: measured(*count),
                 ..Observed::default()
             },
@@ -1189,6 +1205,7 @@ impl Outcome {
                 ..Observed::default()
             },
             Self::TabActivated { host }
+            | Self::SharedTabReceived { host }
             | Self::PageOpened { host }
             | Self::PageReused { host }
             | Self::PageRecovered { host }

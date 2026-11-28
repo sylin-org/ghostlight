@@ -20,6 +20,10 @@ pub enum Operation {
     ReloadPage(ReloadPage),
     /// Close an exact controlled tab.
     CloseTab(CloseTab),
+    /// Close every controlled tab in this workspace.
+    CloseAllTabs(CloseAllTabs),
+    /// Wait for the person to hand a browser tab to this workspace from the extension popup.
+    AwaitSharedTab(AwaitSharedTab),
     /// Read bounded page text.
     ReadPage(ReadPage),
     /// Inspect semantic page facts.
@@ -76,7 +80,11 @@ impl Operation {
     #[must_use]
     pub const fn tool(&self) -> Tool {
         match self {
-            Self::ListTabs(_) | Self::ActivateTab(_) | Self::CloseTab(_) => Tool::Tabs,
+            Self::ListTabs(_)
+            | Self::ActivateTab(_)
+            | Self::CloseTab(_)
+            | Self::CloseAllTabs(_)
+            | Self::AwaitSharedTab(_) => Tool::Tabs,
             Self::OpenPage(_) | Self::NavigatePage(_) => Tool::Navigate,
             Self::NavigateHistory(_) | Self::ReloadPage(_) => Tool::History,
             Self::ReadPage(_) => Tool::Read,
@@ -116,6 +124,8 @@ impl Operation {
             Self::NavigateHistory(value) => value.timeout_ms,
             Self::ReloadPage(value) => value.timeout_ms,
             Self::CloseTab(value) => value.timeout_ms,
+            Self::CloseAllTabs(value) => value.timeout_ms,
+            Self::AwaitSharedTab(value) => value.timeout_ms,
             Self::ReadPage(value) => value.timeout_ms,
             Self::InspectPage(value) => value.timeout_ms,
             Self::Find(value) => value.timeout_ms,
@@ -157,6 +167,8 @@ pub struct TabsRequest {
     pub action: String,
     #[serde(default)]
     pub tab: Option<String>,
+    #[serde(default = "default_true")]
+    pub digest: bool,
     #[serde(default = "default_timeout")]
     pub timeout_ms: u64,
 }
@@ -310,6 +322,23 @@ pub struct ReloadPage {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct CloseTab {
     pub tab: String,
+    #[serde(default = "default_timeout")]
+    pub timeout_ms: u64,
+}
+
+/// Input for closing every controlled tab in this workspace.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct CloseAllTabs {
+    #[serde(default = "default_timeout")]
+    pub timeout_ms: u64,
+}
+
+/// Input for waiting until the person lends a tab to this workspace from the extension popup.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AwaitSharedTab {
+    /// Include up to 15 primary controls with fresh `target_` handles when read authority permits.
+    #[serde(default = "default_true")]
+    pub digest: bool,
     #[serde(default = "default_timeout")]
     pub timeout_ms: u64,
 }

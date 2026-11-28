@@ -20,6 +20,8 @@ export interface PendingApprovalInput {
   agent?: unknown;
   host?: unknown;
   summary?: unknown;
+  is_credential?: unknown;
+  can_always_allow?: unknown;
 }
 
 export interface PendingApprovalView {
@@ -27,6 +29,35 @@ export interface PendingApprovalView {
   agent: string;
   host: string;
   summary: string;
+  alwaysAllowLabel: string | null;
+}
+
+export interface PopupSessionInput {
+  workspace?: unknown;
+  agent?: unknown;
+  group_title?: unknown;
+}
+
+export interface PopupSessionView {
+  workspace: string;
+  agent: string;
+  group_title: string;
+}
+
+export interface ActiveTabInput {
+  tab_id?: unknown;
+  title?: unknown;
+  host?: unknown;
+  shareable?: unknown;
+  already_managed?: unknown;
+}
+
+export interface PopupShareModel {
+  label: string;
+  disabled: boolean;
+  sessionLabel: string;
+  sessions: PopupSessionView[];
+  defaultWorkspace: string | null;
 }
 
 export interface PopupSnapshot {
@@ -39,6 +70,8 @@ export interface PopupSnapshot {
   control_state?: string | null;
   activity?: BrowsingActivityEntry[] | null;
   pending_approval?: PendingApprovalInput | null;
+  sessions?: PopupSessionInput[] | null;
+  active_tab?: ActiveTabInput | null;
 }
 
 export interface PopupViewOptions {
@@ -81,6 +114,7 @@ export interface PopupViewModel {
   line2: string | null;
   note: string | null;
   approval: PendingApprovalView | null;
+  share: PopupShareModel | null;
   primary: PopupPrimaryAction | null;
   secondary: PopupControlAction | null;
   quiet: PopupControlAction | null;
@@ -146,7 +180,13 @@ export interface GhostlightPopupViewApi {
       readonly title: "Approval required";
       readonly allowOnce: "Allow once";
       readonly allowSession: "Allow 15m";
+      alwaysAllow(host: string): string;
       readonly deny: "Deny";
+    };
+    readonly share: {
+      readonly hand: "Hand this tab to Ghostlight";
+      readonly shared: "Shared with Ghostlight";
+      readonly sessionLabel: "Send to session";
     };
   };
   popupView(snapshot: PopupSnapshot, options?: PopupViewOptions): PopupViewModel;
@@ -233,7 +273,13 @@ interface DisconnectedWords {
       title: "Approval required",
       allowOnce: "Allow once",
       allowSession: "Allow 15m",
+      alwaysAllow: (host: string) => `Always allow on ${host}`,
       deny: "Deny"
+    } as const),
+    share: Object.freeze({
+      hand: "Hand this tab to Ghostlight",
+      shared: "Shared with Ghostlight",
+      sessionLabel: "Send to session"
     } as const)
   } as const);
 
@@ -310,11 +356,49 @@ interface DisconnectedWords {
   function pendingApproval(value: PendingApprovalInput | null | undefined): PendingApprovalView | null {
     if (!value || typeof value !== "object") return null;
     if (typeof value.id !== "string" || value.id === "") return null;
+    const host = typeof value.host === "string" ? value.host : "";
+    const canAlwaysAllow = value.can_always_allow === true && value.is_credential !== true && host !== "";
     return {
       id: value.id,
       agent: typeof value.agent === "string" ? value.agent : "",
-      host: typeof value.host === "string" ? value.host : "",
-      summary: typeof value.summary === "string" ? value.summary : ""
+      host,
+      summary: typeof value.summary === "string" ? value.summary : "",
+      alwaysAllowLabel: canAlwaysAllow ? WORDS.approval.alwaysAllow(host) : null
+    };
+  }
+
+  function shareView(
+    sessionsInput: PopupSessionInput[] | null | undefined,
+    activeTab: ActiveTabInput | null | undefined
+  ): PopupShareModel | null {
+    if (!activeTab || typeof activeTab !== "object" || activeTab.shareable !== true) return null;
+    if (activeTab.already_managed === true) {
+      return {
+        label: WORDS.share.shared,
+        disabled: true,
+        sessionLabel: WORDS.share.sessionLabel,
+        sessions: [],
+        defaultWorkspace: null
+      };
+    }
+    const sessions: PopupSessionView[] = [];
+    if (Array.isArray(sessionsInput)) {
+      for (const entry of sessionsInput) {
+        if (!entry || typeof entry !== "object") continue;
+        if (typeof entry.workspace !== "string" || entry.workspace === "") continue;
+        sessions.push({
+          workspace: entry.workspace,
+          agent: typeof entry.agent === "string" && entry.agent !== "" ? entry.agent : WORDS.eyebrow,
+          group_title: typeof entry.group_title === "string" ? entry.group_title : ""
+        });
+      }
+    }
+    return {
+      label: WORDS.share.hand,
+      disabled: false,
+      sessionLabel: WORDS.share.sessionLabel,
+      sessions,
+      defaultWorkspace: sessions.length > 0 ? sessions[0].workspace : null
     };
   }
 
@@ -332,6 +416,7 @@ interface DisconnectedWords {
       line2: null,
       note: snapshot.recording_tabs > 0 ? WORDS.recording(snapshot.recording_tabs) : null,
       approval: null,
+      share: null,
       primary: null,
       secondary: null,
       quiet: null,
@@ -369,6 +454,7 @@ interface DisconnectedWords {
     if (entries.length > 0) view.light = LIGHT.LIT;
     view.title = WORDS.ready;
     view.line = browsing(entries);
+    view.share = shareView(snapshot.sessions, snapshot.active_tab);
     view.secondary = keyed({ label: WORDS.pause, intent: INTENT.HOLD }, shortcut);
     return view;
   }

@@ -127,6 +127,19 @@ impl BrowserEventSink for ServiceBrowserEvents {
                 tab_id,
                 present.then(|| DialogKind::classify(&dialog_type)),
             ),
+            BrowserEvent::ApprovalDecided {
+                approval_id,
+                choice,
+            } => {
+                if let Ok(parsed) = serde_json::from_value(serde_json::Value::String(choice)) {
+                    let _ = self.workbench.decide_approval(&approval_id, parsed);
+                }
+            }
+            BrowserEvent::TabShared { tab, workspace } => {
+                self.workspaces
+                    .share_tab_from_browser(browser, tab, workspace.as_deref());
+                self.workbench.refresh_live_parts();
+            }
         }
     }
 }

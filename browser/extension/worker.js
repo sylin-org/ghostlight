@@ -89,6 +89,7 @@ let liveState = {
   adapter_refusal: null,
   control_state: RUNTIME.ACTIVE,
   pending_approval: null,
+  sessions: [],
   last_error: null
 };
 const controlled = /* @__PURE__ */ new Map();
@@ -130,14 +131,63 @@ function normalizePendingApproval(value) {
   const candidate = value;
   const id = typeof candidate.id === "string" && candidate.id !== "" ? candidate.id : null;
   if (!id) return null;
+  const capabilities = Array.isArray(candidate.capabilities) ? candidate.capabilities.filter((entry) => typeof entry === "string") : [];
   return {
     id,
     agent: typeof candidate.agent === "string" ? candidate.agent : "",
     host: typeof candidate.host === "string" ? candidate.host : "",
-    summary: typeof candidate.summary === "string" ? candidate.summary : ""
+    tool: typeof candidate.tool === "string" ? candidate.tool : "",
+    summary: typeof candidate.summary === "string" ? candidate.summary : "",
+    capabilities,
+    is_credential: Boolean(candidate.is_credential),
+    can_always_allow: Boolean(candidate.can_always_allow)
   };
 }
-function uiSnapshot() {
+function normalizeSessions(value) {
+  if (!Array.isArray(value)) return [];
+  const entries = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const candidate = item;
+    const workspace = typeof candidate.workspace === "string" && candidate.workspace !== "" ? candidate.workspace : null;
+    if (!workspace) continue;
+    entries.push({
+      workspace,
+      agent: typeof candidate.agent === "string" && candidate.agent !== "" ? candidate.agent : "Ghostlight",
+      group_title: typeof candidate.group_title === "string" && candidate.group_title !== "" ? candidate.group_title : "\u{1F47B} Ghostlight"
+    });
+  }
+  return entries;
+}
+function parseHttpHost(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.hostname;
+  } catch {
+    return null;
+  }
+}
+async function activeTabSummary() {
+  try {
+    const queried = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const tab = queried[0];
+    if (!tab || typeof tab.id !== "number") return null;
+    const url = typeof tab.url === "string" && tab.url !== "" ? tab.url : typeof tab.pendingUrl === "string" ? tab.pendingUrl : "";
+    const host = parseHttpHost(url);
+    return {
+      tab_id: tab.id,
+      title: shared.bounded(tab.title, protocol.TITLE_CHARS),
+      host: host ?? "",
+      shareable: host !== null,
+      already_managed: controlled.get(tab.id) === CONTROL.MANAGED
+    };
+  } catch {
+    return null;
+  }
+}
+async function uiSnapshot() {
+  const readyLink = liveState.connected && liveState.compatible;
   return {
     connected: liveState.connected,
     compatible: liveState.compatible,
@@ -150,7 +200,9 @@ function uiSnapshot() {
       lastError: liveState.last_error
     }),
     adapter_refusal: liveState.adapter_outdated ? liveState.adapter_refusal : null,
-    pending_approval: liveState.connected && liveState.compatible ? liveState.pending_approval : null,
+    pending_approval: readyLink ? liveState.pending_approval : null,
+    sessions: readyLink ? liveState.sessions : [],
+    active_tab: readyLink ? await activeTabSummary() : null,
     attached_tabs: lifecycle.attachedCount(),
     recording_tabs: recording.count(),
     activity: notice.activityList()
@@ -158,11 +210,14 @@ function uiSnapshot() {
 }
 function updateBadge() {
   const unseen = presentationQueue.size();
-  const badge = unseen > 0 ? { text: "!", color: stateApi.BADGE_RECORDING } : stateApi.badge({ ...liveState, recording_tabs: recording.count() });
+  const hasApproval = liveState.connected && liveState.compatible && liveState.pending_approval !== null;
+  const attention = unseen > 0 || hasApproval;
+  const badge = attention ? { text: "!", color: stateApi.BADGE_RECORDING } : stateApi.badge({ ...liveState, recording_tabs: recording.count() });
   chrome.action.setBadgeBackgroundColor({ color: badge.color });
   chrome.action.setBadgeTextColor?.({ color: stateApi.BADGE_TEXT_COLOR });
   chrome.action.setBadgeText({ text: badge.text });
-  chrome.action.setTitle({ title: unseen > 0 ? "Ghostlight has an unseen guardrail notice" : manifest.name });
+  const titleText = hasApproval ? "Ghostlight needs your approval" : unseen > 0 ? "Ghostlight has an unseen guardrail notice" : manifest.name;
+  chrome.action.setTitle({ title: titleText });
 }
 function publishUiState() {
   updateBadge();
@@ -346,7 +401,9 @@ const link = globalThis.GhostlightLink.create({
   adapterOutdated: () => liveState.adapter_outdated
 });
 async function settleServiceBoundaryState() {
-  if (liveState.pending_approval !== null) setConnection({ pending_approval: null });
+  if (liveState.pending_approval !== null || liveState.sessions.length > 0) {
+    setConnection({ pending_approval: null, sessions: [] });
+  }
   primitives.disconnect();
   commandChunks.clear();
   try {
@@ -363,6 +420,7 @@ async function serviceLost(message, absent = false) {
   setConnection({
     connected: false,
     pending_approval: null,
+    sessions: [],
     last_error: message,
     ...absent ? { service_outdated: false } : {}
   });
@@ -409,6 +467,15 @@ async function onNativeMessage(frame, port) {
       }
       return;
     }
+    case FRAME.POPUP_CONTEXT:
+      await negotiation;
+      if (link.isCurrent(port)) {
+        setConnection({
+          pending_approval: normalizePendingApproval("approval" in frame ? frame.approval : null),
+          sessions: normalizeSessions(frame.sessions)
+        });
+      }
+      return;
     case "pending_approval":
       await negotiation;
       if (link.isCurrent(port)) {
@@ -492,8 +559,44 @@ function sendApprovalDecision(approvalId, choice) {
   if (!link.open() || !liveState.connected || !liveState.compatible) throw new Error(SERVICE_DISCONNECTED);
   if (typeof approvalId !== "string" || approvalId === "") throw new Error("Missing approval identifier.");
   if (typeof choice !== "string" || !APPROVAL_CHOICES.has(choice)) throw new Error("Unknown approval choice.");
-  send({ kind: "approval_decision", approval_id: approvalId, choice });
+  sendEvent({
+    event: EVENT.APPROVAL_DECIDED,
+    approval_id: approvalId,
+    choice
+  });
   if (liveState.pending_approval?.id === approvalId) setConnection({ pending_approval: null });
+}
+async function shareActiveTab(requestedWorkspace) {
+  if (!link.open() || !liveState.connected || !liveState.compatible) throw new Error(SERVICE_DISCONNECTED);
+  if (liveState.control_state !== RUNTIME.ACTIVE) throw new Error("Resume Ghostlight before sharing a tab.");
+  const queried = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const active = queried[0];
+  if (!active || typeof active.id !== "number") throw new Error("No active browser tab found.");
+  const rawUrl = typeof active.url === "string" && active.url !== "" ? active.url : typeof active.pendingUrl === "string" ? active.pendingUrl : "";
+  if (!parseHttpHost(rawUrl)) throw new Error("Only http and https pages can be handed to Ghostlight.");
+  const workspaceArg = typeof requestedWorkspace === "string" && requestedWorkspace !== "" ? requestedWorkspace : null;
+  let session = null;
+  if (workspaceArg) {
+    session = liveState.sessions.find((entry) => entry.workspace === workspaceArg) ?? null;
+  } else if (liveState.sessions.length === 1) {
+    session = liveState.sessions[0] ?? null;
+  } else if (liveState.sessions.length > 1) {
+    throw new Error("Choose which Ghostlight session should receive this tab.");
+  }
+  const groupKey = session?.workspace ?? "shared_default";
+  const groupTitle = session?.group_title ?? "\u{1F47B} Ghostlight";
+  const fact = await tabs.shareTab(active.id, groupKey, groupTitle);
+  const targetWorkspace = session?.workspace ?? workspaceArg ?? void 0;
+  sendEvent({
+    event: EVENT.TAB_SHARED,
+    tab_id: fact.tab_id,
+    url: fact.url,
+    title: fact.title,
+    readiness: fact.readiness,
+    ...targetWorkspace ? { workspace: targetWorkspace } : {}
+  });
+  publishUiState();
+  return { tab_id: fact.tab_id };
 }
 async function releaseDebuggerSessions() {
   await buffers.settle(STOP_REASON.BROWSER_DETACHED);
@@ -606,7 +709,7 @@ chrome.debugger.onDetach.addListener((source) => {
 async function handleUiMessage(message, sender) {
   switch (message?.kind) {
     case MESSAGE.UI_SNAPSHOT:
-      return uiSnapshot();
+      return await uiSnapshot();
     case MESSAGE.GET_PREFERENCES:
       return preferences;
     case MESSAGE.SET_PREFERENCES:
@@ -623,6 +726,8 @@ async function handleUiMessage(message, sender) {
     case MESSAGE.APPROVAL_DECISION:
       sendApprovalDecision(message.approval_id, message.choice);
       return { queued: true };
+    case MESSAGE.SHARE_TAB:
+      return await shareActiveTab(message.workspace);
     case MESSAGE.SHOW_GHOSTLIGHT:
       requestShow();
       return { queued: true };

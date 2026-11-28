@@ -322,6 +322,8 @@ variant_names!(outcome_variant, OUTCOME_VARIANTS, Outcome:
     HistoryTraversed,
     PageReloaded,
     TabClosed,
+    AllTabsClosed,
+    SharedTabReceived,
     TextRead,
     TargetsListed,
     Captured,
@@ -727,6 +729,9 @@ fn outcome_samples() -> Vec<Outcome> {
         },
         Outcome::PageReloaded { host: host() },
         Outcome::TabClosed,
+        Outcome::AllTabsClosed { closed: 2, kept: 0 },
+        Outcome::AllTabsClosed { closed: 1, kept: 1 },
+        Outcome::SharedTabReceived { host: host() },
         Outcome::TextRead {
             words: 0,
             truncated: false,

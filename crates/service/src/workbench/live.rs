@@ -269,6 +269,7 @@ struct Published {
     connections: Option<ConnectionsPart>,
     controls: Option<ControlsPart>,
     tray: Option<TrayModel>,
+    popup: Option<crate::chromium::PopupContext>,
     /// What the setup part was last built for, so it is built again only when this changes.
     setup_inputs: Option<SetupInputsKey>,
     /// The tag of the setup part last announced.
@@ -741,6 +742,41 @@ impl Live {
         )
     }
 
+    fn popup_context(gathered: &Gathered) -> crate::chromium::PopupContext {
+        let pending_approval =
+            gathered
+                .pending_approvals
+                .first()
+                .map(|item| crate::chromium::PopupApproval {
+                    id: item.id.as_str().to_owned(),
+                    agent: item.agent.clone(),
+                    host: item.host.clone(),
+                    tool: item.tool.clone(),
+                    summary: item.summary.clone(),
+                    capabilities: item
+                        .capabilities
+                        .iter()
+                        .map(|cap| cap.as_str().to_owned())
+                        .collect(),
+                    is_credential: item.is_credential,
+                    can_always_allow: item.can_always_allow,
+                });
+        let sessions = gathered
+            .sessions
+            .iter()
+            .map(|session| crate::chromium::PopupSession {
+                workspace: session.id.clone(),
+                agent: session.agent.name.clone(),
+                group_title: crate::language::provenance::group_title(&session.agent),
+                tab_count: session.tab_count,
+            })
+            .collect();
+        crate::chromium::PopupContext {
+            pending_approval,
+            sessions,
+        }
+    }
+
     /// The tray as it is right now.
     pub fn tray_model(&self) -> TrayModel {
         self.tray(&self.gather())
@@ -885,6 +921,11 @@ impl Live {
                     if let Some(port) = port {
                         port.tray_changed(tray);
                     }
+                }
+                let popup = Self::popup_context(&gathered);
+                if published.popup.as_ref() != Some(&popup) {
+                    published.popup = Some(popup.clone());
+                    let _ = self.browser.publish_popup_context(&popup);
                 }
             }
             drop(published);

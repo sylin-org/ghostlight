@@ -1273,8 +1273,11 @@ fn decide_approval(shared: &Shared, body: &[u8]) -> Response {
         Ok(arguments) => arguments,
         Err(response) => return response,
     };
-    let decided = shared
+    match shared
         .facade
-        .decide_approval(&arguments.id, arguments.choice);
-    json_response(Status::Ok, &json!({ "decided": decided }))
+        .decide_approval_checked(&arguments.id, arguments.choice)
+    {
+        Ok(decided) => json_response(Status::Ok, &json!({ "decided": decided })),
+        Err(message) => refused(&message),
+    }
 }

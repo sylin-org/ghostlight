@@ -1,7 +1,7 @@
 {
   "content": [
     {
-      "text": "The call does not match the Ghostlight catalog. Next: action must be one of list, focus, close: got `rearrange`",
+      "text": "The call does not match the Ghostlight catalog. Next: action must be one of list, focus, close, close_all, await_shared: got `rearrange`",
       "type": "text"
     }
   ],
@@ -9,12 +9,12 @@
   "structuredContent": {
     "effect": "none",
     "facts": {
-      "detail": "invalid input: action must be one of list, focus, close: got `rearrange`",
+      "detail": "invalid input: action must be one of list, focus, close, close_all, await_shared: got `rearrange`",
       "reason": "invalid_input"
     },
     "invocation": "<volatile>",
     "next_steps": [
-      "action must be one of list, focus, close: got `rearrange`"
+      "action must be one of list, focus, close, close_all, await_shared: got `rearrange`"
     ],
     "repeat_safe": true,
     "status": "failed",

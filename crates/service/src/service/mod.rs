@@ -439,8 +439,9 @@ impl ServiceHost {
         {
             let shells = quit.shells();
             let ui_workbench = workbench.clone();
+            let ui_browser = Arc::clone(&browser);
             executor.approvals().attach_ui_probe(Arc::new(move || {
-                shells.has_attached() || ui_workbench.has_control_ui()
+                shells.has_attached() || ui_workbench.has_control_ui() || ui_browser.is_connected()
             }));
         }
         let ending: presence::Ending = {

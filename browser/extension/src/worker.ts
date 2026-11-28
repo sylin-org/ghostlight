@@ -29,7 +29,25 @@ interface PendingApproval {
   id: string;
   agent: string;
   host: string;
+  tool: string;
   summary: string;
+  capabilities: string[];
+  is_credential: boolean;
+  can_always_allow: boolean;
+}
+
+interface PopupSessionEntry {
+  workspace: string;
+  agent: string;
+  group_title: string;
+}
+
+interface ActiveTabSummary {
+  tab_id: number;
+  title: string;
+  host: string;
+  shareable: boolean;
+  already_managed: boolean;
 }
 
 interface LiveState {
@@ -40,6 +58,7 @@ interface LiveState {
   adapter_refusal: string | null;
   control_state: string;
   pending_approval: PendingApproval | null;
+  sessions: PopupSessionEntry[];
   last_error: string | null;
 }
 
@@ -50,6 +69,8 @@ interface UiSnapshot {
   link_state: string;
   adapter_refusal: string | null;
   pending_approval: PendingApproval | null;
+  sessions: PopupSessionEntry[];
+  active_tab: ActiveTabSummary | null;
   attached_tabs: number;
   recording_tabs: number;
   activity: unknown[];
@@ -81,6 +102,7 @@ interface UiMessage {
   intent?: string;
   approval_id?: string;
   choice?: string;
+  workspace?: string;
 }
 
 interface MessageSender {
@@ -186,6 +208,7 @@ let liveState: LiveState = {
   adapter_refusal: null,
   control_state: RUNTIME.ACTIVE,
   pending_approval: null,
+  sessions: [],
   last_error: null
 };
 
@@ -244,17 +267,71 @@ function normalizePendingApproval(value: unknown): PendingApproval | null {
   const candidate = value as Record<string, unknown>;
   const id = typeof candidate.id === "string" && candidate.id !== "" ? candidate.id : null;
   if (!id) return null;
+  const capabilities = Array.isArray(candidate.capabilities)
+    ? candidate.capabilities.filter((entry): entry is string => typeof entry === "string")
+    : [];
   return {
     id,
     agent: typeof candidate.agent === "string" ? candidate.agent : "",
     host: typeof candidate.host === "string" ? candidate.host : "",
-    summary: typeof candidate.summary === "string" ? candidate.summary : ""
+    tool: typeof candidate.tool === "string" ? candidate.tool : "",
+    summary: typeof candidate.summary === "string" ? candidate.summary : "",
+    capabilities,
+    is_credential: Boolean(candidate.is_credential),
+    can_always_allow: Boolean(candidate.can_always_allow)
   };
+}
+
+function normalizeSessions(value: unknown): PopupSessionEntry[] {
+  if (!Array.isArray(value)) return [];
+  const entries: PopupSessionEntry[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const candidate = item as Record<string, unknown>;
+    const workspace = typeof candidate.workspace === "string" && candidate.workspace !== "" ? candidate.workspace : null;
+    if (!workspace) continue;
+    entries.push({
+      workspace,
+      agent: typeof candidate.agent === "string" && candidate.agent !== "" ? candidate.agent : "Ghostlight",
+      group_title: typeof candidate.group_title === "string" && candidate.group_title !== "" ? candidate.group_title : "\ud83d\udc7b Ghostlight"
+    });
+  }
+  return entries;
+}
+
+function parseHttpHost(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.hostname;
+  } catch {
+    return null;
+  }
+}
+
+async function activeTabSummary(): Promise<ActiveTabSummary | null> {
+  try {
+    const queried = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const tab = queried[0];
+    if (!tab || typeof tab.id !== "number") return null;
+    const url = typeof tab.url === "string" && tab.url !== "" ? tab.url : (typeof tab.pendingUrl === "string" ? tab.pendingUrl : "");
+    const host = parseHttpHost(url);
+    return {
+      tab_id: tab.id,
+      title: shared.bounded(tab.title, protocol.TITLE_CHARS),
+      host: host ?? "",
+      shareable: host !== null,
+      already_managed: controlled.get(tab.id) === CONTROL.MANAGED
+    };
+  } catch {
+    return null;
+  }
 }
 
 // What the popup draws. The link is classified here from the raw reason, so a surface gets the
 // closed value and never Chrome's message text.
-function uiSnapshot(): UiSnapshot {
+async function uiSnapshot(): Promise<UiSnapshot> {
+  const readyLink = liveState.connected && liveState.compatible;
   return {
     connected: liveState.connected,
     compatible: liveState.compatible,
@@ -267,7 +344,9 @@ function uiSnapshot(): UiSnapshot {
       lastError: liveState.last_error
     }),
     adapter_refusal: liveState.adapter_outdated ? liveState.adapter_refusal : null,
-    pending_approval: liveState.connected && liveState.compatible ? liveState.pending_approval : null,
+    pending_approval: readyLink ? liveState.pending_approval : null,
+    sessions: readyLink ? liveState.sessions : [],
+    active_tab: readyLink ? await activeTabSummary() : null,
     attached_tabs: lifecycle.attachedCount(),
     recording_tabs: recording.count(),
     activity: notice.activityList()
@@ -276,13 +355,18 @@ function uiSnapshot(): UiSnapshot {
 
 function updateBadge(): void {
   const unseen = presentationQueue.size();
-  const badge = unseen > 0
+  const hasApproval = liveState.connected && liveState.compatible && liveState.pending_approval !== null;
+  const attention = unseen > 0 || hasApproval;
+  const badge = attention
     ? { text: "!", color: stateApi.BADGE_RECORDING }
     : stateApi.badge({ ...liveState, recording_tabs: recording.count() });
   chrome.action.setBadgeBackgroundColor({ color: badge.color });
   chrome.action.setBadgeTextColor?.({ color: stateApi.BADGE_TEXT_COLOR });
   chrome.action.setBadgeText({ text: badge.text });
-  chrome.action.setTitle({ title: unseen > 0 ? "Ghostlight has an unseen guardrail notice" : manifest.name });
+  const titleText = hasApproval
+    ? "Ghostlight needs your approval"
+    : (unseen > 0 ? "Ghostlight has an unseen guardrail notice" : manifest.name);
+  chrome.action.setTitle({ title: titleText });
 }
 
 function publishUiState(): void {
@@ -474,7 +558,9 @@ const link = globalThis.GhostlightLink.create({
 // What must not outlive the service it belonged to: work in flight, partial transfers, focus
 // emulation, recordings and diagnostics.
 async function settleServiceBoundaryState(): Promise<void> {
-  if (liveState.pending_approval !== null) setConnection({ pending_approval: null });
+  if (liveState.pending_approval !== null || liveState.sessions.length > 0) {
+    setConnection({ pending_approval: null, sessions: [] });
+  }
   primitives.disconnect();
   commandChunks.clear();
   try {
@@ -496,6 +582,7 @@ async function serviceLost(message: string, absent = false): Promise<void> {
   setConnection({
     connected: false,
     pending_approval: null,
+    sessions: [],
     last_error: message,
     ...(absent ? { service_outdated: false } : {})
   });
@@ -543,6 +630,15 @@ async function onNativeMessage(frame: NativeMessageFrame | null | undefined, por
       }
       return;
     }
+    case FRAME.POPUP_CONTEXT:
+      await negotiation;
+      if (link.isCurrent(port)) {
+        setConnection({
+          pending_approval: normalizePendingApproval("approval" in frame ? frame.approval : null),
+          sessions: normalizeSessions(frame.sessions)
+        });
+      }
+      return;
     case "pending_approval":
       await negotiation;
       if (link.isCurrent(port)) {
@@ -641,8 +737,45 @@ function sendApprovalDecision(approvalId: unknown, choice: unknown): void {
   if (!link.open() || !liveState.connected || !liveState.compatible) throw new Error(SERVICE_DISCONNECTED);
   if (typeof approvalId !== "string" || approvalId === "") throw new Error("Missing approval identifier.");
   if (typeof choice !== "string" || !APPROVAL_CHOICES.has(choice)) throw new Error("Unknown approval choice.");
-  send({ kind: "approval_decision", approval_id: approvalId, choice });
+  sendEvent({
+    event: EVENT.APPROVAL_DECIDED,
+    approval_id: approvalId,
+    choice: choice as "allow_once" | "allow_session" | "always_allow" | "deny"
+  });
   if (liveState.pending_approval?.id === approvalId) setConnection({ pending_approval: null });
+}
+
+async function shareActiveTab(requestedWorkspace: unknown): Promise<{ tab_id: number }> {
+  if (!link.open() || !liveState.connected || !liveState.compatible) throw new Error(SERVICE_DISCONNECTED);
+  if (liveState.control_state !== RUNTIME.ACTIVE) throw new Error("Resume Ghostlight before sharing a tab.");
+  const queried = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const active = queried[0];
+  if (!active || typeof active.id !== "number") throw new Error("No active browser tab found.");
+  const rawUrl = typeof active.url === "string" && active.url !== "" ? active.url : (typeof active.pendingUrl === "string" ? active.pendingUrl : "");
+  if (!parseHttpHost(rawUrl)) throw new Error("Only http and https pages can be handed to Ghostlight.");
+  const workspaceArg = typeof requestedWorkspace === "string" && requestedWorkspace !== "" ? requestedWorkspace : null;
+  let session: PopupSessionEntry | null = null;
+  if (workspaceArg) {
+    session = liveState.sessions.find((entry) => entry.workspace === workspaceArg) ?? null;
+  } else if (liveState.sessions.length === 1) {
+    session = liveState.sessions[0] ?? null;
+  } else if (liveState.sessions.length > 1) {
+    throw new Error("Choose which Ghostlight session should receive this tab.");
+  }
+  const groupKey = session?.workspace ?? "shared_default";
+  const groupTitle = session?.group_title ?? "\ud83d\udc7b Ghostlight";
+  const fact = await tabs.shareTab(active.id, groupKey, groupTitle);
+  const targetWorkspace = session?.workspace ?? workspaceArg ?? undefined;
+  sendEvent({
+    event: EVENT.TAB_SHARED,
+    tab_id: fact.tab_id,
+    url: fact.url,
+    title: fact.title,
+    readiness: fact.readiness,
+    ...(targetWorkspace ? { workspace: targetWorkspace } : {})
+  });
+  publishUiState();
+  return { tab_id: fact.tab_id };
 }
 
 // A purely local, mechanical release: it never touches the native port. If the service is gone for
@@ -774,7 +907,7 @@ chrome.debugger.onDetach.addListener((source: DebuggerSource) => {
 async function handleUiMessage(message: UiMessage | null | undefined, sender: MessageSender): Promise<unknown> {
   switch (message?.kind) {
     case MESSAGE.UI_SNAPSHOT:
-      return uiSnapshot();
+      return await uiSnapshot();
     case MESSAGE.GET_PREFERENCES:
       return preferences;
     case MESSAGE.SET_PREFERENCES:
@@ -790,6 +923,8 @@ async function handleUiMessage(message: UiMessage | null | undefined, sender: Me
     case MESSAGE.APPROVAL_DECISION:
       sendApprovalDecision(message.approval_id, message.choice);
       return { queued: true };
+    case MESSAGE.SHARE_TAB:
+      return await shareActiveTab(message.workspace);
     case MESSAGE.SHOW_GHOSTLIGHT:
       requestShow();
       return { queued: true };

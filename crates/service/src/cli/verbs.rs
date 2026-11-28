@@ -320,13 +320,18 @@ Options:
   --json              Print the full structured result JSON
   -h, --help          Show this help",
         Verb::Tabs => "\
-Usage: ghostlight tabs [list|focus|close] [<tab>] [--json]
+Usage: ghostlight tabs [list|focus|close|close-all|wait] [<tab>] [--timeout <ms>] [--no-digest] [--session <name>] [--json]
 
-List this session's tabs, or focus or close a specific tab_ handle.
+List this session's tabs, focus or close a tab_ handle, close all tabs in this session,
+or wait for the user to hand a tab from the Ghostlight extension popup.
 
 Options:
-  --json         Print the full structured result JSON
-  -h, --help     Show this help",
+  --wait-shared     Wait for a human-shared tab (alias for 'ghostlight tabs wait')
+  --timeout <ms>    Maximum wait budget in milliseconds (with 'wait' / --wait-shared)
+  --no-digest       Skip the arrival page digest when receiving a shared tab
+  --session <name>  Isolate tabs and audit attribution under a named user scope
+  --json            Print the full structured result JSON
+  -h, --help        Show this help",
         Verb::Shot => "\
 Usage: ghostlight shot [<output-path>] [--target <id>] [--full-page] [--tab <id>] [--json]
 
@@ -407,6 +412,13 @@ fn scan_args(
         }
         if argument == "--json" {
             rendering.json = true;
+            continue;
+        }
+        if let Some(raw) = take_flag_value(argument, "--session", &mut remaining)? {
+            rendering.session = Some(
+                crate::provenance::bounded_session_scope(&raw)
+                    .ok_or_else(|| anyhow!(crate::cli::INVALID_SESSION_SCOPE))?,
+            );
             continue;
         }
         if argument.starts_with("--") {
@@ -781,28 +793,67 @@ fn parse_wait(arguments: &[String]) -> Result<(Map<String, Value>, Rendering)> {
 }
 
 fn parse_tabs(arguments: &[String]) -> Result<(Map<String, Value>, Rendering)> {
-    let (positionals, rendering) = scan_args(Verb::Tabs, arguments, |_, _| Ok(false))?;
+    let mut wait_shared = false;
+    let mut timeout_ms = None;
+    let mut no_digest = false;
+    let (positionals, rendering) = scan_args(Verb::Tabs, arguments, |arg, rem| {
+        if arg == "--wait-shared" {
+            wait_shared = true;
+        } else if arg == "--no-digest" {
+            no_digest = true;
+        } else if let Some(val) = take_flag_value(arg, "--timeout", rem)? {
+            timeout_ms = Some(parse_u64("--timeout", &val)?);
+        } else {
+            return Ok(false);
+        }
+        Ok(true)
+    })?;
     let mut map = Map::new();
     match positionals.as_slice() {
+        [] if wait_shared => {
+            map.insert("action".into(), json!("await_shared"));
+        }
         [] => {
             map.insert("action".into(), json!("list"));
+        }
+        [action] if action == "wait" || action == "await_shared" => {
+            map.insert("action".into(), json!("await_shared"));
+        }
+        [action] if wait_shared => {
+            bail!("--wait-shared cannot be combined with tabs action `{action}`");
         }
         [action] if action == "list" => {
             map.insert("action".into(), json!("list"));
         }
+        [action] if action == "close-all" || action == "close_all" => {
+            map.insert("action".into(), json!("close_all"));
+        }
         [action] if action == "focus" || action == "close" => {
             bail!("ghostlight tabs {action} requires a <tab> handle");
         }
-        [action, tab] if action == "focus" || action == "close" => {
+        [action, tab] if !wait_shared && (action == "focus" || action == "close") => {
             map.insert("action".into(), Value::String(action.clone()));
             map.insert("tab".into(), Value::String(tab.clone()));
         }
-        [action, ..] if action == "list" => {
-            bail!("ghostlight tabs list takes no <tab> argument");
+        [action, ..] if action == "list" || action == "close-all" || action == "close_all" => {
+            bail!("ghostlight tabs {action} takes no <tab> argument");
+        }
+        [action, ..] if action == "wait" || action == "await_shared" || wait_shared => {
+            bail!("ghostlight tabs wait takes no positional arguments");
         }
         [other, ..] => {
-            bail!("unknown tabs action `{other}`; expected list, focus, or close");
+            bail!("unknown tabs action `{other}`; expected list, focus, close, close-all, or wait");
         }
+    }
+    let is_await = map.get("action").and_then(Value::as_str) == Some("await_shared");
+    if no_digest && !is_await {
+        bail!("--no-digest on ghostlight tabs is only valid with `wait` or `--wait-shared`");
+    }
+    if no_digest {
+        map.insert("digest".into(), Value::Bool(false));
+    }
+    if let Some(timeout_ms) = timeout_ms {
+        map.insert("timeout_ms".into(), json!(timeout_ms));
     }
     Ok((map, rendering))
 }
@@ -1047,12 +1098,23 @@ mod tests {
         );
 
         // 10. tabs
-        let (call, input) = call_of(&["tabs"]);
+        let (call, input) = call_of(&["tabs", "--session", "pr_check"]);
         assert_eq!(call.tool, "browser_tabs");
+        assert_eq!(call.rendering.session.as_deref(), Some("pr_check"));
         assert_eq!(input, json!({"action": "list"}));
         let (_, input) = call_of(&["tabs", "focus", "tab_10", "--json"]);
         assert_eq!(input, json!({"action": "focus", "tab": "tab_10"}));
+        let (_, input) = call_of(&["tabs", "close-all"]);
+        assert_eq!(input, json!({"action": "close_all"}));
+        let (_, input) = call_of(&["tabs", "wait", "--timeout", "15000", "--no-digest"]);
+        assert_eq!(
+            input,
+            json!({"action": "await_shared", "timeout_ms": 15000, "digest": false})
+        );
+        let (_, input) = call_of(&["tabs", "--wait-shared"]);
+        assert_eq!(input, json!({"action": "await_shared"}));
         assert!(parse(&args(&["tabs", "close"])).is_err());
+        assert!(parse(&args(&["tabs", "--session", "bad scope!"])).is_err());
 
         // 11. shot (default output path vs explicit vs --json)
         let (call, input) = call_of(&["shot", "--full-page", "--tab", "tab_11"]);
@@ -1063,6 +1125,7 @@ mod tests {
             Rendering {
                 json: false,
                 output: Some(PathBuf::from(DEFAULT_SHOT_OUTPUT)),
+                session: None,
             }
         );
         let (call, _) = call_of(&["shot", "--json"]);
@@ -1071,6 +1134,7 @@ mod tests {
             Rendering {
                 json: true,
                 output: None,
+                session: None,
             }
         );
         let (call, input) = call_of(&["shot", "out.jpg", "--target", "target_s1"]);
@@ -1080,6 +1144,7 @@ mod tests {
             Rendering {
                 json: false,
                 output: Some(PathBuf::from("out.jpg")),
+                session: None,
             }
         );
         assert!(parse(&args(&["shot", "--target", "target_s1", "--full-page"])).is_err());

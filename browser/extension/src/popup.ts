@@ -5,7 +5,7 @@
   "use strict";
 
   type LightState = "waiting" | "lit" | "held" | "off";
-  type ApprovalChoice = "allow_once" | "allow_session" | "deny";
+  type ApprovalChoice = "allow_once" | "allow_session" | "always_allow" | "deny";
 
   interface PopupAction {
     label: string;
@@ -25,6 +25,21 @@
     agent: string;
     host: string;
     summary: string;
+    alwaysAllowLabel: string | null;
+  }
+
+  interface PopupSessionOption {
+    workspace: string;
+    agent: string;
+    group_title: string;
+  }
+
+  interface PopupShareModel {
+    label: string;
+    disabled: boolean;
+    sessionLabel: string;
+    sessions: PopupSessionOption[];
+    defaultWorkspace: string | null;
   }
 
   interface PopupModel {
@@ -35,6 +50,7 @@
     line2: string | null;
     note: string | null;
     approval: PendingApproval | null;
+    share: PopupShareModel | null;
     primary: PopupAction | null;
     secondary: PopupAction | null;
     quiet: PopupAction | null;
@@ -50,7 +66,9 @@
     attached_tabs: number;
     recording_tabs: number;
     activity: unknown[];
-    pending_approval?: PendingApproval | null;
+    pending_approval?: unknown;
+    sessions?: unknown[];
+    active_tab?: unknown;
   }
 
   interface PopupViewApi {
@@ -65,10 +83,16 @@
       UI_STATE_CHANGED: string;
       RUNTIME_CONTROL: string;
       APPROVAL_DECISION: string;
+      SHARE_TAB: string;
       RELEASE_DEBUGGER_SESSIONS: string;
     };
     COMMAND: { TOGGLE_HOLD: string };
-    APPROVAL_CHOICE: { ALLOW_ONCE: ApprovalChoice; ALLOW_SESSION: ApprovalChoice; DENY: ApprovalChoice };
+    APPROVAL_CHOICE: {
+      ALLOW_ONCE: ApprovalChoice;
+      ALLOW_SESSION: ApprovalChoice;
+      ALWAYS_ALLOW: ApprovalChoice;
+      DENY: ApprovalChoice;
+    };
   }
 
   interface SetupViewApi {
@@ -120,7 +144,13 @@
   const approvalSummary = byId<HTMLElement>("approval-summary");
   const allowOnceButton = byId<HTMLButtonElement>("approval-allow-once");
   const allowSessionButton = byId<HTMLButtonElement>("approval-allow-session");
+  const alwaysAllowButton = byId<HTMLButtonElement>("approval-always-allow");
   const denyButton = byId<HTMLButtonElement>("approval-deny");
+  const shareSection = byId<HTMLElement>("share");
+  const sharePicker = byId<HTMLElement>("share-picker");
+  const shareSessionLabel = byId<HTMLElement>("share-session-label");
+  const shareSessionSelect = byId<HTMLSelectElement>("share-session");
+  const shareTabButton = byId<HTMLButtonElement>("share-tab");
   const note = byId<HTMLElement>("note");
   const actions = byId<HTMLElement>("actions");
   const problem = byId<HTMLElement>("problem");
@@ -129,12 +159,14 @@
   const approvalButtons: Array<[HTMLButtonElement, ApprovalChoice]> = [
     [allowOnceButton, APPROVAL_CHOICE.ALLOW_ONCE],
     [allowSessionButton, APPROVAL_CHOICE.ALLOW_SESSION],
+    [alwaysAllowButton, APPROVAL_CHOICE.ALWAYS_ALLOW],
     [denyButton, APPROVAL_CHOICE.DENY]
   ];
 
   const UNREACHABLE: PopupSnapshot = Object.freeze({
     connected: false, compatible: true, control_state: "active",
-    attached_tabs: 0, recording_tabs: 0, activity: [], pending_approval: null
+    attached_tabs: 0, recording_tabs: 0, activity: [], pending_approval: null,
+    sessions: [], active_tab: null
   });
 
   let platform: string | null = null;
@@ -224,10 +256,43 @@
     if (!item) {
       approvalMeta.textContent = "";
       approvalSummary.textContent = "";
+      alwaysAllowButton.textContent = "";
+      alwaysAllowButton.hidden = true;
       return;
     }
     approvalMeta.textContent = [item.agent, item.host].filter(Boolean).join(" - ");
     approvalSummary.textContent = item.summary;
+    alwaysAllowButton.textContent = item.alwaysAllowLabel ?? "";
+    alwaysAllowButton.hidden = item.alwaysAllowLabel === null;
+  }
+
+  function renderShare(share: PopupShareModel | null): void {
+    shareSection.hidden = share === null;
+    if (!share) {
+      sharePicker.hidden = true;
+      shareSessionSelect.replaceChildren();
+      return;
+    }
+    shareTabButton.textContent = share.label;
+    shareTabButton.disabled = share.disabled;
+    shareSessionLabel.textContent = share.sessionLabel;
+    const previous = shareSessionSelect.value;
+    shareSessionSelect.replaceChildren();
+    if (share.sessions.length > 1) {
+      sharePicker.hidden = false;
+      for (const option of share.sessions) {
+        const node = element("option", undefined, option.agent);
+        node.value = option.workspace;
+        shareSessionSelect.append(node);
+      }
+      if (share.sessions.some((entry) => entry.workspace === previous)) {
+        shareSessionSelect.value = previous;
+      } else if (share.defaultWorkspace) {
+        shareSessionSelect.value = share.defaultWorkspace;
+      }
+    } else {
+      sharePicker.hidden = true;
+    }
   }
 
   function renderActions(model: PopupModel): void {
@@ -258,6 +323,7 @@
     settings.textContent = settingsAction?.label ?? "";
     settings.hidden = settingsAction === null;
     renderApproval(model.approval);
+    renderShare(model.share);
     renderActions(model);
   }
 
@@ -283,6 +349,14 @@
         void send({ kind: MESSAGE.APPROVAL_DECISION, approval_id: pendingApprovalId, choice });
       });
     }
+    shareTabButton.addEventListener("click", () => {
+      shareTabButton.disabled = true;
+      const selectedWorkspace = !sharePicker.hidden && shareSessionSelect.value ? shareSessionSelect.value : undefined;
+      void send({
+        kind: MESSAGE.SHARE_TAB,
+        ...(selectedWorkspace ? { workspace: selectedWorkspace } : {})
+      });
+    });
     show.addEventListener("click", () => { if (showAction) void send({ kind: showAction.kind }); });
     settings.addEventListener("click", () => { if (settingsAction) void send({ kind: settingsAction.kind }); });
     chromeApi.runtime.onMessage.addListener((message) => {

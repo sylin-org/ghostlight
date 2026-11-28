@@ -3,14 +3,14 @@
 use serde::Serialize;
 use serde_json::json;
 
-use crate::authority::Capability;
-use crate::chromium::{BrowserCommand, BrowserOutcome};
-use crate::language::outcome::Outcome;
+use crate::authority::{Capability, CapabilitySet};
+use crate::chromium::{BrowserCommand, BrowserError, BrowserOutcome};
+use crate::language::outcome::{Outcome, Refusal};
 use crate::session::{WorkspaceError, WorkspaceLease};
 
 use super::{
-    into_facts, observed_host, readiness, ApplicationExecutor, Effect, InvocationContext,
-    Readiness, Terminal,
+    into_facts, observed_host, readiness, ApplicationExecutor, ArrivalDigest, Effect,
+    InvocationContext, Readiness, Shape, Status, Terminal,
 };
 
 /// Typed facts for `browser_tabs` list completion.
@@ -67,6 +67,34 @@ struct TabClosedFacts<'a> {
 #[derive(Serialize)]
 struct TabRefFact<'a> {
     tab: &'a str,
+}
+
+/// Typed facts for `browser_tabs` `close_all`.
+#[derive(Serialize)]
+struct TabsClosedAllFacts {
+    closed_tabs: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    kept_tabs: Vec<String>,
+}
+
+/// Typed facts when `browser_tabs` `await_shared` receives a human-shared tab.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum SharedTabFacts {
+    Readable {
+        tab: String,
+        url: String,
+        title: String,
+        readiness: Readiness,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        digest: Option<ArrivalDigest>,
+    },
+    Withheld {
+        tab: String,
+        host: Option<String>,
+        reason: &'static str,
+        readiness: Readiness,
+    },
 }
 
 impl ApplicationExecutor {
@@ -297,5 +325,193 @@ impl ApplicationExecutor {
                 self.browser_failure(context, decision, error, Some(selected.physical_id))
             }
         }
+    }
+
+    pub(super) fn close_all_tabs(
+        &self,
+        context: &InvocationContext<'_>,
+        lease: &WorkspaceLease,
+    ) -> Terminal {
+        let bindings = match lease.tabs() {
+            Ok(tabs) => tabs,
+            Err(error) => return self.workspace_failure(context, error),
+        };
+        if bindings.is_empty() {
+            let decision = self.check_tab_close(context, None);
+            if !decision.allowed {
+                return self.blocked(context, decision, None, Effect::None, true, json!({}));
+            }
+            return self.succeeded(
+                context,
+                decision,
+                None,
+                Effect::None,
+                Readiness::NotApplicable,
+                true,
+                Outcome::AllTabsClosed { closed: 0, kept: 0 },
+                into_facts(TabsClosedAllFacts {
+                    closed_tabs: Vec::new(),
+                    kept_tabs: Vec::new(),
+                }),
+            );
+        }
+        let mut last_decision = None;
+        for tab in &bindings {
+            let page = tab.hold.is_none().then_some(tab.url.as_str());
+            let decision = self.check_tab_close(context, page);
+            if !decision.allowed {
+                return self.blocked_at(
+                    context,
+                    decision,
+                    Some(tab.physical_id),
+                    Effect::None,
+                    true,
+                    into_facts(TabRefFact {
+                        tab: tab.handle.as_str(),
+                    }),
+                    page,
+                );
+            }
+            last_decision = Some(decision);
+        }
+        let decision = last_decision.expect("non-empty bindings checked");
+        let mut closed_tabs = Vec::new();
+        let mut kept_tabs = Vec::new();
+        let mut last_physical = None;
+        for tab in &bindings {
+            match self.dispatch(
+                context,
+                BrowserCommand::CloseTab {
+                    tab_id: tab.physical_id,
+                    released: false,
+                },
+            ) {
+                Ok(BrowserOutcome::TabClosed { tab_id }) if tab_id == tab.physical_id => {
+                    if let Err(error) = lease.forget_closed_tab(&tab.handle) {
+                        return self.workspace_failure_after_effect(context, error, tab_id);
+                    }
+                    last_physical = Some(tab_id);
+                    closed_tabs.push(tab.handle.as_str().to_owned());
+                }
+                Err(BrowserError::LocalInterlock(_)) => {
+                    kept_tabs.push(tab.handle.as_str().to_owned());
+                }
+                Ok(_) => {
+                    return self.protocol_failure(context, decision, Some(tab.physical_id));
+                }
+                Err(error) => {
+                    return self.browser_failure(context, decision, error, Some(tab.physical_id));
+                }
+            }
+        }
+        let effect = if closed_tabs.is_empty() {
+            Effect::None
+        } else {
+            Effect::Applied
+        };
+        self.succeeded(
+            context,
+            decision,
+            last_physical,
+            effect,
+            Readiness::NotApplicable,
+            closed_tabs.is_empty(),
+            Outcome::AllTabsClosed {
+                closed: closed_tabs.len(),
+                kept: kept_tabs.len(),
+            },
+            into_facts(TabsClosedAllFacts {
+                closed_tabs,
+                kept_tabs,
+            }),
+        )
+    }
+
+    pub(super) fn await_shared_tab(
+        &self,
+        context: &InvocationContext<'_>,
+        lease: &WorkspaceLease,
+        digest: bool,
+    ) -> Terminal {
+        let decision = self.authorize(context, CapabilitySet::EMPTY, None);
+        if !decision.allowed {
+            return self.blocked(context, decision, None, Effect::None, true, json!({}));
+        }
+        let waited = lease.await_shared_tab(context.deadline, context.cancellation.flag());
+        let selected = match waited {
+            Ok(Some(tab)) => tab,
+            Ok(None) if context.cancellation.is_cancelled() => {
+                return Terminal::refused(
+                    context.invocation,
+                    Shape {
+                        status: Status::Cancelled,
+                        effect: Effect::None,
+                        readiness: Readiness::NotApplicable,
+                        repeat_safe: true,
+                    },
+                    &Refusal::CancelledBeforeDispatch {
+                        by: context.cancellation.cause(),
+                    },
+                    json!({}),
+                    decision,
+                    None,
+                );
+            }
+            Ok(None) => {
+                return Terminal::refused(
+                    context.invocation,
+                    Shape {
+                        status: Status::Failed,
+                        effect: Effect::None,
+                        readiness: Readiness::NotApplicable,
+                        repeat_safe: true,
+                    },
+                    &Refusal::DeadlineExpired {
+                        before_dispatch: true,
+                        timeout_adjustable: context.deadline_adjustable,
+                    },
+                    json!({}),
+                    decision,
+                    None,
+                );
+            }
+            Err(error) => return self.workspace_failure(context, error),
+        };
+        let shown = context
+            .snapshot
+            .authorize_landing(Capability::Read, &selected.url);
+        let tab_readiness = readiness(selected.readiness);
+        let host = observed_host(&selected.url);
+        let facts = if shown.allowed {
+            let arrival_digest = if digest {
+                self.collect_arrival_digest(context, lease, &selected, &selected.url)
+            } else {
+                None
+            };
+            into_facts(SharedTabFacts::Readable {
+                tab: selected.handle.as_str().to_owned(),
+                url: selected.url,
+                title: selected.title,
+                readiness: tab_readiness,
+                digest: arrival_digest,
+            })
+        } else {
+            into_facts(SharedTabFacts::Withheld {
+                tab: selected.handle.as_str().to_owned(),
+                host: host.clone(),
+                reason: shown.reason.as_str(),
+                readiness: tab_readiness,
+            })
+        };
+        self.succeeded(
+            context,
+            decision,
+            Some(selected.physical_id),
+            Effect::None,
+            tab_readiness,
+            true,
+            Outcome::SharedTabReceived { host },
+            facts,
+        )
     }
 }

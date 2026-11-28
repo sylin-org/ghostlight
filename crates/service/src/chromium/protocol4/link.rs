@@ -379,6 +379,27 @@ impl Line {
         )
     }
 
+    /// Push live popup context (pending approval and active sessions) to the extension, by
+    /// `deadline`.
+    ///
+    /// # Errors
+    ///
+    /// The frame could not be written in time.
+    pub fn popup_context(
+        &self,
+        pending_approval: Option<wire::PopupApproval>,
+        sessions: Vec<wire::PopupSession>,
+        deadline: Instant,
+    ) -> Result<(), FrameError> {
+        self.writer.native_until(
+            &wire::Outbound::PopupContext {
+                pending_approval,
+                sessions,
+            },
+            deadline,
+        )
+    }
+
     /// End the connection: every call still waiting fails, and the stream closes.
     pub fn end(&self) {
         self.receipts

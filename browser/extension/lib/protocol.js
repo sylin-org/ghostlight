@@ -18,7 +18,7 @@
     platform: "ghostlight/chromium",
     frame_kinds: {
       extension_to_service: ["hello", "receipt", "heartbeat_ack", "event"],
-      service_to_extension: ["hello_accepted", "request", "command_chunk", "cancel", "notice", "control_state", "heartbeat", "error"],
+      service_to_extension: ["hello_accepted", "request", "command_chunk", "cancel", "notice", "control_state", "popup_context", "heartbeat", "error"],
       relay_to_extension: ["backend_unavailable"]
     },
     primitives: [
@@ -70,7 +70,7 @@
       "other"
     ],
     call_answers: ["returned", "failed", "skipped"],
-    events: ["document_committed", "readiness_changed", "dialog_changed", "tab_closed", "attended", "runtime_control_requested", "show_requested"],
+    events: ["document_committed", "readiness_changed", "dialog_changed", "tab_closed", "attended", "runtime_control_requested", "show_requested", "approval_decided", "tab_shared"],
     runtime_control_intents: ["toggle_hold", "hold", "resume", "end_session", "start_session"],
     input_steps: ["mouse", "key", "insert_text", "drag", "pause"],
     mouse_actions: ["moved", "pressed", "released", "wheel"],

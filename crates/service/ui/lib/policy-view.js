@@ -14,9 +14,10 @@
   "use strict";
 
   const {
-    CAPABILITY_BADGE, CAPABILITY_ORDER, CAPABILITY_TONE, CHEVRON, NO_RULES, NO_RULES_LEFT,
-    OPEN_RULE, OPEN_RULE_NOTE, POLICY_IN_WINDOW, SACRED_KEY, SETTING_GROUPS, addressOf, escapeHtml,
-    hostReadback, neverTouchedCount, patternCovers, settingLimits, settingWords, words
+    CAPABILITY_BADGE, CAPABILITY_ORDER, CAPABILITY_TONE, CHEVRON, CO_PILOT_GUARDRAILS_NAME, NO_RULES,
+    NO_RULES_LEFT, OPEN_RULE, OPEN_RULE_NOTE, POLICY_IN_WINDOW, SACRED_KEY, SETTING_GROUPS, addressOf,
+    coPilotGuardrailsDocument, escapeHtml, hostReadback, neverTouchedCount, patternCovers, settingLimits,
+    settingWords, words
   } = globalThis.GhostlightWords;
   const { ACT } = globalThis.GhostlightTransport;
 
@@ -81,6 +82,9 @@
       const user = view.user_layer;
       el["policy-editor"].hidden = !user.editable;
       el["add-rule"].hidden = !(user.editable && can(ACT.applyPolicy));
+      if (el["preset-guardrails"]) {
+        el["preset-guardrails"].hidden = !(user.editable && can(ACT.applyPolicy) && !isGuardrailsActive(view));
+      }
       el["policy-blocked"].hidden = user.editable || !user.blocked_reason;
       if (user.blocked_reason) el["policy-blocked-reason"].textContent = user.blocked_reason;
       el["policy-remove"].hidden = !(user.editable && user.source === "workbench" && hasUserLayer(view)
@@ -98,6 +102,11 @@
 
     function hasUserLayer(view) {
       return view.layers.some((layer) => layer.kind === "user");
+    }
+
+    function isGuardrailsActive(view) {
+      const layer = view?.layers?.find((entry) => entry.kind === "user");
+      return layer?.policy_name === CO_PILOT_GUARDRAILS_NAME;
     }
 
     /**
@@ -984,11 +993,23 @@
       el["apply-policy"].hidden = !writes;
       el["sacred-hosts"].disabled = !writes;
       el["add-rule"].hidden = !(writes && applied?.user_layer?.editable);
+      if (el["preset-guardrails"]) {
+        el["preset-guardrails"].hidden = !(writes && applied?.user_layer?.editable && !isGuardrailsActive(applied));
+      }
       if (draft) renderRules();
     }
 
+    function hasAppliedUserPolicy() {
+      return Boolean(applied && hasUserLayer(applied));
+    }
+
+    function guardrailsDocument() {
+      return coPilotGuardrailsDocument(new Date().toISOString().slice(0, 10));
+    }
+
     return Object.freeze({
-      policy, policyAccess, draftDocument, draftIsDirty, editRule, toggleCapability, toggleCapabilityMode, ruleAction, addRule, toggleRule,
+      policy, policyAccess, draftDocument, draftIsDirty, hasAppliedUserPolicy, guardrailsDocument,
+      editRule, toggleCapability, toggleCapabilityMode, ruleAction, addRule, toggleRule,
       setPermission, setChoice, setSacred, discardDraft, renderRules, previewResult, previewCleared, editorStatus
     });
   }

@@ -164,6 +164,8 @@ impl ApplicationExecutor {
 fn tab_request(operation: &Operation) -> Option<TabRequest<'_>> {
     let targets: Vec<Option<&str>> = match operation {
         Operation::ListTabs(_)
+        | Operation::CloseAllTabs(_)
+        | Operation::AwaitSharedTab(_)
         | Operation::OpenPage(_)
         | Operation::RunFlow(_)
         | Operation::ExplainPolicy(_) => return None,

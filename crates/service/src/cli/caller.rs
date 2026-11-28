@@ -39,6 +39,16 @@ pub fn marker() -> Option<SessionMarker> {
     caller()
 }
 
+/// Resolve the session marker with an explicit `--session <name>` override taking precedence over
+/// [`SESSION_VARIABLE`] and ancestor process lineage (`ADR-0210 Decision 2`).
+#[must_use]
+pub fn marker_for(session: Option<&str>) -> Option<SessionMarker> {
+    if let Some(key) = session.and_then(crate::provenance::bounded_session_scope) {
+        return Some(SessionMarker::Declared { key });
+    }
+    marker()
+}
+
 fn declared() -> Option<String> {
     let value = env::var(SESSION_VARIABLE).ok()?;
     let trimmed = value.trim();

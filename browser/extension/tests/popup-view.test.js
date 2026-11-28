@@ -240,17 +240,47 @@ test("an extension the service refused says to update Ghostlight in Browser, wit
   assert.equal(connection.needsSetup, false);
 });
 
-test("connected states expose pending_approval and disconnected states hide both approval and settings", () => {
+test("connected states expose pending_approval, alwaysAllowLabel, share view, and disconnected states hide them", () => {
   const pending = { id: "approval_1", agent: "Claude Code", host: "bank.example", summary: "Enter password" };
   const connected = popup.popupView(snapshot({ pending_approval: pending }), { platform: WIN });
-  assert.deepEqual(connected.approval, pending);
+  assert.deepEqual(connected.approval, { ...pending, alwaysAllowLabel: null });
+  assert.equal(connected.share, null);
   assert.deepEqual(connected.settings, { label: "Settings", kind: "show_ghostlight" });
 
+  const grantable = popup.popupView(snapshot({
+    pending_approval: { id: "approval_3", agent: "Claude Code", host: "docs.example", summary: "browser_click on docs.example", can_always_allow: true, is_credential: false },
+    sessions: [
+      { workspace: "ws_1", agent: "Claude Code", group_title: "\ud83d\udc7b Claude Code" },
+      { workspace: "ws_2", agent: "Command line (verify)", group_title: "\ud83d\udc7b Command line (verify)" }
+    ],
+    active_tab: { tab_id: 9, title: "Docs", host: "docs.example", shareable: true, already_managed: false }
+  }), { platform: WIN });
+  assert.equal(grantable.approval.alwaysAllowLabel, "Always allow on docs.example");
+  assert.deepEqual(grantable.share, {
+    label: "Hand this tab to Ghostlight",
+    disabled: false,
+    sessionLabel: "Send to session",
+    sessions: [
+      { workspace: "ws_1", agent: "Claude Code", group_title: "\ud83d\udc7b Claude Code" },
+      { workspace: "ws_2", agent: "Command line (verify)", group_title: "\ud83d\udc7b Command line (verify)" }
+    ],
+    defaultWorkspace: "ws_1"
+  });
+
+  const credential = popup.popupView(snapshot({
+    pending_approval: { id: "approval_4", agent: "Claude Code", host: "bank.example", summary: "Fill password", can_always_allow: true, is_credential: true },
+    active_tab: { tab_id: 9, title: "Bank", host: "bank.example", shareable: true, already_managed: true }
+  }), { platform: WIN });
+  assert.equal(credential.approval.alwaysAllowLabel, null, "credential prompts never offer Always allow");
+  assert.equal(credential.share.label, "Shared with Ghostlight");
+  assert.equal(credential.share.disabled, true);
+
   const sparse = popup.popupView(snapshot({ pending_approval: { id: "approval_2" } }), { platform: WIN });
-  assert.deepEqual(sparse.approval, { id: "approval_2", agent: "", host: "", summary: "" });
+  assert.deepEqual(sparse.approval, { id: "approval_2", agent: "", host: "", summary: "", alwaysAllowLabel: null });
 
   const disconnected = popup.popupView(away(shared.LINK_HOST_ABSENT, { pending_approval: pending }), { platform: WIN });
   assert.equal(disconnected.approval, null);
+  assert.equal(disconnected.share, null);
   assert.equal(disconnected.settings, null);
   assert.deepEqual(disconnected.primary, { label: "Set up this computer", open: OPEN.SETUP });
 });

@@ -1,6 +1,7 @@
 //! The workspace aggregate, opaque handles, ownership, document generations, and leases.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -46,6 +47,12 @@ pub const TAB_URL_CHARS: usize = 8192;
 
 /// The most characters of a tab title a binding keeps.
 pub(crate) const TAB_TITLE_CHARS: usize = 500;
+
+/// Maximum unclaimed human-shared tabs buffered while no session is open yet.
+const MAX_SHARED_HANDOFFS: usize = 8;
+
+/// Poll slice for cancellation checks while parked on the `shared` condition variable.
+const SHARED_WAIT_SLICE: Duration = Duration::from_millis(200);
 
 /// How many hexadecimal characters a [`UrlDigest`] has: one SHA-256 digest.
 const URL_DIGEST_CHARS: usize = 64;
@@ -597,6 +604,12 @@ struct WorkspaceState {
     /// The one recording this workspace holds (ADR-0203 Decision 6.7). It outlives a relay restart
     /// and goes with the workspace.
     recording: Option<HeldRecording>,
+    /// Most recently human-shared tab handle, selected when a call omits `tab` (`ADR-0210`).
+    preferred_tab: Option<TabHandle>,
+    /// Unclaimed human-shared tab waiting to wake an `await_shared` listener on this workspace.
+    unclaimed_shared_tab: Option<TabHandle>,
+    /// True while an invocation on this workspace is parked in `await_shared_tab`.
+    waiting_for_shared: bool,
 }
 
 impl WorkspaceState {
@@ -679,6 +692,12 @@ impl WorkspaceState {
     /// the tab it was taken from, and a handle bound again starts with nothing.
     fn forget_tab(&mut self, handle: &TabHandle) {
         self.tabs.remove(handle);
+        if self.preferred_tab.as_ref() == Some(handle) {
+            self.preferred_tab = None;
+        }
+        if self.unclaimed_shared_tab.as_ref() == Some(handle) {
+            self.unclaimed_shared_tab = None;
+        }
         self.targets.remove_tab(handle);
         self.views.retain(|_, view| &view.tab != handle);
         self.snapshots.retain(|_, snapshot| &snapshot.tab != handle);
@@ -699,6 +718,8 @@ struct AggregateState {
     /// reconnects may have restarted and handed its ids out again, so a claimed tab is reused only
     /// where the live browser confirms it ([`ReleasedTab::confirmed_in`]).
     released: HashMap<String, HashMap<u64, PooledTab>>,
+    /// Human-shared tabs buffered while no compatible workspace was open yet (`ADR-0210`).
+    shared_handoffs: VecDeque<(String, PhysicalTab)>,
 }
 
 impl AggregateState {
@@ -851,10 +872,74 @@ impl AggregateState {
         }
         Ok(())
     }
+    fn bind_shared_tab(
+        &mut self,
+        current: &WorkspaceId,
+        browser: &str,
+        tab: &PhysicalTab,
+    ) -> Result<SelectedTab, WorkspaceError> {
+        if let Some((handle, existing)) = self
+            .workspaces
+            .get_mut(current)
+            .ok_or(WorkspaceError::UnknownWorkspace)?
+            .tabs
+            .iter_mut()
+            .find(|(_, known)| known.is_confirmed_tab(browser, tab.tab_id))
+            .map(|(handle, known)| (handle.clone(), known))
+        {
+            if existing.url != tab.url {
+                existing.generation = existing.generation.saturating_add(1);
+            }
+            existing.url.clone_from(&tab.url);
+            existing.title = bounded(&tab.title, TAB_TITLE_CHARS);
+            existing.readiness = tab.readiness;
+            existing.hold = None;
+            let gen = existing.generation;
+            let out = selected(&handle, existing);
+            if let Some(ws) = self.workspaces.get_mut(current) {
+                ws.targets.prune_tab(&handle, gen);
+                ws.preferred_tab = Some(handle.clone());
+                ws.unclaimed_shared_tab = Some(handle);
+            }
+            return Ok(out);
+        }
+        self.admit_tab(current, browser, tab.tab_id)?;
+        let handle = {
+            let tabs = &self
+                .workspaces
+                .get(current)
+                .ok_or(WorkspaceError::UnknownWorkspace)?
+                .tabs;
+            TabHandle(short_handle(HandleKind::Tab, |candidate| {
+                tabs.contains_key(&TabHandle(candidate.into()))
+            }))
+        };
+        let mut value = TabState::bound(browser, tab.tab_id);
+        value.url.clone_from(&tab.url);
+        value.title = bounded(&tab.title, TAB_TITLE_CHARS);
+        value.readiness = tab.readiness;
+        let out = self.bind_tab(current, browser, &handle, value)?;
+        if let Some(ws) = self.workspaces.get_mut(current) {
+            ws.preferred_tab = Some(handle.clone());
+            ws.unclaimed_shared_tab = Some(handle);
+        }
+        Ok(out)
+    }
+
+    fn claim_buffered_handoff(&mut self, current: &WorkspaceId) {
+        let index = self
+            .shared_handoffs
+            .iter()
+            .position(|(browser, tab)| self.admit_tab(current, browser, tab.tab_id).is_ok());
+        if let Some(index) = index {
+            if let Some((browser, tab)) = self.shared_handoffs.remove(index) {
+                let _ = self.bind_shared_tab(current, &browser, &tab);
+            }
+        }
+    }
 }
 
 /// The one recording a workspace holds, kept until it is discarded, its browser no longer has it,
-/// or the workspace is released (ADR-0203 Decision 6.7).
 ///
 /// The browser keeps recordings without knowing workspaces, so the workspace remembers which one
 /// is its own and names it on every recording command.
@@ -874,6 +959,7 @@ pub struct HeldRecording {
 pub struct WorkspaceStore {
     inner: Arc<Mutex<AggregateState>>,
     leased: Arc<Condvar>,
+    shared: Arc<Condvar>,
     approvals: ApprovalBroker,
 }
 
@@ -941,8 +1027,12 @@ impl WorkspaceStore {
                 snapshots: HashMap::new(),
                 images: HashMap::new(),
                 recording: None,
+                preferred_tab: None,
+                unclaimed_shared_tab: None,
+                waiting_for_shared: false,
             },
         );
+        aggregate.claim_buffered_handoff(&id);
         id
     }
 
@@ -1079,8 +1169,83 @@ impl WorkspaceStore {
         let mut state = self.lock();
         state.workspaces.clear();
         state.released.clear();
+        state.shared_handoffs.clear();
         drop(state);
+        self.shared.notify_all();
         self.approvals.clear_all();
+    }
+
+    /// Record a human-initiated tab handoff from `browser`'s extension popup (`ADR-0210`).
+    ///
+    /// Only `http:` and `https:` URLs may be shared. Routes to `target_workspace` when supplied,
+    /// else to a compatible workspace waiting in `await_shared_tab`, else to the sole compatible
+    /// workspace, or buffers the handoff when no compatible workspace is open yet.
+    pub fn share_tab_from_browser(
+        &self,
+        browser: &str,
+        tab: PhysicalTab,
+        target_workspace: Option<&str>,
+    ) -> Option<(WorkspaceId, SelectedTab)> {
+        let parsed = Url::parse(&tab.url).ok()?;
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return None;
+        }
+        let mut state = self.lock();
+        let existing_owner = state
+            .workspaces
+            .iter()
+            .find(|(_, ws)| {
+                ws.tabs
+                    .values()
+                    .any(|t| t.is_confirmed_tab(browser, tab.tab_id))
+            })
+            .map(|(id, _)| id.clone());
+        let chosen = if let Some(owner) = existing_owner {
+            if target_workspace.is_some_and(|target| target != owner.as_str()) {
+                return None;
+            }
+            Some(owner)
+        } else if let Some(target) = target_workspace {
+            let candidate = WorkspaceId(target.to_owned());
+            state
+                .admit_tab(&candidate, browser, tab.tab_id)
+                .is_ok()
+                .then_some(candidate)
+        } else {
+            let mut compatible: Vec<(WorkspaceId, bool)> = state
+                .workspaces
+                .iter()
+                .filter(|(id, _)| state.admit_tab(id, browser, tab.tab_id).is_ok())
+                .map(|(id, ws)| (id.clone(), ws.waiting_for_shared))
+                .collect();
+            compatible.sort_by(|left, right| left.0.as_str().cmp(right.0.as_str()));
+            let waiting: Vec<WorkspaceId> = compatible
+                .iter()
+                .filter(|(_, waits)| *waits)
+                .map(|(id, _)| id.clone())
+                .collect();
+            if waiting.len() == 1 {
+                waiting.into_iter().next()
+            } else if compatible.len() == 1 {
+                compatible.into_iter().next().map(|(id, _)| id)
+            } else if compatible.is_empty() {
+                state
+                    .shared_handoffs
+                    .retain(|(b, t)| !(b == browser && t.tab_id == tab.tab_id));
+                if state.shared_handoffs.len() >= MAX_SHARED_HANDOFFS {
+                    state.shared_handoffs.pop_front();
+                }
+                state.shared_handoffs.push_back((browser.to_owned(), tab));
+                self.shared.notify_all();
+                return None;
+            } else {
+                return None;
+            }
+        }?;
+        let selected_tab = state.bind_shared_tab(&chosen, browser, &tab).ok()?;
+        drop(state);
+        self.shared.notify_all();
+        Some((chosen, selected_tab))
     }
 
     /// Mark every confirmed binding in `browser` pending, after a gap in what the service knows of
@@ -1827,11 +1992,51 @@ impl WorkspaceLease {
                 WorkspaceError::StaleTab
             });
         }
+        if let Some(preferred) = workspace.preferred_tab.as_ref() {
+            if let Ok(tab) = workspace.confirmed(preferred) {
+                return Ok(selected(preferred, tab));
+            }
+        }
         let mut tabs = workspace.confirmed_tabs();
         match (tabs.next(), tabs.next()) {
             (None, _) => Err(WorkspaceError::NoTab),
             (Some((handle, tab)), None) => Ok(selected(handle, tab)),
             (Some(_), Some(_)) => Err(WorkspaceError::AmbiguousTab),
+        }
+    }
+
+    /// Wait on the zero-polling `Condvar` until the person lends a tab to this workspace, the
+    /// deadline expires, or cancellation fires (`ADR-0210 Decision 1`).
+    pub fn await_shared_tab(
+        &self,
+        deadline: Instant,
+        cancelled: &AtomicBool,
+    ) -> Result<Option<SelectedTab>, WorkspaceError> {
+        let mut state = self.store.lock();
+        loop {
+            state.claim_buffered_handoff(&self.workspace);
+            let workspace = self.workspace_in_mut(&mut state)?;
+            if let Some(handle) = workspace.unclaimed_shared_tab.take() {
+                if let Ok(tab) = workspace.confirmed(&handle) {
+                    let found = selected(&handle, tab);
+                    workspace.waiting_for_shared = false;
+                    return Ok(Some(found));
+                }
+            }
+            if cancelled.load(Ordering::SeqCst) || Instant::now() >= deadline {
+                workspace.waiting_for_shared = false;
+                return Ok(None);
+            }
+            workspace.waiting_for_shared = true;
+            let wait = deadline
+                .saturating_duration_since(Instant::now())
+                .min(SHARED_WAIT_SLICE);
+            state = self
+                .store
+                .shared
+                .wait_timeout(state, wait)
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .0;
         }
     }
 
@@ -1856,7 +2061,11 @@ impl WorkspaceLease {
             }))
         };
         let value = TabState::bound(browser, tab.tab_id);
-        state.bind_tab(&self.workspace, browser, &handle, value)
+        let added = state.bind_tab(&self.workspace, browser, &handle, value)?;
+        if let Some(ws) = state.workspaces.get_mut(&self.workspace) {
+            ws.preferred_tab = None;
+        }
+        Ok(added)
     }
 
     /// Apply one governed committed document and invalidate prior targets by generation.

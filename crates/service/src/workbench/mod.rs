@@ -688,9 +688,37 @@ impl WorkbenchFacade {
         Arc::clone(&lock(&self.approvals)).pending()
     }
 
-    /// Record a human decision for a pending step-up approval prompt.
+    /// Record a human decision for a pending step-up approval prompt, persisting an exact-host
+    /// user policy grant first when `choice` is [`ApprovalChoice::AlwaysAllow`].
     pub fn decide_approval(&self, id: &str, choice: ApprovalChoice) -> bool {
-        Arc::clone(&lock(&self.approvals)).decide(id, choice)
+        self.decide_approval_checked(id, choice).unwrap_or(false)
+    }
+
+    /// Record a human decision for a pending step-up approval prompt, returning a human-plain
+    /// refusal reason when an `AlwaysAllow` policy write cannot be completed.
+    pub fn decide_approval_checked(
+        &self,
+        id: &str,
+        choice: ApprovalChoice,
+    ) -> Result<bool, String> {
+        let broker = Arc::clone(&lock(&self.approvals));
+        if choice == ApprovalChoice::AlwaysAllow {
+            let Some(pending) = broker.pending_by_id(id) else {
+                return Ok(false);
+            };
+            if !pending.can_always_allow || pending.is_credential {
+                return Err(
+                    "This request cannot be saved as a permanent rule in your local policy.".into(),
+                );
+            }
+            let _writing = lock(&self.policy_writes);
+            let caps: CapabilitySet = pending.capabilities.iter().copied().collect();
+            self.governance
+                .grant_user_host_capabilities(&pending.host, caps)
+                .map_err(|error| error.to_string())?;
+            self.live.policy_changed();
+        }
+        Ok(broker.decide(id, choice))
     }
 
     /// Sequence number of the most recently published change.

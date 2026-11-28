@@ -10,6 +10,7 @@ export interface GhostlightMessagesApi {
     readonly SET_PREFERENCES: "set_preferences";
     readonly RUNTIME_CONTROL: "runtime_control";
     readonly APPROVAL_DECISION: "approval_decision";
+    readonly SHARE_TAB: "share_tab";
     readonly SHOW_GHOSTLIGHT: "show_ghostlight";
     readonly RELEASE_DEBUGGER_SESSIONS: "release_debugger_sessions";
     readonly CONNECTION_DIAGNOSTICS: "connection_diagnostics";
@@ -29,6 +30,7 @@ export interface GhostlightMessagesApi {
   readonly APPROVAL_CHOICE: {
     readonly ALLOW_ONCE: "allow_once";
     readonly ALLOW_SESSION: "allow_session";
+    readonly ALWAYS_ALLOW: "always_allow";
     readonly DENY: "deny";
   };
 }
@@ -52,6 +54,7 @@ export interface GhostlightMessagesApi {
     SET_PREFERENCES: "set_preferences",
     RUNTIME_CONTROL: "runtime_control",
     APPROVAL_DECISION: "approval_decision",
+    SHARE_TAB: "share_tab",
     SHOW_GHOSTLIGHT: "show_ghostlight",
     RELEASE_DEBUGGER_SESSIONS: "release_debugger_sessions",
     CONNECTION_DIAGNOSTICS: "connection_diagnostics"
@@ -61,6 +64,7 @@ export interface GhostlightMessagesApi {
   const APPROVAL_CHOICE = Object.freeze({
     ALLOW_ONCE: "allow_once",
     ALLOW_SESSION: "allow_session",
+    ALWAYS_ALLOW: "always_allow",
     DENY: "deny"
   } as const);
 

@@ -19,7 +19,7 @@
     LOAD_FAILED, TRY_AGAIN, CONTINUE_LABEL, RECONNECTING, leftOutCount, KIND_GLYPHS, GLYPH, SYMBOL_GLYPHS,
     symbolMarkup, INTAKE, INTAKE_MARK, toolWords, GLANCE, GLANCE_CARD_LINES, CARD, browserChipTitle, agentsCount,
     browsersCount, tabsCount, sessionsCount, andMore, sessionLine, FEED_LIMIT, HIT_KIND, SEARCH_FOUND_NOTHING,
-    searchAll, CHEVRON, CAPABILITY_CLASS, APPROVAL
+    searchAll, CHEVRON, CAPABILITY_CLASS, APPROVAL, CONFIRM_GUARDRAILS
   } = globalThis.GhostlightWords;
   const { settledMs, isRunning, isPending, isUnsettled, isBlocked } = globalThis.GhostlightEntries;
   const { ACT, OPENER_SERVICE } = globalThis.GhostlightTransport;
@@ -1185,7 +1185,8 @@
 
     // Policy: the compiled rules and the draft the editor holds, in policy-view.js.
     const {
-      policy, policyAccess, draftDocument, draftIsDirty, editRule, toggleCapability, toggleCapabilityMode, ruleAction, addRule, toggleRule,
+      policy, policyAccess, draftDocument, draftIsDirty, hasAppliedUserPolicy, guardrailsDocument,
+      editRule, toggleCapability, toggleCapabilityMode, ruleAction, addRule, toggleRule,
       setPermission, setChoice, setSacred, discardDraft, renderRules, previewResult, previewCleared, editorStatus
     } = globalThis.GhostlightPolicyView.create({ el, can, continueMarkup, drawnOnce });
 
@@ -1220,6 +1221,9 @@
             ? `<p class="approval-summary">${escapeHtml(item.summary)}</p>`
             : "";
           const id = escapeHtml(item.id);
+          const alwaysAllow = item.can_always_allow && !item.is_credential && item.host
+            ? `<button class="ghost-button" type="button" data-approval-id="${id}" data-approval-choice="always_allow">${escapeHtml(APPROVAL.alwaysAllow(item.host))}</button>`
+            : "";
           return `<article class="approval-card" data-approval-card="${id}">`
             + `<div class="approval-body">`
             + `<div class="approval-head">`
@@ -1233,6 +1237,7 @@
             + `<div class="approval-actions">`
             + `<button class="primary-button" type="button" data-approval-id="${id}" data-approval-choice="allow_once">${escapeHtml(APPROVAL.allowOnce)}</button>`
             + `<button class="ghost-button" type="button" data-approval-id="${id}" data-approval-choice="allow_session">${escapeHtml(APPROVAL.allowSession)}</button>`
+            + alwaysAllow
             + `<button class="danger-button" type="button" data-approval-id="${id}" data-approval-choice="deny">${escapeHtml(APPROVAL.deny)}</button>`
             + `</div></article>`;
         }).join("");
@@ -1523,6 +1528,15 @@
       );
     }
 
+    /** Ask before replacing existing or edited user rules with Co-Pilot Guardrails. */
+    function confirmGuardrailsReplace() {
+      return confirmHarnessChange(
+        CONFIRM_GUARDRAILS.title,
+        CONFIRM_GUARDRAILS.detail,
+        CONFIRM_GUARDRAILS.action
+      );
+    }
+
     const answerConfirmation = (confirmed) => {
       if (!confirmation) return false;
       confirmation(confirmed);
@@ -1594,12 +1608,13 @@
       context, closed, chip, reconnecting, leaving,
       band, collections, navigate, writeAddress, showing: () => current, showingSection: () => currentSection, toast,
       showAgent, showGlanceAgent,
-      policy, draftDocument, draftIsDirty, editRule, toggleCapability, toggleCapabilityMode, ruleAction, addRule, toggleRule,
+      policy, draftDocument, draftIsDirty, hasAppliedUserPolicy, guardrailsDocument,
+      editRule, toggleCapability, toggleCapabilityMode, ruleAction, addRule, toggleRule,
       setPermission, setChoice, setSacred,
       discardDraft, renderRules, previewResult, previewCleared, editorStatus,
       loadFailed, loaded,
       openPalette, closePalette, paletteOpen, paletteQuery, searchResults, clearSearchResults, searchFailed, showAction,
-      confirmRemoval, confirmFix, confirmPolicyRemoval, answerConfirmation,
+      confirmRemoval, confirmFix, confirmPolicyRemoval, confirmGuardrailsReplace, answerConfirmation,
       tickElapsed, tickAges, armCard
     });
   }

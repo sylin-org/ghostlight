@@ -1089,7 +1089,7 @@ impl AuthoritySnapshot {
         let index = self.layers.iter().position(|layer| layer.tier == tier)?;
         let within = ParsedHosts::of(within);
         Some(self.probes().hosts().any(|host| {
-            evaluate_host(&host, &within) == HostOutcome::Allowed
+            matches!(evaluate_host(&host, &within), HostOutcome::Allowed(_))
                 && match self.probe(requirements, &host) {
                     ProbeAnswer::Admitted => true,
                     ProbeAnswer::Refused(alone) => alone[index],
@@ -1372,31 +1372,32 @@ fn decide_resource_less(layer: &PolicyLayer, requirements: CapabilitySet) -> Lay
 }
 
 fn decide_for_host(layer: &PolicyLayer, requirements: CapabilitySet, host: &str) -> LayerOutcome {
-    let mut total_ask = CapabilitySet::EMPTY;
-    let mut first_ask_grant = None;
     let mut host_outcomes = Vec::with_capacity(layer.grant_hosts.len());
-    for (index, hosts) in layer.grant_hosts.iter().enumerate() {
-        let outcome = evaluate_host(host, hosts);
-        if outcome == HostOutcome::Allowed {
-            let caps = layer.grant_caps[index];
-            if caps.ask.intersects(requirements) && first_ask_grant.is_none() {
-                first_ask_grant = Some(u16::try_from(index).expect("grant count is bounded"));
-            }
-            total_ask = total_ask.union(caps.ask);
-        }
-        host_outcomes.push(outcome);
+    for hosts in &layer.grant_hosts {
+        host_outcomes.push(evaluate_host(host, hosts));
     }
+    let effective_ask = host_effective_ask(requirements, &host_outcomes, &layer.grant_caps);
+    let first_ask_grant = (!effective_ask.is_empty())
+        .then(|| {
+            host_outcomes
+                .iter()
+                .zip(&layer.grant_caps)
+                .position(|(outcome, caps)| {
+                    matches!(outcome, HostOutcome::Allowed(_)) && caps.ask.intersects(effective_ask)
+                })
+                .map(|index| u16::try_from(index).expect("grant count is bounded"))
+        })
+        .flatten();
     let mut first_denial = None;
     for (index, (outcome, caps)) in host_outcomes.into_iter().zip(&layer.grant_caps).enumerate() {
         let grant_index = u16::try_from(index).expect("grant count is bounded");
         match outcome {
-            HostOutcome::Allowed => {
+            HostOutcome::Allowed(_) => {
                 if requirements.is_subset_of(caps.admitted()) {
-                    let ask = requirements.intersection(total_ask);
                     return LayerOutcome {
                         grants: vec![grant_index],
-                        ask,
-                        ask_grant: (!ask.is_empty()).then_some(first_ask_grant).flatten(),
+                        ask: effective_ask,
+                        ask_grant: first_ask_grant,
                         denial: None,
                     };
                 }
@@ -1430,9 +1431,44 @@ fn decide_for_host(layer: &PolicyLayer, requirements: CapabilitySet, host: &str)
     }
 }
 
+/// Resolve which capabilities in `requirements` require interactive confirmation on a host.
+///
+/// Within one policy layer, host specificity decides between `allow` and `ask` (`ADR-0210`
+/// Decision 3): a more specific exact-host `allow` (such as `localhost` or `github.com`) outranks
+/// a broader `*` `ask`, while an equal-or-more-specific `ask` (such as `bank.example` over `*`)
+/// tightens `allow` (`ask_spec >= allow_spec`).
+fn host_effective_ask(
+    requirements: CapabilitySet,
+    host_outcomes: &[HostOutcome],
+    grant_caps: &[CompiledGrant],
+) -> CapabilitySet {
+    let mut ask = CapabilitySet::EMPTY;
+    for capability in requirements.iter() {
+        let mut best_allow: Option<(u8, usize)> = None;
+        let mut best_ask: Option<(u8, usize)> = None;
+        for (outcome, caps) in host_outcomes.iter().zip(grant_caps) {
+            let HostOutcome::Allowed(spec) = *outcome else {
+                continue;
+            };
+            if caps.allowed.contains(capability) {
+                best_allow = Some(best_allow.map_or(spec, |prev| prev.max(spec)));
+            }
+            if caps.ask.contains(capability) {
+                best_ask = Some(best_ask.map_or(spec, |prev| prev.max(spec)));
+            }
+        }
+        if let Some(ask_spec) = best_ask {
+            if best_allow.is_none_or(|allow_spec| ask_spec >= allow_spec) {
+                ask = ask.union(CapabilitySet::from(capability));
+            }
+        }
+    }
+    ask
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum HostOutcome {
-    Allowed,
+    Allowed((u8, usize)),
     Denied,
     Unmatched,
 }
@@ -1450,10 +1486,10 @@ fn evaluate_host(host: &str, rules: &ParsedHosts) -> HostOutcome {
         .max();
     match (allow, deny) {
         (None, None) => HostOutcome::Unmatched,
-        (Some(_), None) => HostOutcome::Allowed,
+        (Some(allow), None) => HostOutcome::Allowed(allow),
         (None, Some(_)) => HostOutcome::Denied,
         (Some(allow), Some(deny)) if deny >= allow => HostOutcome::Denied,
-        (Some(_), Some(_)) => HostOutcome::Allowed,
+        (Some(allow), Some(_)) => HostOutcome::Allowed(allow),
     }
 }
 
@@ -2362,6 +2398,191 @@ impl GovernanceFacade {
     fn writable_user_policy_path(&self) -> Result<PathBuf, AuthoringError> {
         lock(&self.sources).writable_user_path()
     }
+
+    /// Whether an exact-host `AlwaysAllow` grant for `capabilities` on `host` may be persisted
+    /// into this machine's owned user policy (`ADR-0210` Decision 3).
+    #[must_use]
+    pub fn can_persist_host_grant(&self, host: &str, capabilities: CapabilitySet) -> bool {
+        if capabilities.is_empty() {
+            return false;
+        }
+        let Some(HostPattern::Exact(normalized_host)) = HostPattern::parse(host) else {
+            return false;
+        };
+        if self.writable_user_policy_path().is_err() {
+            return false;
+        }
+        let published = self.published();
+        if !published.diagnostics.local_policy_active || !published.diagnostics.local_policy_valid {
+            return false;
+        }
+        if !published.managed_valid {
+            return false;
+        }
+        if let Some(org) = &published.managed {
+            let org_layer = PolicyLayer::new(PolicyAuthor::Organization, org.clone());
+            let org_outcome = decide_for_host(&org_layer, capabilities, &normalized_host);
+            if org_outcome.denial.is_some() || !org_outcome.ask.is_empty() {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Persist an exact-host capability grant into the user's owned Schema 5 policy (`ADR-0210`
+    /// Decision 3), preserving existing rules and settings and refreshing live authority at once.
+    pub fn grant_user_host_capabilities(
+        &self,
+        host: &str,
+        grant_caps: CapabilitySet,
+    ) -> Result<manifest::Manifest, AuthoringError> {
+        let Some(HostPattern::Exact(normalized_host)) = HostPattern::parse(host) else {
+            return Err(AuthoringError::Invalid(
+                "host must be a valid exact hostname".into(),
+            ));
+        };
+        if !self.can_persist_host_grant(&normalized_host, grant_caps) {
+            return Err(AuthoringError::NotOwned);
+        }
+        let mut manifest = lock(&self.sources)
+            .user
+            .active
+            .clone()
+            .ok_or_else(|| AuthoringError::Invalid("no active user policy to update".into()))?;
+        let current_layer = PolicyLayer::new(PolicyAuthor::User, manifest.clone());
+        let mut baseline_allowed = CapabilitySet::EMPTY;
+        let mut baseline_ask = CapabilitySet::EMPTY;
+        for capability in Capability::ALL {
+            let single = CapabilitySet::from(capability);
+            let outcome = decide_for_host(&current_layer, single, &normalized_host);
+            if outcome.denial.is_none() {
+                if outcome.ask.is_empty() {
+                    baseline_allowed = baseline_allowed.union(single);
+                } else {
+                    baseline_ask = baseline_ask.union(single);
+                }
+            }
+        }
+        let next_allowed = baseline_allowed.union(grant_caps);
+        let next_ask = baseline_ask.difference(next_allowed);
+        let exact_pattern = HostPattern::Exact(normalized_host.clone());
+        let existing_index = manifest.grants.iter().position(|grant| {
+            grant.hosts.allow.len() == 1
+                && grant.hosts.deny.is_empty()
+                && HostPattern::parse(&grant.hosts.allow[0]).as_ref() == Some(&exact_pattern)
+        });
+        if let Some(index) = existing_index {
+            manifest.grants[index].allowed = next_allowed.iter().collect();
+            manifest.grants[index].ask = next_ask.iter().collect();
+            let first_covering = manifest.grants.iter().position(|grant| {
+                host_pattern::parse_all(&grant.hosts.allow)
+                    .iter()
+                    .any(|pattern| pattern != &exact_pattern && pattern.covers(&exact_pattern))
+            });
+            if let Some(target_idx) = first_covering.filter(|&target| target < index) {
+                let moved = manifest.grants.remove(index);
+                manifest.grants.insert(target_idx, moved);
+            }
+        } else {
+            let id = unique_grant_id(&manifest.grants, &normalized_host);
+            let grant = manifest::Grant {
+                id,
+                hosts: manifest::HostRules {
+                    allow: vec![normalized_host.clone()],
+                    deny: Vec::new(),
+                },
+                allowed: next_allowed.iter().collect(),
+                ask: next_ask.iter().collect(),
+                description: Some(format!("Approved in Step-Up prompt for {normalized_host}.")),
+            };
+            let insert_at = manifest
+                .grants
+                .iter()
+                .position(|existing| {
+                    host_pattern::parse_all(&existing.hosts.allow)
+                        .iter()
+                        .any(|pattern| pattern.covers(&exact_pattern))
+                })
+                .unwrap_or(manifest.grants.len());
+            manifest.grants.insert(insert_at, grant);
+        }
+        if manifest.grants.iter().any(|grant| !grant.ask.is_empty()) {
+            manifest.schema = u32::try_from(manifest::CURRENT_POLICY_SCHEMA).unwrap_or(5);
+        }
+        let serialized = document(&manifest);
+        self.apply_user_policy(&serialized)
+    }
+}
+
+/// Canonical Schema 5 "Co-Pilot Guardrails" starter policy document (`ADR-0210` Decision 3).
+#[must_use]
+pub fn co_pilot_guardrails_document(version: &str) -> String {
+    let manifest = manifest::Manifest {
+        schema: u32::try_from(manifest::CURRENT_POLICY_SCHEMA).unwrap_or(5),
+        name: "Co-Pilot Guardrails".into(),
+        version: version.into(),
+        identity: None,
+        organization: None,
+        grants: vec![
+            manifest::Grant {
+                id: "local-dev".into(),
+                hosts: manifest::HostRules {
+                    allow: vec![
+                        "localhost".into(),
+                        "127.0.0.1".into(),
+                        "*.localhost".into(),
+                    ],
+                    deny: Vec::new(),
+                },
+                allowed: vec![
+                    Capability::Read,
+                    Capability::Action,
+                    Capability::Write,
+                    Capability::Execute,
+                ],
+                ask: Vec::new(),
+                description: Some(
+                    "Allow full browser verification and interaction on local development servers."
+                        .into(),
+                ),
+            },
+            manifest::Grant {
+                id: "web-co-pilot".into(),
+                hosts: manifest::HostRules {
+                    allow: vec!["*".into()],
+                    deny: Vec::new(),
+                },
+                allowed: vec![Capability::Read, Capability::Action],
+                ask: vec![Capability::Write, Capability::Execute],
+                description: Some(
+                    "Allow reading and navigation on websites; ask before form writes or page scripts."
+                        .into(),
+                ),
+            },
+        ],
+        config: Vec::new(),
+        hash: String::new(),
+    };
+    document(&manifest)
+}
+
+fn unique_grant_id(existing: &[manifest::Grant], host: &str) -> String {
+    let sanitized: String = host
+        .chars()
+        .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '-' })
+        .take(48)
+        .collect();
+    let base = format!("allow-{}", sanitized.trim_matches('-'));
+    if !existing.iter().any(|grant| grant.id == base) {
+        return base;
+    }
+    for suffix in 2_u32.. {
+        let candidate = format!("{base}-{suffix}");
+        if !existing.iter().any(|grant| grant.id == candidate) {
+            return candidate;
+        }
+    }
+    unreachable!("finitely many grants leave a free id")
 }
 
 /// Fold resolved policy layers into one immutable snapshot.

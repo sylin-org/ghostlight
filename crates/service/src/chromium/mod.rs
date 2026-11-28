@@ -359,6 +359,12 @@ pub trait BrowserPort: Send + Sync {
         Ok(())
     }
 
+    /// Publish live popup context (pending step-up approval and active sessions) to every
+    /// connected browser without awaiting a receipt (`ADR-0210`).
+    fn publish_popup_context(&self, _context: &PopupContext) -> Result<(), BrowserError> {
+        Ok(())
+    }
+
     /// Whether this browser port supports automatic post-navigation arrival digests (`ADR-0209`).
     ///
     /// Real browser ports return `true`; deterministic test fakes default to `false` unless
@@ -783,6 +789,7 @@ pub struct RelayBrowserPort {
     adapters: Arc<Mutex<AdapterRegistry>>,
     event_sink: Mutex<Option<Arc<dyn BrowserEventSink>>>,
     control_state: Mutex<RuntimeControlState>,
+    popup_context: Mutex<PopupContext>,
     lifecycle: Mutex<Option<Arc<dyn AdapterLifecycleObserver>>>,
     /// The page assets every protocol-4 connection receives in `hello_accepted`.
     assets: Arc<wire::Assets>,
@@ -835,6 +842,7 @@ impl RelayBrowserPort {
             adapters: Arc::new(Mutex::new(AdapterRegistry::default())),
             event_sink: Mutex::new(None),
             control_state: Mutex::new(RuntimeControlState::Active),
+            popup_context: Mutex::new(PopupContext::default()),
             lifecycle: Mutex::new(None),
             assets,
             last_browser: Mutex::new(None),
@@ -1072,6 +1080,24 @@ impl RelayBrowserPort {
     /// the state it writes holds this while it writes.
     pub(crate) fn control_state(&self) -> MutexGuard<'_, RuntimeControlState> {
         lock(&self.control_state)
+    }
+
+    /// Snapshot of the current popup context translated for protocol-4 wire frames.
+    pub(crate) fn wire_popup_context(
+        &self,
+    ) -> (Option<wire::PopupApproval>, Vec<wire::PopupSession>) {
+        let context = lock(&self.popup_context);
+        (
+            context
+                .pending_approval
+                .as_ref()
+                .map(wire::PopupApproval::from),
+            context
+                .sessions
+                .iter()
+                .map(wire::PopupSession::from)
+                .collect(),
+        )
     }
 
     /// Register one connection a protocol accepted, under the browser identity its hello named,
@@ -1319,6 +1345,35 @@ impl BrowserPort for RelayBrowserPort {
         let deadline = Instant::now() + CONTROL_DELIVERY_TIMEOUT;
         for line in lines {
             if line.control_state(state, deadline).is_err() {
+                published = Err(BrowserError::DisconnectedAfterDispatch);
+            }
+        }
+        published
+    }
+
+    fn publish_popup_context(&self, context: &PopupContext) -> Result<(), BrowserError> {
+        *lock(&self.popup_context) = context.clone();
+        let pending = context
+            .pending_approval
+            .as_ref()
+            .map(wire::PopupApproval::from);
+        let sessions: Vec<_> = context
+            .sessions
+            .iter()
+            .map(wire::PopupSession::from)
+            .collect();
+        let lines: Vec<_> = lock(&self.adapters)
+            .connections
+            .values()
+            .map(|connection| connection.line.clone())
+            .collect();
+        let mut published = Ok(());
+        let deadline = Instant::now() + CONTROL_DELIVERY_TIMEOUT;
+        for line in lines {
+            if line
+                .popup_context(pending.clone(), sessions.clone(), deadline)
+                .is_err()
+            {
                 published = Err(BrowserError::DisconnectedAfterDispatch);
             }
         }

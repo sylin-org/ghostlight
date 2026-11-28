@@ -52,6 +52,21 @@ const IMAGE_MAX_CHARS: usize = 120;
 /// The longest catalog agent id a source keeps, in characters.
 const AGENT_ID_MAX_CHARS: usize = 64;
 
+/// The longest named CLI session scope kept in attribution and workspace keys, in characters.
+pub const SESSION_SCOPE_MAX_CHARS: usize = 64;
+
+/// Validate a named user session scope (`ADR-0210 Decision 2`): 1..=64 ASCII `[A-Za-z0-9._-]`
+/// characters.
+#[must_use]
+pub fn bounded_session_scope(value: &str) -> Option<String> {
+    let valid = !value.is_empty()
+        && value.len() <= SESSION_SCOPE_MAX_CHARS
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-')
+        });
+    valid.then(|| value.to_owned())
+}
+
 /// The name a client `reported` for itself, as Ghostlight keeps it: stripped of control and
 /// direction text, cut to [`CLAIM_MAX_CHARS`] and trimmed. None when nothing is left, so an empty
 /// name and no name are one claim: none.
@@ -93,6 +108,14 @@ pub struct Attribution {
     /// records written before sources were kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<Source>,
+    /// Optional bounded user-declared CLI session scope (`--session <name>` / declared session
+    /// key when matching `[A-Za-z0-9._-]{1,64}`), retained for audit attribution (`ADR-0210`).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_session_scope"
+    )]
+    pub session_scope: Option<String>,
 }
 
 /// The app Ghostlight saw start a connection, from the operating system's facts about the
@@ -268,7 +291,13 @@ impl ConnectionEvidence {
     #[must_use]
     pub fn reuse_key(&self) -> Option<String> {
         let agent = Agent::of(self.claim(), self.attribution.channel);
-        (agent != Agent::unknown()).then_some(agent.id)
+        if agent == Agent::unknown() {
+            return None;
+        }
+        match self.attribution.session_scope.as_deref() {
+            Some(scope) => Some(format!("{}:{scope}", agent.id)),
+            None => Some(agent.id),
+        }
     }
 
     /// Present the live connection: its agent and the words that set its bounded claim beside
@@ -297,6 +326,7 @@ impl Attribution {
             channel,
             claimed_agent: None,
             source: None,
+            session_scope: None,
         }
     }
 
@@ -305,6 +335,13 @@ impl Attribution {
     #[must_use]
     pub fn observed(mut self, observation: Option<&Observation>) -> Self {
         self.source = observation.map(|observation| observation.source.clone());
+        self
+    }
+
+    /// Attach a bounded user-declared CLI session scope when valid (`[A-Za-z0-9._-]{1,64}`).
+    #[must_use]
+    pub fn with_session_scope(mut self, scope: Option<&str>) -> Self {
+        self.session_scope = scope.and_then(bounded_session_scope);
         self
     }
 
@@ -317,6 +354,7 @@ impl Attribution {
             channel,
             claimed_agent: None,
             source: None,
+            session_scope: None,
         }
     }
 
@@ -354,6 +392,15 @@ where
     Ok(Option::<String>::deserialize(deserializer)?
         .as_deref()
         .and_then(bounded_agent_id))
+}
+
+fn deserialize_session_scope<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(Option::<String>::deserialize(deserializer)?
+        .as_deref()
+        .and_then(bounded_session_scope))
 }
 
 fn deserialize_image<'de, D>(deserializer: D) -> Result<String, D::Error>

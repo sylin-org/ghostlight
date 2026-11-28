@@ -26,6 +26,15 @@ the owner wants, and what this project learned the hard way.
 
 ## Standing owner directives
 
+- **Ghostlight is the visible co-pilot beside the user, never an unattended stateless scraper.**
+  "I designed ghostlight not to be an unattended tool. It's meant to be the visible agentic
+  capability besides the user. I really don't mind an automated tool that runs, say, emitting CLI
+  commands for control or capture under the user's command - as long as it's the user's desire to
+  operate within its own scope, and not like a stateless tool." (owner, 2026-11-27, ADR-0210).
+  Prioritize human-in-the-loop ergonomics (human-initiated tab lending, progressive trust, visible
+  tab groups, and bounded named `--session` CLI scopes) over headless or background scraping
+  features that other tools already serve.
+
 - **Meaningful tests, not many tests.** On 2026-10-21 the owner judged the suite bloated with
   poorly written, low-value tests and set the mandate: "I want the mandate to be 'meaningful
   tests', not 'massive number of tests'." A test is kept for what it protects: a user promise, a

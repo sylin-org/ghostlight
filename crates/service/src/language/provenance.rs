@@ -181,13 +181,17 @@ pub fn details(attribution: &Attribution, known: Claimed<'_>) -> ConnectionDetai
         // A command-line session is named for the agent whose app runs it, so its tabs sit in that
         // agent's group, and is "Command line" for a person's terminal (ADR-0106, amendment of
         // 2026-10-21).
-        IntakeChannel::Cli => (
-            source_agent.clone().unwrap_or_else(Agent::command_line),
-            source.map_or_else(
+        IntakeChannel::Cli => {
+            let mut agent = source_agent.clone().unwrap_or_else(Agent::command_line);
+            if let Some(scope) = attribution.session_scope.as_deref() {
+                agent.name = format!("{} ({scope})", agent.name);
+            }
+            let explanation = source.map_or_else(
                 || format!("{CLI_SESSION} {CLI_SCRIPTS_UNVERIFIED}"),
                 command_line_from,
-            ),
-        ),
+            );
+            (agent, explanation)
+        }
         IntakeChannel::Mcp => {
             let claim = claimed(attribution, reported);
             let named = claim.is_some();

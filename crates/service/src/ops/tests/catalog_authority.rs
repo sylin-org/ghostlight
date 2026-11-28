@@ -94,6 +94,20 @@ fn cases(target: &Value, button: &Value, tab_handle: &Value) -> Vec<Case> {
         vec![BrowserOutcome::TabClosed { tab_id: 7 }],
     );
     add(
+        "browser_tabs",
+        Some("close_all"),
+        &["action"],
+        json!({"action":"close_all"}),
+        vec![BrowserOutcome::TabClosed { tab_id: 7 }],
+    );
+    add(
+        "browser_tabs",
+        Some("await_shared"),
+        &[],
+        json!({"action":"await_shared"}),
+        vec![],
+    );
+    add(
         "browser_navigate",
         None,
         &["read"],
@@ -689,6 +703,14 @@ fn every_catalog_variant_is_admitted_by_exactly_its_rawx_set() {
             if case.tool == "browser_record" && case.variant != Some("start") {
                 holding_recording(&executor, &workspace);
             }
+            if case.tool == "browser_tabs" && case.variant == Some("await_shared") {
+                let browser_id = browser.browsers()[0].id.clone();
+                executor.workspaces.share_tab_from_browser(
+                    &browser_id,
+                    tab(8, PAGE),
+                    Some(workspace.as_str()),
+                );
+            }
             for reply in case.replies.clone() {
                 browser.push(Ok(reply));
             }
@@ -707,6 +729,14 @@ fn every_catalog_variant_is_admitted_by_exactly_its_rawx_set() {
             let case = cases(&target, &button, &tab_handle).swap_remove(index);
             if case.tool == "browser_record" && case.variant != Some("start") {
                 holding_recording(&executor, &workspace);
+            }
+            if case.tool == "browser_tabs" && case.variant == Some("await_shared") {
+                let browser_id = browser.browsers()[0].id.clone();
+                executor.workspaces.share_tab_from_browser(
+                    &browser_id,
+                    tab(8, PAGE),
+                    Some(workspace.as_str()),
+                );
             }
             for reply in case.replies.clone() {
                 browser.push(Ok(reply));

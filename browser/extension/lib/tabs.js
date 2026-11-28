@@ -553,7 +553,24 @@
       await lifecycle.cdp(target, CDP.PAGE_HANDLE_JAVASCRIPT_DIALOG, { accept: true });
       return true;
     }
-    return Object.freeze({ listTabs, openTab, navigate, focusTab, closeTab, setZoom, resizeWindow, acceptBeforeUnload });
+    async function shareTab(tabId, groupKey, groupTitle) {
+      requireTabId(tabId);
+      requireText(groupKey, "group_key", GROUP_KEY_CHARS);
+      requireText(groupTitle, "group_title", protocol.GROUP_TITLE_CHARS);
+      const placed = await serialized(async () => {
+        await loadGroups();
+        const group = await canonicalGroup(groupKey, groupTitle);
+        const tab = await requireTab(tabId);
+        if (typeof tab.groupId === "number" && Number.isInteger(tab.groupId) && tab.groupId !== NO_GROUP && tab.groupId !== group?.id && !inOwnGroup(tab)) {
+          return tab;
+        }
+        return placeInGroup(tabId, groupKey, groupTitle, group);
+      });
+      const resolvedId = placed.id;
+      await controlled.manage(resolvedId);
+      return tabFact(await requireTab(resolvedId));
+    }
+    return Object.freeze({ listTabs, openTab, navigate, focusTab, closeTab, setZoom, resizeWindow, acceptBeforeUnload, shareTab });
   }
   return Object.freeze({ create, tabFact, GROUPS_KEY });
 });

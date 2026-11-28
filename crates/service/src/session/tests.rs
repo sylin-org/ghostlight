@@ -2095,6 +2095,105 @@ fn tab_with_everything(
     (tab, image, view, target)
 }
 
+/// Protects ADR-0210 Decisions 1 & 2: human-shared tabs reject non-http(s) URLs, wake an
+/// `await_shared_tab` waiter without polling, become `preferred_tab` on omitted-`tab` calls even
+/// beside an earlier tab, and named CLI scopes isolate `reuse_key`, group title, and audit JSON.
+#[test]
+fn human_tab_lending_wakes_waiters_and_named_cli_scopes_isolate_attribution() {
+    use crate::language::provenance::group_title;
+    use crate::provenance::{Attribution, ConnectionEvidence};
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    let store = WorkspaceStore::default();
+    let scoped_attr =
+        Attribution::accepted(IntakeChannel::Cli).with_session_scope(Some("ui-verify"));
+    let json = serde_json::to_value(&scoped_attr).unwrap();
+    assert_eq!(json["session_scope"], "ui-verify");
+    let roundtrip: Attribution = serde_json::from_value(json).unwrap();
+    assert_eq!(roundtrip.session_scope.as_deref(), Some("ui-verify"));
+
+    let evidence = Arc::new(ConnectionEvidence::new(scoped_attr, None));
+    assert_eq!(
+        evidence.reuse_key().as_deref(),
+        Some("command_line:ui-verify")
+    );
+    assert_eq!(
+        group_title(&evidence.details().agent),
+        "\u{1F47B} Command line (ui-verify)"
+    );
+
+    let ws = store.connect(
+        evidence,
+        Some(SessionMarker::Declared {
+            key: "ui-verify".into(),
+        }),
+    );
+    {
+        let lease = store.acquire(&ws).unwrap();
+        lease
+            .add_tab(TEST_BROWSER, &physical(10, "https://earlier.example"))
+            .unwrap();
+    }
+
+    assert!(
+        store
+            .share_tab_from_browser(
+                TEST_BROWSER,
+                physical(11, "chrome://extensions"),
+                Some(ws.as_str())
+            )
+            .is_none(),
+        "non-http(s) tabs must never be adopted"
+    );
+
+    let waiter_store = store.clone();
+    let waiter_ws = ws.clone();
+    let handle = std::thread::spawn(move || {
+        let lease = waiter_store.acquire(&waiter_ws).unwrap();
+        let cancelled = AtomicBool::new(false);
+        lease
+            .await_shared_tab(Instant::now() + Duration::from_secs(5), &cancelled)
+            .unwrap()
+    });
+
+    let wait_deadline = Instant::now() + Duration::from_secs(5);
+    while !store.lock().workspaces[&ws].waiting_for_shared {
+        assert!(
+            Instant::now() < wait_deadline,
+            "waiter did not park in time"
+        );
+        std::thread::yield_now();
+    }
+
+    let (_, shared) = store
+        .share_tab_from_browser(
+            TEST_BROWSER,
+            physical(12, "https://shared.example/app"),
+            None,
+        )
+        .expect("sole waiting workspace receives shared tab");
+
+    let woke = handle.join().unwrap().expect("waiter received shared tab");
+    assert_eq!(woke.handle, shared.handle);
+    assert_eq!(woke.url, "https://shared.example/app");
+
+    let lease = store.acquire(&ws).unwrap();
+    assert_eq!(
+        lease.select_tab(None).unwrap().handle,
+        shared.handle,
+        "omitted tab selects newly human-shared preferred_tab even beside an earlier tab"
+    );
+    lease
+        .add_tab(TEST_BROWSER, &physical(13, "https://third.example"))
+        .unwrap();
+    assert!(
+        matches!(lease.select_tab(None), Err(WorkspaceError::AmbiguousTab)),
+        "opening another tab restores normal multi-tab ambiguity"
+    );
+}
+
 fn whole_document() -> SnapshotScope {
     SnapshotScope {
         root: None,

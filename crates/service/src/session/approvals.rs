@@ -54,6 +54,8 @@ pub enum ApprovalChoice {
     AllowOnce,
     /// Permit matching requests in this workspace and host for [`SESSION_APPROVAL_TTL`].
     AllowSession,
+    /// Persist an exact-host grant in the user's owned policy and permit matching requests.
+    AlwaysAllow,
     /// Refuse the invocation.
     Deny,
 }
@@ -75,6 +77,8 @@ pub struct ApprovalRequest {
     pub capabilities: Vec<Capability>,
     /// Whether the target involves credential entry (`password`, OTP, autofill).
     pub is_credential: bool,
+    /// Whether the user may persist an exact-host `Allow` rule for this request (`ADR-0210`).
+    pub can_always_allow: bool,
 }
 
 /// Content-bounded pending approval surfaced to desktop and extension UI listeners.
@@ -96,6 +100,9 @@ pub struct PendingApproval {
     pub capabilities: Vec<Capability>,
     /// Whether the target involves credential entry.
     pub is_credential: bool,
+    /// Whether the user may persist an exact-host `Allow` rule for this request (`ADR-0210`).
+    #[serde(default)]
+    pub can_always_allow: bool,
     /// When the request was created, in Unix milliseconds.
     pub created_at_ms: u64,
     /// When the request expires, in Unix milliseconds.
@@ -273,6 +280,7 @@ impl ApprovalBroker {
                 summary: req.summary,
                 capabilities: req.capabilities,
                 is_credential: req.is_credential,
+                can_always_allow: req.can_always_allow && !req.is_credential,
                 created_at_ms,
                 expires_at_ms,
             },
@@ -334,9 +342,18 @@ impl ApprovalBroker {
         else {
             return false;
         };
+        if choice == ApprovalChoice::AlwaysAllow
+            && (!state.pending[pos].approval.can_always_allow
+                || state.pending[pos].approval.is_credential)
+        {
+            return false;
+        }
         let key = state.pending[pos].key.clone();
         state.pending[pos].choice = Some(choice);
-        if choice == ApprovalChoice::AllowSession {
+        if matches!(
+            choice,
+            ApprovalChoice::AllowSession | ApprovalChoice::AlwaysAllow
+        ) {
             state
                 .session_grants
                 .insert(key, Instant::now() + SESSION_APPROVAL_TTL);
@@ -345,6 +362,22 @@ impl ApprovalBroker {
         drop(state);
         self.notify_change();
         true
+    }
+
+    /// Look up one currently waiting, unexpired approval request by id.
+    #[must_use]
+    pub fn pending_by_id(&self, id: &str) -> Option<PendingApproval> {
+        let now_ms = unix_now_ms();
+        let state = lock(&self.inner.state);
+        state
+            .pending
+            .iter()
+            .find(|entry| {
+                entry.approval.id.as_str() == id
+                    && entry.choice.is_none()
+                    && entry.approval.expires_at_ms > now_ms
+            })
+            .map(|entry| entry.approval.clone())
     }
 
     /// Alias for [`Self::resolve`] used by workbench and IPC callers.
@@ -409,6 +442,7 @@ mod tests {
             summary: "Fill login form".into(),
             capabilities: vec![Capability::Write],
             is_credential,
+            can_always_allow: !is_credential,
         }
     }
 

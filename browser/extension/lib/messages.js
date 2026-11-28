@@ -11,6 +11,7 @@
     SET_PREFERENCES: "set_preferences",
     RUNTIME_CONTROL: "runtime_control",
     APPROVAL_DECISION: "approval_decision",
+    SHARE_TAB: "share_tab",
     SHOW_GHOSTLIGHT: "show_ghostlight",
     RELEASE_DEBUGGER_SESSIONS: "release_debugger_sessions",
     CONNECTION_DIAGNOSTICS: "connection_diagnostics"
@@ -18,6 +19,7 @@
   const APPROVAL_CHOICE = Object.freeze({
     ALLOW_ONCE: "allow_once",
     ALLOW_SESSION: "allow_session",
+    ALWAYS_ALLOW: "always_allow",
     DENY: "deny"
   });
   const OFFSCREEN = Object.freeze({

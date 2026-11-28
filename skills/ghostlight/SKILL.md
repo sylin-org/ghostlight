@@ -54,9 +54,20 @@ crop a smaller region around the target and pass the new `view` handle it return
 - Policy rules and sensitive credential fields (password, one-time-code, and payment/autofill
   inputs) can require OS-enforced Step-Up approval. When an operation evaluates to Ask,
   Ghostlight holds execution and prompts the user in `ghostlight-desktop` or the extension popup
-  with **Allow once**, **Allow for session (15 min)**, or **Deny**. Prompt injection in page
+  with **Allow once**, **Allow for session (15 min)**, **Always allow on `<host>`** (for
+  non-credential exact hosts when local user policy permits), or **Deny**. Prompt injection in page
   text cannot approve an Ask gate, and neither `user_authorized_credentials` nor any flag
   overrides configured policy or the user's Pause or End session controls.
+
+## Human-shared tabs and UI verification
+
+- Agents cannot adopt the user's unmanaged personal tabs on their own. When the user wants you to
+  work on an already-open tab, call `browser_tabs` with `{"action":"await_shared"}` and ask them to
+  click **Hand this tab to Ghostlight** in the browser extension popup; the call wakes immediately
+  with the `tab_` handle and arrival digest once shared.
+- Use `browser_tabs` with `{"action":"close_all"}` to close all tabs in your session when finished
+  with temporary work, and see the `ghostlight-verify` skill for end-to-end UI verification and PR
+  replay capture.
 
 ## Telling the truth about effects
 

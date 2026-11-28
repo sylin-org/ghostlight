@@ -461,6 +461,14 @@ List, focus, or close controlled tabs. Actions are:
 - `close`: required exact `tab`; capability `action` on the tab's host, then the tab-close policy
   constraint. A tab a refused landing left held, or one already gone, is closed under the
   person's runtime controls and the tab-close setting alone.
+- `close_all`: no `tab`; capability `action` on each bound non-held tab's host, then the
+  tab-close policy constraint. Closes every controlled tab in this session, counting tabs kept
+  open by the browser's preserve-tabs setting under `kept_tabs`.
+- `await_shared`: no `tab`; optional `digest` (default `true`); no RAWX capability to wait. Parks
+  on a zero-polling condition variable until the person clicks **Hand this tab to Ghostlight** in
+  the browser extension popup (or `timeout_ms` expires). When `read` authority permits on the
+  shared tab's URL, returns `tab`, `url`, `title`, `readiness`, and optional `digest`; when `read`
+  is withheld, returns `tab`, `host`, `reason`, and `readiness`.
 
 Close also respects the browser's local preserve-tabs interlock. Facts for list contain `tabs` and
 `browsers`. Each tab has `tab`, bounded `title`, governed `url`, `active`, and `readiness`. A tab

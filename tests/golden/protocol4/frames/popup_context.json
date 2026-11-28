@@ -1,0 +1,1 @@
+{"kind":"popup_context","pending_approval":{"id":"approval_1","agent":"Claude Code","host":"github.com","tool":"browser_fill_form","summary":"Fill form on github.com","capabilities":["write"],"is_credential":false,"can_always_allow":true},"sessions":[{"workspace":"ws_1","agent":"Claude Code","group_title":"\ud83d\udc7b Claude Code","tab_count":1}]}

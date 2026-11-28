@@ -337,10 +337,19 @@ fn decode_tool(tool: Tool, input: Value) -> Result<Operation, LanguageError> {
 fn decode_tabs(input: Value) -> Result<Operation, LanguageError> {
     let value: TabsRequest = parse(
         input,
-        &["action", "tab", "timeout_ms"],
+        &["action", "tab", "digest", "timeout_ms"],
         |value: &TabsRequest| {
-            validate_choice(&value.action, &["list", "focus", "close"], "action")?;
+            validate_choice(
+                &value.action,
+                &["list", "focus", "close", "close_all", "await_shared"],
+                "action",
+            )?;
             validate_timeout(value.timeout_ms)?;
+            if !value.digest && value.action != "await_shared" {
+                return Err(LanguageError::Invalid(
+                    "digest applies only to action await_shared".into(),
+                ));
+            }
             match value.action.as_str() {
                 "focus" | "close" => validate_handle(
                     value.tab.as_deref().ok_or_else(|| {
@@ -351,6 +360,12 @@ fn decode_tabs(input: Value) -> Result<Operation, LanguageError> {
                     })?,
                     HandleKind::Tab,
                 )?,
+                "close_all" | "await_shared" if value.tab.is_some() => {
+                    return Err(LanguageError::Invalid(format!(
+                        "action {} does not take a tab handle",
+                        value.action
+                    )));
+                }
                 _ => {}
             }
             Ok(())
@@ -366,6 +381,13 @@ fn decode_tabs(input: Value) -> Result<Operation, LanguageError> {
         }),
         "close" => Operation::CloseTab(CloseTab {
             tab: value.tab.expect("validated tab"),
+            timeout_ms: value.timeout_ms,
+        }),
+        "close_all" => Operation::CloseAllTabs(CloseAllTabs {
+            timeout_ms: value.timeout_ms,
+        }),
+        "await_shared" => Operation::AwaitSharedTab(AwaitSharedTab {
+            digest: value.digest,
             timeout_ms: value.timeout_ms,
         }),
         _ => unreachable!("validated action"),

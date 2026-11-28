@@ -31,7 +31,15 @@
           <button class="gl-btn gl-btn--primary gl-btn--sm" id="approval-allow-once" type="button" data-choice="allow_once">Allow once</button>
           <button class="gl-btn gl-btn--ghost gl-btn--sm" id="approval-allow-session" type="button" data-choice="allow_session">Allow 15m</button>
           <button class="gl-btn gl-btn--ghost gl-btn--sm gl-pop__deny" id="approval-deny" type="button" data-choice="deny">Deny</button>
+          <button class="gl-btn gl-btn--ghost gl-btn--sm gl-pop__always-allow" id="approval-always-allow" type="button" data-choice="always_allow" hidden></button>
         </div>
+      </section>
+      <section class="gl-pop__share" id="share" aria-label="Share tab with Ghostlight" hidden>
+        <div class="gl-pop__share-picker" id="share-picker" hidden>
+          <label class="gl-pop__share-label" id="share-session-label" for="share-session">Session</label>
+          <select class="gl-pop__share-select" id="share-session"></select>
+        </div>
+        <button class="gl-btn gl-btn--primary" id="share-tab" type="button"></button>
       </section>
       <p class="gl-pop__note" id="note" hidden></p>
       <div id="actions"></div>

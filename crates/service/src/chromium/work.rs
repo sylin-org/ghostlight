@@ -1402,6 +1402,49 @@ impl BrowserOutcome {
     }
 }
 
+/// Live context pushed to connected browser extensions for popup rendering (`ADR-0210`).
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PopupContext {
+    /// Oldest pending step-up approval awaiting a human decision, if any.
+    pub pending_approval: Option<PopupApproval>,
+    /// Active sessions available to receive a human-shared tab.
+    pub sessions: Vec<PopupSession>,
+}
+
+/// Bounded step-up approval summary pushed to the browser extension popup.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PopupApproval {
+    /// Opaque approval handle (`approval_<uuid>`).
+    pub id: String,
+    /// Display name of the requesting agent.
+    pub agent: String,
+    /// Target hostname (or empty when hostless).
+    pub host: String,
+    /// Catalog tool name.
+    pub tool: String,
+    /// Short human-readable summary.
+    pub summary: String,
+    /// Capability tokens requiring confirmation.
+    pub capabilities: Vec<String>,
+    /// Whether credential entry triggered the prompt.
+    pub is_credential: bool,
+    /// Whether `AlwaysAllow` may be persisted into the user's owned policy.
+    pub can_always_allow: bool,
+}
+
+/// Active session summary pushed to the browser extension popup for human tab lending.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PopupSession {
+    /// Opaque workspace identifier.
+    pub workspace: String,
+    /// Display name of the session's opener agent (including any CLI scope).
+    pub agent: String,
+    /// Exact Chrome tab-group title for this session (`<ghost> <agent>`).
+    pub group_title: String,
+    /// Controlled tab count in this session.
+    pub tab_count: usize,
+}
+
 /// An asynchronous physical browser event.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BrowserEvent {
@@ -1428,6 +1471,13 @@ pub enum BrowserEvent {
     RuntimeControlRequested { intent: RuntimeControlIntent },
     /// A person in an extension page asked to see Ghostlight.
     ShowRequested,
+    /// A person answered a pending step-up approval in the extension popup (`ADR-0210`).
+    ApprovalDecided { approval_id: String, choice: String },
+    /// A person lent an active HTTP(S) tab to Ghostlight from the extension popup (`ADR-0210`).
+    TabShared {
+        tab: PhysicalTab,
+        workspace: Option<String>,
+    },
     /// A tab closed outside an invocation.
     TabClosed { tab_id: u64 },
     /// The adapter connection ended.

@@ -137,9 +137,36 @@ pub enum Event {
     },
     /// A person in an extension page asked to see Ghostlight.
     ShowRequested,
+    /// A person answered a pending step-up approval in the extension popup.
+    ApprovalDecided {
+        /// Opaque pending approval identifier.
+        approval_id: String,
+        /// Chosen verdict (`allow_once`, `allow_session`, `always_allow`, `deny`).
+        choice: String,
+    },
+    /// A person lent an active HTTP(S) browser tab to Ghostlight from the extension popup.
+    TabShared {
+        /// Physical Chromium tab id lent by the person.
+        tab_id: u64,
+        /// Current URL of the tab.
+        url: String,
+        /// Bounded title of the tab.
+        #[serde(default)]
+        title: String,
+        /// Current browser-local readiness of the tab.
+        #[serde(default = "default_tab_readiness")]
+        readiness: Readiness,
+        /// Optional target workspace chosen when multiple sessions are open.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        workspace: Option<String>,
+    },
     /// An event this service does not know.
     #[serde(other)]
     Unknown,
+}
+
+const fn default_tab_readiness() -> Readiness {
+    Readiness::Complete
 }
 
 impl Event {
@@ -209,6 +236,15 @@ pub enum Outbound {
         /// The new state.
         state: RuntimeControlState,
     },
+    /// Live popup context: pending step-up approval and active sessions (`ADR-0210`).
+    PopupContext {
+        /// Oldest pending step-up approval awaiting a human choice, if any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pending_approval: Option<PopupApproval>,
+        /// Active agent sessions available to receive a human-shared tab.
+        #[serde(default)]
+        sessions: Vec<PopupSession>,
+    },
     /// Periodic liveness, never per request.
     Heartbeat {
         /// Monotonic heartbeat sequence.
@@ -221,6 +257,69 @@ pub enum Outbound {
         /// Human-readable description.
         message: String,
     },
+}
+
+/// Bounded step-up approval metadata carried in [`Outbound::PopupContext`].
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct PopupApproval {
+    /// Opaque approval identifier (`approval_<uuid>`).
+    pub id: String,
+    /// Display name of the requesting agent.
+    pub agent: String,
+    /// Target hostname (empty when hostless).
+    pub host: String,
+    /// Catalog tool name.
+    pub tool: String,
+    /// Short human-readable summary.
+    pub summary: String,
+    /// Capability tokens requiring confirmation.
+    #[serde(default)]
+    pub capabilities: Vec<String>,
+    /// Whether credential entry triggered the prompt.
+    #[serde(default)]
+    pub is_credential: bool,
+    /// Whether `AlwaysAllow` may be persisted into the user's owned policy.
+    #[serde(default)]
+    pub can_always_allow: bool,
+}
+
+impl From<&physical::PopupApproval> for PopupApproval {
+    fn from(value: &physical::PopupApproval) -> Self {
+        Self {
+            id: value.id.clone(),
+            agent: value.agent.clone(),
+            host: value.host.clone(),
+            tool: value.tool.clone(),
+            summary: value.summary.clone(),
+            capabilities: value.capabilities.clone(),
+            is_credential: value.is_credential,
+            can_always_allow: value.can_always_allow,
+        }
+    }
+}
+
+/// Active session summary carried in [`Outbound::PopupContext`] for human tab lending.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct PopupSession {
+    /// Opaque workspace identifier.
+    pub workspace: String,
+    /// Display name of the session's opener agent.
+    pub agent: String,
+    /// Exact Chrome tab-group title (`<ghost> <agent>`).
+    pub group_title: String,
+    /// Controlled tab count in this session.
+    pub tab_count: usize,
+}
+
+impl From<&physical::PopupSession> for PopupSession {
+    fn from(value: &physical::PopupSession) -> Self {
+        Self {
+            workspace: value.workspace.clone(),
+            agent: value.agent.clone(),
+            group_title: value.group_title.clone(),
+            tab_count: value.tab_count,
+        }
+    }
 }
 
 /// The page assets the service ships to the extension in `hello_accepted`.

@@ -56,7 +56,13 @@
       title: "Approval required",
       allowOnce: "Allow once",
       allowSession: "Allow 15m",
+      alwaysAllow: (host) => `Always allow on ${host}`,
       deny: "Deny"
+    }),
+    share: Object.freeze({
+      hand: "Hand this tab to Ghostlight",
+      shared: "Shared with Ghostlight",
+      sessionLabel: "Send to session"
     })
   });
   const OPEN_LINE = `${setup.WORDS.open.lead}${setup.WORDS.open.accent}${setup.WORDS.open.trail}`;
@@ -114,11 +120,45 @@
   function pendingApproval(value) {
     if (!value || typeof value !== "object") return null;
     if (typeof value.id !== "string" || value.id === "") return null;
+    const host = typeof value.host === "string" ? value.host : "";
+    const canAlwaysAllow = value.can_always_allow === true && value.is_credential !== true && host !== "";
     return {
       id: value.id,
       agent: typeof value.agent === "string" ? value.agent : "",
-      host: typeof value.host === "string" ? value.host : "",
-      summary: typeof value.summary === "string" ? value.summary : ""
+      host,
+      summary: typeof value.summary === "string" ? value.summary : "",
+      alwaysAllowLabel: canAlwaysAllow ? WORDS.approval.alwaysAllow(host) : null
+    };
+  }
+  function shareView(sessionsInput, activeTab) {
+    if (!activeTab || typeof activeTab !== "object" || activeTab.shareable !== true) return null;
+    if (activeTab.already_managed === true) {
+      return {
+        label: WORDS.share.shared,
+        disabled: true,
+        sessionLabel: WORDS.share.sessionLabel,
+        sessions: [],
+        defaultWorkspace: null
+      };
+    }
+    const sessions = [];
+    if (Array.isArray(sessionsInput)) {
+      for (const entry of sessionsInput) {
+        if (!entry || typeof entry !== "object") continue;
+        if (typeof entry.workspace !== "string" || entry.workspace === "") continue;
+        sessions.push({
+          workspace: entry.workspace,
+          agent: typeof entry.agent === "string" && entry.agent !== "" ? entry.agent : WORDS.eyebrow,
+          group_title: typeof entry.group_title === "string" ? entry.group_title : ""
+        });
+      }
+    }
+    return {
+      label: WORDS.share.hand,
+      disabled: false,
+      sessionLabel: WORDS.share.sessionLabel,
+      sessions,
+      defaultWorkspace: sessions.length > 0 ? sessions[0].workspace : null
     };
   }
   function popupView(snapshot, { shortcut = null, platform = null } = {}) {
@@ -132,6 +172,7 @@
       line2: null,
       note: snapshot.recording_tabs > 0 ? WORDS.recording(snapshot.recording_tabs) : null,
       approval: null,
+      share: null,
       primary: null,
       secondary: null,
       quiet: null,
@@ -169,6 +210,7 @@
     if (entries.length > 0) view.light = LIGHT.LIT;
     view.title = WORDS.ready;
     view.line = browsing(entries);
+    view.share = shareView(snapshot.sessions, snapshot.active_tab);
     view.secondary = keyed({ label: WORDS.pause, intent: INTENT.HOLD }, shortcut);
     return view;
   }
