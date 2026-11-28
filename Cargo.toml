@@ -1,7 +1,6 @@
 [workspace]
 members = [
-    "crates/bridge",
-    "crates/orchestrator",
+        "crates/service",
     "crates/relay",
     "crates/edge",
     "crates/win-peer",

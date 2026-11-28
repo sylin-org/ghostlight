@@ -2,7 +2,7 @@
   "followed_click": {
     "content": [
       {
-        "text": "Clicked the \"Delete\" button on example.com.",
+        "text": "Clicked the \"Delete\" button on example.com.\n\nTarget: <volatile>",
         "type": "text"
       }
     ],
@@ -25,7 +25,7 @@
   "tabs_listed": {
     "content": [
       {
-        "text": "Listed 1 tab in this session.",
+        "text": "Listed 1 tab in this session.\n\n- [<volatile>] Example (https://example.com/)",
         "type": "text"
       }
     ],

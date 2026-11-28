@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { join, resolve } from "node:path";
 
 const require = createRequire(import.meta.url);
-const ui = join(resolve(import.meta.dirname, ".."), "crates", "orchestrator", "ui", "lib");
+const ui = join(resolve(import.meta.dirname, ".."), "crates", "service", "ui", "lib");
 const Words = require(join(ui, "words.js"));
 require(join(ui, "entries.js"));
 const Store = require(join(ui, "store.js"));

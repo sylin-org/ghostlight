@@ -1,6 +1,6 @@
 //! The window's palette as the shell draws it outside the webview: the tray's dots, the window's
 //! ground and the state screens. Each colour is a token of the window's stylesheet
-//! (`crates/orchestrator/ui/styles.css`), and the test below reads it there, so the shell and the
+//! (`crates/service/ui/styles.css`), and the test below reads it there, so the shell and the
 //! window cannot drift apart.
 
 /// A colour as red, green and blue.
@@ -38,7 +38,7 @@ mod tests {
     /// stylesheet, so the tray, the ground and the state screens wear the window's palette.
     #[test]
     fn every_colour_is_a_token_of_the_windows_stylesheet() {
-        let styles = include_str!("../../orchestrator/ui/styles.css");
+        let styles = include_str!("../../service/ui/styles.css");
         for (token, colour) in [
             ("--bg", GROUND),
             ("--ink", INK),

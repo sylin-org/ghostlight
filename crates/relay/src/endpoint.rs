@@ -32,12 +32,12 @@ use thiserror::Error;
 
 use crate::home::{RELAY_SOCKET_NAME, RUN_DIRECTORY_NAME, WAKE_DIRECTORY_NAME};
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod linux;
 #[cfg(windows)]
 mod windows;
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use linux as platform;
 #[cfg(windows)]
 use windows as platform;

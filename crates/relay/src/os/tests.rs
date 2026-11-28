@@ -23,7 +23,7 @@ const END_OF_FILE_WITHIN: Duration = Duration::from_secs(2);
 #[cfg(windows)]
 use windows_platform as platform;
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use linux_platform as platform;
 
 #[cfg(windows)]
@@ -109,15 +109,17 @@ mod windows_platform {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod linux_platform {
-    //! Linux pieces of the inheritance test: a pipe without close-on-exec, `sleep` as the
-    //! long-lived program and `kill` to end it.
+    //! Unix (Linux and macOS) pieces of the inheritance test: a pipe without close-on-exec,
+    //! `sleep` as the long-lived program and `kill` to end it.
 
     use std::ffi::{c_int, OsString};
     use std::fs::File;
     use std::os::unix::io::FromRawFd;
-    use std::path::{Path, PathBuf};
+    #[cfg(target_os = "linux")]
+    use std::path::Path;
+    use std::path::PathBuf;
 
     const SIGKILL: c_int = 9;
 
@@ -141,14 +143,22 @@ mod linux_platform {
         }
     }
 
-    /// An ordinary Linux program that runs for five seconds.
+    /// An ordinary Unix program that runs for five seconds.
     pub fn long_lived_program() -> (PathBuf, Vec<OsString>) {
         (PathBuf::from("/bin/sleep"), vec![OsString::from("5")])
     }
 
     /// Whether the process `pid` still exists.
     pub fn is_running(pid: u32) -> bool {
-        Path::new(&format!("/proc/{pid}")).exists()
+        #[cfg(target_os = "linux")]
+        {
+            Path::new(&format!("/proc/{pid}")).exists()
+        }
+        #[cfg(target_os = "macos")]
+        {
+            // SAFETY: kill with signal 0 checks whether the process exists and touches no memory.
+            unsafe { kill(pid as c_int, 0) == 0 }
+        }
     }
 
     /// Ends the process `pid` when dropped, so a failed assertion leaves nothing running.

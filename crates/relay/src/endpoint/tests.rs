@@ -191,7 +191,7 @@ fn a_frame_written_before_the_close_still_arrives() {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod linux {
     //! The run and wake directories and their sockets, which only the user may reach.
 

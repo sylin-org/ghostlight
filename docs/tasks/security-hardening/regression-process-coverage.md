@@ -18,8 +18,8 @@ retained effects, and the receipt. A successful tool envelope alone is insuffici
 | Every advertised operation has a stable safe audit name. | `language::audit::tests::every_catalog_tool_has_a_stable_audit_name`. |
 
 The named `work::tests` cases live in
-[`work/mod.rs`](../../../crates/orchestrator/src/work/mod.rs). Language projection cases live in
-[`language/audit.rs`](../../../crates/orchestrator/src/language/audit.rs).
+[`work/mod.rs`](../../../crates/service/src/work/mod.rs). Language projection cases live in
+[`language/audit.rs`](../../../crates/service/src/language/audit.rs).
 
 ## H2: composition stopping, progress, and recovery
 
@@ -34,7 +34,7 @@ The named `work::tests` cases live in
 | Returned progress and durable safe progress describe the same work. | Process JSONL parent `composition == facts.progress`, successful count, child order, and no private payload assertions. |
 
 The shared progress tests live in
-[`work/composition.rs`](../../../crates/orchestrator/src/work/composition.rs).
+[`work/composition.rs`](../../../crates/service/src/work/composition.rs).
 
 ## H4: grouped history and permission evidence
 
@@ -48,7 +48,7 @@ The shared progress tests live in
 | Details start collapsed, open at the relevant problem, and retain focus, expansion, and scroll during updates. | `tests/workbench-history-browser.mjs`: real bundled UI, overflowing 20-step group, permission details, incremental update, and 720-pixel layout. |
 
 History reconstruction tests live in
-[`workbench/history.rs`](../../../crates/orchestrator/src/workbench/history.rs).
+[`workbench/history.rs`](../../../crates/service/src/workbench/history.rs).
 
 ## H5 and the editor incident: reliable controls and usable diagnostics
 
@@ -63,7 +63,7 @@ History reconstruction tests live in
 | Draining work after a deliberate Pause/Stop produces quiet history without a popup per request. | `human_pause_and_stop_drain_work_without_repeated_guardrail_popups`; H8 real-service queue drain checks both controls. |
 
 These executor tests live in
-[`work/tests/control.rs`](../../../crates/orchestrator/src/work/tests/control.rs).
+[`work/tests/control.rs`](../../../crates/service/src/work/tests/control.rs).
 
 ## H7: storage truth and bounded recovery
 
@@ -77,8 +77,8 @@ These executor tests live in
 | Corrupt/oversized lines do not hide valid neighboring receipts; writing again does not imply historical gaps were recovered. | `audit::tests::actual_file_repair_keeps_good_history_and_reports_torn_and_missing_entries`; `oversized_history_does_not_hide_the_following_receipt`; bundled UI recovery-gap and unreadable-entry notices. |
 | Concurrent failures share bounded, content-free recovery state. | `audit::tests::cold_failure_and_concurrent_receipts_share_one_recovery_state`; `recovery_markers_and_health_round_trip_without_payloads`; process gap records exclude host content. |
 
-Storage tests live in [`audit.rs`](../../../crates/orchestrator/src/audit.rs) and
-[`work/tests/audit_health.rs`](../../../crates/orchestrator/src/work/tests/audit_health.rs).
+Storage tests live in [`audit.rs`](../../../crates/service/src/audit.rs) and
+[`work/tests/audit_health.rs`](../../../crates/service/src/work/tests/audit_health.rs).
 
 ## H8: continuity under bounded pressure
 
@@ -102,8 +102,8 @@ real-service scenarios with independent synthetic clients and browser receipts:
 The deterministic admission tests `duplicates_keep_the_original_token_and_queued_cancellation_bypasses_work`,
 `bursts_are_fifo_and_full_work_preserves_controls_and_another_session`, and
 `memory_and_connection_reservations_release_on_every_exit` live in
-[`service/admission.rs`](../../../crates/orchestrator/src/service/admission.rs).
-[`bridge/transport.rs`](../../../crates/orchestrator/src/browser/transport.rs) covers fixed incomplete-frame
+[`service/admission.rs`](../../../crates/service/src/service/admission.rs).
+[`bridge/transport.rs`](../../../crates/service/src/browser/transport.rs) covers fixed incomplete-frame
 clocks, buffered partial frames, writer deadline/close independence, stalled delivery, and idle
 shutdown. The bundled workbench browser journey proves waiting stays beneath running work and the
 same invocation promotes without a duplicate row; it does not simulate operating-system load.

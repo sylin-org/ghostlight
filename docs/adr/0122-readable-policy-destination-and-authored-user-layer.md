@@ -61,7 +61,7 @@ The orchestrator gains one typed projection, the effective-authority view, assem
 immutable snapshot that authorizes work. The surface renders it and computes nothing.
 
 This is a correction as well as an addition. Today the window derives its policy words in JavaScript
-from four booleans ([view.js:266-300](../../crates/orchestrator/ui/lib/view.js#L266-L300)), which
+from four booleans ([view.js:266-300](../../crates/service/ui/lib/view.js#L266-L300)), which
 puts product language in a disposable surface and contradicts the invariant that the orchestrator
 owns model-facing and user-facing language (ADR-0103). One projection, rendered by whoever asks, is
 the shape every other Ghostlight fact already uses.

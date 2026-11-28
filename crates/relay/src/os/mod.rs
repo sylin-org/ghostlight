@@ -25,7 +25,7 @@
 //! [`forward_console_interrupts`] swallows Ctrl-C and Ctrl-Break in an edge that waits for its
 //! child.
 //!
-//! The relay supports Windows and Linux. Each has its own files here.
+//! The relay supports Windows, Linux and macOS. Each has its own files here.
 #![expect(
     unsafe_code,
     reason = "the audited platform calls: process creation without inherited handles, Windows \
@@ -41,6 +41,8 @@ pub mod session;
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(windows)]
 mod pipe;
 #[cfg(windows)]
@@ -50,12 +52,16 @@ mod windows;
 
 #[cfg(target_os = "linux")]
 use linux::process_facts_reader as platform_facts;
+#[cfg(target_os = "macos")]
+use macos::process_facts_reader as platform_facts;
 #[cfg(windows)]
 use windows::process_facts_reader as platform_facts;
 
 pub use ancestry::{ancestors, Ancestor};
 #[cfg(target_os = "linux")]
 pub use linux::{current_uid, peer_credentials, spawn_detached, PeerCredentials};
+#[cfg(target_os = "macos")]
+pub use macos::{current_uid, peer_credentials, spawn_detached, PeerCredentials};
 #[cfg(windows)]
 pub use pipe::{
     connect_pipe, current_user_sid, pipe_pair, PipeConnectError, PipeListener, PipeStream,

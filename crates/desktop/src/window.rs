@@ -620,12 +620,12 @@ fn center(window: &Window) {
     window.set_outer_position(PhysicalPosition::new(x, y));
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn build_webview(builder: WebViewBuilder<'_>, window: &Window) -> Result<WebView, WindowError> {
     builder.build(window).map_err(native)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 fn build_webview(builder: WebViewBuilder<'_>, window: &Window) -> Result<WebView, WindowError> {
     use tao::platform::unix::WindowExtUnix;
     use wry::WebViewBuilderExtUnix;

@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 import { setupChecks } from "./workbench-setup-surface.mjs";
 
 const repository = resolve(import.meta.dirname, "..");
-const ui = join(repository, "crates", "orchestrator", "ui");
+const ui = join(repository, "crates", "service", "ui");
 const markup = readFileSync(join(ui, "index.html"), "utf8");
 
 // The page loads its modules in a deliberate order, and so must this. Reading that order out of
@@ -2028,7 +2028,7 @@ const checks = [
     `readiness: ${JSON.stringify({ word: nodes.get("state-word").textContent, tone: sandbox.document.body.className })}`],
   ["the band says the readiness word it is handed, and none when it is handed none",
     (() => {
-      // Every word belongs to crates/orchestrator/src/language/readiness.rs. A word the window
+      // Every word belongs to crates/service/src/language/readiness.rs. A word the window
       // made up would be a second source of truth for the one answer the front door gives.
       const bare = withCounts({ sessions: [], browsers: [], history: [] });
       const told = { ...bare, readiness: { state: "ready", word: "Lantern lit", detail: "Said by the service.", tone: "quiet", invites_control: true } };

@@ -1,5 +1,5 @@
 {
-  "about": "Version vectors the service (crates/orchestrator/src/install/record.rs) and both launchers (npm/bin/ghostlight.js, mcpb/server/launch.js) test their version order against, so the carriers order install.json's service_version by the service's rule.",
+  "about": "Version vectors the service (crates/service/src/install/record.rs) and both launchers (npm/bin/ghostlight.js, mcpb/server/launch.js) test their version order against, so the carriers order install.json's service_version by the service's rule.",
   "ascending": [
     "1.0.0-alpha",
     "1.0.0-alpha.1",

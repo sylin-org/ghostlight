@@ -86,7 +86,7 @@ Current source matters to the candidate ranking:
   [Workflow](../../.github/workflows/release.yml), [status](../STATUS.md)
 - The authority includes Tauri, GTK, and WebKitGTK. It has no supported headless/service-only
   mode. A successful CLI agent installation on Alpine says nothing about Ghostlight's whole
-  desktop dependency chain. [Cargo dependencies](../../crates/orchestrator/Cargo.toml),
+  desktop dependency chain. [Cargo dependencies](../../crates/service/Cargo.toml),
   [ADR-0127](../adr/0127-one-invoked-desktop-authority.md)
 - The npm launcher selects `x86_64-unknown-linux-gnu` for Linux x64. It currently has no
   Linux ARM64 or musl choice. An APK or new architecture needs an actual build and delivery
@@ -96,7 +96,7 @@ Current source matters to the candidate ranking:
   unable to start the connector. Bluefin's Flatpak-first desktop is therefore an important
   compatibility investigation, not automatic RPM coverage. This describes Ghostlight's
   present contract, not a universal claim about every browser portal or future sandbox.
-  [Browser package detection](../../crates/orchestrator/src/install/browser_package.rs),
+  [Browser package detection](../../crates/service/src/install/browser_package.rs),
   [Bluefin application model](https://docs.projectbluefin.io/)
 - System-package runtime discovery has an exact `/usr/bin` rule. Nix store paths, Homebrew
   prefixes, and other read-only layouts require deliberate lifecycle design and testing.

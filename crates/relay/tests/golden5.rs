@@ -1,9 +1,11 @@
-//! Binds the relay crate to `tests/golden/relay5`, what revision 5 adds to revision 4.
+//! Binds the relay crate to `tests/golden/relay5`, what revision 5 added to revision 4.
 //!
 //! Revision 5 is revision 4 with the wake endpoints (ADR-0199 amendment of 2026-10-20) and the
-//! `too_large` failure template (ADR-0197 amendment of 2026-10-21). Its frames and openings are
-//! revision 4's under a new number, so `golden4.rs` keeps checking those. This file checks that
-//! revision 5 adds only those two, and that the crate's constants and types say what it adds.
+//! `too_large` failure template (ADR-0197 amendment of 2026-10-21). Revision 6 adds macOS
+//! OS/endpoint support while keeping revision 5's frames and wake endpoints unchanged. Its frames
+//! and openings are revision 4's under a new number, so `golden4.rs` keeps checking those. This
+//! file checks that revision 5 adds only those two, and that the crate's constants and types say
+//! what it adds.
 
 use std::fs;
 use std::path::PathBuf;
@@ -57,7 +59,13 @@ fn revision_5_is_revision_4_with_the_wake_and_too_large_and_the_crate_speaks_it(
         "revision 5 adds only the wake and too_large"
     );
 
-    assert_eq!(five["relay"], json!(RELAY));
+    assert_eq!(five["relay"], json!(5));
+    const {
+        assert!(
+            RELAY >= 5,
+            "revision 6 preserves revision 5's wire contracts"
+        );
+    }
     assert_eq!(five["files"]["wake_directory"], json!(WAKE_DIRECTORY_NAME));
     assert_eq!(five["endpoint"]["wake"]["id_length"], json!(ID_LENGTH));
     assert_eq!(

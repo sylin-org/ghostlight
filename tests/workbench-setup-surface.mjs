@@ -17,7 +17,7 @@ import { setupStages } from "./workbench-setup-fixtures.mjs";
 
 const require = createRequire(import.meta.url);
 const repository = resolve(import.meta.dirname, "..");
-const ui = join(repository, "crates", "orchestrator", "ui");
+const ui = join(repository, "crates", "service", "ui");
 const markup = readFileSync(join(ui, "index.html"), "utf8");
 const ORDER = [...markup.matchAll(/<script src="([^"]+)"><\/script>/g)].map(([, src]) => src);
 const SetupView = require(join(ui, "lib", "setup-view.js"));

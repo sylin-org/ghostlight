@@ -1,7 +1,7 @@
 {
   "content": [
     {
-      "text": "Found 3 matches on example.com.",
+      "text": "Found 3 matches on example.com.\n\n- [<volatile>] button \"More options\" (state: collapsed, context: Morning Light, nth: 1)\n- [<volatile>] button \"More options\" (state: collapsed, context: Morning Light, nth: 2)\n- [<volatile>] button \"More options\" (state: collapsed, context: Night Drive)",
       "type": "text"
     }
   ],

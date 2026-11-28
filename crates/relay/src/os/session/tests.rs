@@ -231,7 +231,7 @@ mod windows_source {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod linux_source {
     //! The signal handler and its self-pipe, driven by calling the handler directly.
 
@@ -243,11 +243,32 @@ mod linux_source {
     const ENOENT: i32 = 2;
 
     extern "C" {
+        #[cfg(target_os = "linux")]
         fn __errno_location() -> *mut i32;
+        #[cfg(target_os = "macos")]
+        fn __error() -> *mut i32;
     }
 
-    /// The audited signal handler on Linux (ADR-0199 Decision 13): a signal handler may do only
-    /// async-signal-safe work, so on SIGTERM and SIGHUP it sets the ending state itself and
+    /// Returns this thread's errno pointer on Linux or macOS.
+    ///
+    /// # Safety
+    ///
+    /// The returned pointer is valid for the calling thread's lifetime.
+    unsafe fn errno_ptr() -> *mut i32 {
+        #[cfg(target_os = "linux")]
+        {
+            // SAFETY: __errno_location returns this thread's errno pointer.
+            unsafe { __errno_location() }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            // SAFETY: __error returns this thread's errno pointer.
+            unsafe { __error() }
+        }
+    }
+
+    /// The audited signal handler on Linux and macOS (ADR-0199 Decision 13): a signal handler may
+    /// do only async-signal-safe work, so on SIGTERM and SIGHUP it sets the ending state itself and
     /// writes one byte to the self-pipe, keeping `errno` as it found it. The listener's thread
     /// then reports the end of the session to every callback, with the state already set.
     #[test]
@@ -257,7 +278,7 @@ mod linux_source {
 
         for number in [SIGTERM, SIGHUP] {
             // SAFETY: errno is this thread's own.
-            unsafe { *__errno_location() = ENOENT };
+            unsafe { *errno_ptr() = ENOENT };
             handle_signal(number);
             assert_eq!(
                 std::io::Error::last_os_error().raw_os_error(),

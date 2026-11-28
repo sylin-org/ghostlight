@@ -229,6 +229,12 @@ impl Computer for ThisComputer<'_> {
         });
         dialog.show();
     }
+
+    #[cfg(target_os = "macos")]
+    fn pick_file(&self, title: &str, chosen: Chosen) {
+        let picked = rfd::FileDialog::new().set_title(title).pick_file();
+        chosen(picked);
+    }
 }
 
 /// Show one notice, best effort, on a thread of its own. A failure is one line on standard

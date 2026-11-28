@@ -34,7 +34,7 @@ import { extname, join, resolve } from "node:path";
 import { setupStages as stagesOfSetup } from "./workbench-setup-fixtures.mjs";
 
 const repository = resolve(import.meta.dirname, "..");
-const ui = join(repository, "crates", "orchestrator", "ui");
+const ui = join(repository, "crates", "service", "ui");
 const extensionFolder = join(repository, "extension");
 const port = Number(process.env.GHOSTLIGHT_PREVIEW_PORT || 41737);
 const connectorPath = "/opt/ghostlight/ghostlight";
@@ -44,7 +44,7 @@ const connectorCommand = `${connectorPath} mcp`;
 // (crate::agent::image) makes them again from the sources beside them and compares.
 const agentIconFolder = join(repository, "tests", "fixtures", "workbench");
 // The packaged monogram tiles, which the service serves at an agent's address when it has no icon.
-const monogramFolder = join(repository, "crates", "orchestrator", "src", "agent", "monograms");
+const monogramFolder = join(repository, "crates", "service", "src", "agent", "monograms");
 const AGENT_ICON_DIRECTORY = "agent-icons";
 /** What the service and this preview send with an agent's image (`workbench/web/routes.rs`). */
 const IMAGE_POLICY = "default-src 'none'; sandbox";
@@ -940,7 +940,7 @@ window.__GHOSTLIGHT_POLICY__ = ${JSON.stringify(policyFor(choice.scene))};
       publishControls();
       if (state === "active") releaseHeld();
       if (state === "active" && !still && !looping) runOne();
-      // Mirrors crates/orchestrator/src/language/control.rs: the confirmation states the
+      // Mirrors crates/service/src/language/control.rs: the confirmation states the
       // authority's state only, never browser delivery.
       const confirmation = {
         active: "Running. Agents can ask for browser work again. Earlier actions are not repeated.",

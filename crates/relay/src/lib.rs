@@ -1,12 +1,12 @@
-//! Relay protocol 5: the frozen contracts between the Ghostlight edges, the command line and the
-//! service (ADR-0199 Decisions 3 and 5). Revision 5 is revision 4 with the [`wake`] endpoints
-//! (ADR-0199 amendment of 2026-10-20) and the `too_large` failure template (ADR-0197 amendment of
-//! 2026-10-21): its frames and openings are revision 4's.
+//! Relay protocol 6: the frozen contracts between the Ghostlight edges, the command line and the
+//! service (ADR-0199 Decisions 3 and 5; ADR-0209 Decisions 1 and 11). Revision 6 adds macOS
+//! OS/endpoint support while keeping revision 4/5 frames and [`wake`] endpoints unchanged
+//! (revision 5 added [`wake`] endpoints and the `too_large` failure template to revision 4).
 //!
 //! This crate is frozen. It holds only what a program must share with the service to stay stable
 //! across service upgrades: length-prefixed framing, the fixed home and its names, the
-//! [`endpoint`] (a named pipe on Windows and a Unix socket on Linux, with the connection type both
-//! ends share), the [`protocol`] vocabulary that runs over it, and the mechanics every edge
+//! [`endpoint`] (a named pipe on Windows and a Unix socket on Linux and macOS, with the connection
+//! type both ends share), the [`protocol`] vocabulary that runs over it, and the mechanics every edge
 //! repeats: starting the service, watching the parent, being woken by a ready service, writing
 //! diagnostics and deciding where an edge's invocation goes ([`route`]). It authors no
 //! words and makes no product decisions. The `os` module is the audited platform layer: the only
@@ -42,7 +42,7 @@ pub const APP_USER_MODEL_ID: &str = "Sylin.Ghostlight";
 pub const APPLICATION_ID: &str = "org.sylin.ghostlight";
 
 /// The relay revision spoken by this crate. Carried in every opening.
-pub const RELAY: u16 = 5;
+pub const RELAY: u16 = 6;
 
 /// Largest frame, in bytes, either side reads or writes: 8 MiB.
 pub const MAX_FRAME_BYTES: usize = 8 * 1024 * 1024;

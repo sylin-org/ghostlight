@@ -15,7 +15,7 @@ import { join, resolve } from "node:path";
 
 const require = createRequire(import.meta.url);
 const repository = resolve(import.meta.dirname, "..");
-const words = require(join(repository, "crates", "orchestrator", "ui", "lib", "words.js"));
+const words = require(join(repository, "crates", "service", "ui", "lib", "words.js"));
 
 const checks = [];
 const check = (what, ok, detail = "") => checks.push([what, ok, detail]);

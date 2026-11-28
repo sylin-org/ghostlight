@@ -25,6 +25,9 @@ dbus = "=0.9.12"
 gtk = "=0.18.2"
 webkit2gtk = "=2.0.2"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+rfd = { version = "=0.16.0", default-features = false }
+
 [target.'cfg(windows)'.dependencies]
 rfd = { version = "=0.16.0", default-features = false, features = ["common-controls-v6"] }
 winreg = "=0.55.0"

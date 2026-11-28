@@ -75,7 +75,7 @@ without owning policy. The Windows peer-observation crate is a narrow platform s
 
 ### Admission and attribution
 
-- [Service startup](../../crates/orchestrator/src/service/mod.rs) binds two ephemeral IPv4
+- [Service startup](../../crates/service/src/service/mod.rs) binds two ephemeral IPv4
   loopback listeners and publishes a random runtime token. Both listeners use that token.
 - Runtime discovery (`crates/relay/src/runtime.rs`, removed by relay protocol 4) applies Unix mode `0600` when creating
   its temporary file. Windows access relies on the directory/file ACLs inherited by this path;
@@ -104,7 +104,7 @@ resource limits need a focused review. No resource-exhaustion attack was run.
 
 ### Policy and capabilities
 
-The [capability directory](../../crates/orchestrator/src/language/capability_map.rs) is the source
+The [capability directory](../../crates/service/src/language/capability_map.rs) is the source
 of truth. RAWX are independent mechanism permissions, not an ordered privilege scale or a
 classification of business consequences.
 
@@ -136,7 +136,7 @@ scheme/host/port origin rules, DNS/IP/CIDR enforcement, a browser network firewa
 
 ### Signed managed policy
 
-The [managed-policy implementation](../../crates/orchestrator/src/governance/managed/) already
+The [managed-policy implementation](../../crates/service/src/governance/managed/) already
 verifies domain-bound Ed25519 signatures. Configuring an ML-DSA-65 key requires both signature
 legs. The administrator supplies the bootstrap and verification keys; Ghostlight embeds no
 vendor policy authority.
@@ -190,7 +190,7 @@ process journey was not exercised. Priority is proposed remediation order, not a
 
 ### SA-01: Flow reports a stop but runs later steps
 
-Reproduced. In [flow.rs](../../crates/orchestrator/src/work/flow.rs), a non-successful child under
+Reproduced. In [flow.rs](../../crates/service/src/work/flow.rs), a non-successful child under
 `on_error: "stop"` sets `stopped = true` but does not break the loop. A decoded-operation error
 also sets the flag and continues. Some reference-resolution error branches do break, so the
 failure behavior depends on where the failure occurs.
@@ -209,7 +209,7 @@ Reproduced for flow; source finding for sequence. Flow invokes `self.run` for ea
 [Sequence at assessment time](https://github.com/sylin-org/ghostlight/blob/ed8415a7/crates/orchestrator/src/work/sequence.rs)
 invokes individual operation handlers. ADR-0162 later retired that implementation.
 Neither takes each child through the top-level `finish` path in
-[work/mod.rs](../../crates/orchestrator/src/work/mod.rs).
+[work/mod.rs](../../crates/service/src/work/mod.rs).
 
 Policy checks still happen in those handlers. The missing part is a complete per-child terminal
 record and the completion behavior attached to it. The tested flow produced one wrapper record,
