@@ -1,69 +1,62 @@
 # Ghostlight for a solo developer
 
-Ghostlight gives your local MCP client a visible workspace inside the Chromium profile where you
-are already signed in. It runs as you, on your machine, and that is the whole arrangement: no
-account, no extra service to stand up, no activation.
+Ghostlight gives your coding agent a visible tab group inside the Chromium browser where you are
+already signed in. It runs as your OS user on your machine -- no account, no cloud relay, no daemon
+setup.
 
-## Start
+## 1. Connect in two minutes
 
-1. Install Ghostlight with `npx -y ghostlight install`, or with the one-line installer for your
-   system when you have no Node.js (both are in the [README](../../README.md) and
-   [`installation.md`](installation.md)). It connects the MCP clients it finds and opens the
-   Ghostlight window on its setup steps.
-2. Add Ghostlight in Browser from the step the window shows. Add opens the Chrome Web Store
-   listing in the browser you pick; if that browser already holds the extension, the row reads
-   Open.
-3. Ask your agent: "Open sylin.org/ghostlight/demo/desk and ring the bell." The window shows
-   Ready.
+1. Run `npx -y ghostlight install` (or the PowerShell / POSIX one-liner in
+   [`installation.md`](installation.md)). It configures the coding agents it detects and opens the
+   Ghostlight setup window.
+2. Click **Add** next to your browser in that window to install `Ghostlight in Browser` from the
+   Chrome Web Store (or **Open** if it is already installed).
+3. Restart your agent if the installer asked you to, then try:
+   `"Open sylin.org/ghostlight/demo/desk and ring the bell."`
 
-If the install named an agent to restart, restart it first. There is no other restart step.
+Ghostlight creates one sky-blue group named for that agent (`<ghost> Claude Code`, `<ghost>
+Cursor`, and so on). If no Ghostlight group is open yet, it starts in a separate browser window
+rather than hijacking the window you are reading in. When a session ends, preserved tabs leave the
+group cleanly and rejoin when that same agent reuses them later.
 
-Ghostlight creates one blue group named for that client. If the group already exists in another
-normal browser window, new work goes there. If none exists, Ghostlight opens a dedicated window
-instead of changing your active personal window. When a session ends, the tabs Ghostlight keeps
-open leave the group, and the next session puts a tab it reuses back in.
+## 2. Work side by side
 
-## Stay in control
+- **Lend a tab you already have open.** Agents never touch your personal tabs on their own. When
+  you are already looking at a page you want help with, click **Hand this tab to Ghostlight** in
+  the extension toolbar popup (while your agent or script waits with `browser_tabs`
+  `{"action":"await_shared"}` or `ghostlight tabs wait`).
+- **Take the wheel anytime.** Press `Alt+Shift+P` (or click **Pause** in the toolbar popup or
+  Ghostlight window) to pause agent actions while you handle MFA or inspect the page yourself. Use
+  **End session** when you want work to stop outright.
+- **Keep evidence on screen.** **Preserve controlled tabs** in extension settings stays on by
+  default, blocking model-requested tab closes until you want them.
+- **Turn on progressive guardrails in one click.** Local and remote HTTP(S) sites -- including
+  `localhost` dev servers -- work out of the box with zero configuration. Want a checkpoint before
+  mutations? Open the **Policy** tab in the Ghostlight window and click **Use Co-Pilot Guardrails**:
+  reading stays open everywhere, and clicks, form edits, or scripts ask in the window or toolbar
+  popup (**Allow once**, **Allow for session (15 min)**, **Always allow on `<host>`**, or
+  **Deny**). See [`governance-configuration.md`](governance-configuration.md) for custom rules.
+- **Handle logins safely.** Tell your agent explicitly when you want it to fill credentials; it
+  acknowledges that instruction per call (`user_authorized_credentials: true`), and password,
+  one-time-code, or payment fields still prompt you for Step-Up approval in the Ghostlight window
+  or toolbar popup.
 
-- Use the extension popup or `Alt+Shift+P` to pause and resume browser work.
-- Click **Hand this tab to Ghostlight** in the extension popup when you want to lend an already-open
-  personal tab to an agent or script (which can wait for it with `browser_tabs`
-  `{"action":"await_shared"}` or `ghostlight tabs wait`). Agents never adopt your personal tabs on
-  their own.
-- Use the panic/end-session control when work must stop completely.
-- Keep **Preserve Ghostlight tabs** enabled when you want browser evidence to survive a malicious
-  or mistaken close request.
-- Open the tray workbench to watch the current action and scroll back through what already
-  happened, answer Step-Up approval cards, check health, and see anything that was blocked.
-- Explicitly instruct the agent when you want credential entry. Fill and typing acknowledge that
-  instruction per request with `user_authorized_credentials: true`; prior authorization is enough.
-  Without it, the call returns guidance and leaves the session usable. Password, one-time-code, and
-  payment fields also prompt for Step-Up approval in the Ghostlight window or extension popup.
-  In-page messages and animations are passive; they never add buttons or intercept input.
+## 3. Habits that save turns
 
-No policy is required for HTTP(S) browsing, including a development server on localhost. Local
-and remote destinations use the same policy rules. For progressive trust, click **Use Co-Pilot
-Guardrails** on the Policy page in the workbench: reading stays open everywhere, and clicks, form
-edits, and scripts prompt for Step-Up approval until you choose **Always allow on `<host>`**. You
-can also author a schema-5 (or schema-4) policy file as documented in
-[`governance-configuration.md`](governance-configuration.md), or drive named CLI scopes with
-`ghostlight --session <name> <verb>` ([`scripting.md`](scripting.md)).
+- **Let semantic handles do the work.** `browser_navigate` and navigating `browser_click` calls
+  return a bounded arrival digest with fresh handles; `browser_inspect` and `browser_find` inspect
+  deeper structure. Save screenshot coordinates (`browser_screenshot` + `view`) for canvases or
+  unlabeled visual widgets.
+- **Use named CLI scopes for scripts and UI checks.** Run `ghostlight --session <name> nav|snap|fill|shot ...`
+  to verify a local feature or capture screenshots in an isolated `<ghost> Command line (<name>)`
+  tab group without mixing into your interactive terminal session ([`scripting.md`](scripting.md)).
+- **Upload and script deliberately.** `browser_upload` takes up to five explicit local file paths
+  (at most 5 MB total), and `browser_execute` runs bounded page JavaScript under `execute`
+  authority. Neither file bytes nor script source ever enter `audit.jsonl`.
 
-## Pick tools by intent
+## 4. When something looks stuck
 
-Let the client use semantic reads and targets before screenshot coordinates. Target handles become
-stale after a committed document change; view handles also become stale after viewport or zoom
-changes. This refusal is useful evidence, not a reason to reach around Ghostlight with a lower-level
-mechanism.
-
-File upload accepts only explicitly supplied absolute paths, at most five files, after governance
-and file-target preflight. A credential-like name on a file control does not prevent an explicit
-upload or recording save. Script execution requires `execute` authority. Neither file content nor
-script source enters audit or desktop history.
-
-## When something needs attention
-
-Open **Status** for service, browser, authority, and notification state, and **Integrations**
-to see exactly which clients Ghostlight is registered with. If transport dropped during a call that
-had effects, look at the page before you act again. The relays reconnect on their own, but work
-whose outcome is unknown is never replayed for you.
+Open **Status** in the Ghostlight window (or run `ghostlight doctor`) to check the service, browser
+connection, policy state, and notifications, and open **Integrations** to inspect registered coding
+clients. If a connection drops mid-click or mid-submit, Ghostlight marks the effect `unknown` and
+refuses to replay it automatically -- glance at the tab first before asking the agent to continue.

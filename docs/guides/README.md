@@ -1,20 +1,19 @@
 # Ghostlight guides
 
-Task-oriented guides. Each one owns its topic, and the walkthroughs point back at the mechanics
-guides rather than restating them, so a change lands in one place instead of three.
+Task-oriented guides. Each guide owns one job and links to the reference contracts instead of
+repeating them.
 
-| If you want to...                          | Read                                                       |
-| ------------------------------------------ | ---------------------------------------------------------- |
-| Install Ghostlight and verify it works     | [installation.md](installation.md)                         |
-| Get going fast as a solo developer         | [solo-developer.md](solo-developer.md)                     |
-| Drive Ghostlight from a script, with no MCP client | [scripting.md](scripting.md)                       |
-| Publish and grow any open-source project   | [open-source-publication.md](open-source-publication.md)   |
-| Write and apply a governance policy        | [governance-configuration.md](governance-configuration.md) |
-| Roll governance out across an organization | [compliance-team.md](compliance-team.md)                   |
-| Understand the content-minimized audit contract | [governance-configuration.md#audit-collection](governance-configuration.md#audit-collection) |
-| Collect audit into a SIEM, field by field   | [siem-integration.md](siem-integration.md)                 |
-| Understand the license                     | [licensing.md](licensing.md)                               |
-| Review Ghostlight for procurement or security | [Trust Center (procurement and security review)](../trust/README.md) |
+| Goal | Guide |
+| --- | --- |
+| Install Ghostlight, connect your browser and coding agents, or troubleshoot | [installation.md](installation.md) |
+| Work beside your coding agent day to day (tab lending, Pause, Co-Pilot Guardrails) | [solo-developer.md](solo-developer.md) |
+| Drive Ghostlight from shell scripts, CI, or CLI skills (`nav`, `snap`, `fill`, `--session`) | [scripting.md](scripting.md) |
+| Author local guardrails, Step-Up `ask` rules, or signed organization bundles | [governance-configuration.md](governance-configuration.md) |
+| Roll signed governance and audit collection out across a fleet | [compliance-team.md](compliance-team.md) |
+| Collect and query `audit.jsonl` in a SIEM, field by field | [siem-integration.md](siem-integration.md) |
+| Understand the Apache-2.0 OR MIT license and Continuity Promise | [licensing.md](licensing.md) |
+| Review security, data flows, SBOMs, and procurement questionnaires | [Trust Center](../trust/README.md) |
+| Publish and grow an open-source project honestly | [open-source-publication.md](open-source-publication.md) |
 
 ## Reference
 

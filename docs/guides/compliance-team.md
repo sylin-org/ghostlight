@@ -1,20 +1,23 @@
-# Ghostlight 1.0 for a compliance team
+# Ghostlight for a compliance team
 
-Ghostlight applies signed, host-scoped authority to visible browser work. It has no vendor policy
-service. Your organization owns the policy, keys, endpoint bootstrap, and optional HTTPS or file
-distribution source.
+Ghostlight enforces signed, host-scoped RAWX policy over visible browser work on the user's own
+endpoint. There is no vendor policy cloud: your organization owns the policy manifest, the Ed25519
+and ML-DSA-65 signing keys, the endpoint bootstrap, and the file or HTTPS distribution URL.
 
 ## Roll out safely
 
-1. Write the smallest schema-5 (or schema-4) grants that admit or gate (`ask`) the required hosts
-   and independent RAWX sets. Any capability an organization sets to `ask` or leaves denied cannot
-   be permanently escalated to `Always allow` by a local user policy.
-2. Collect content-minimized JSONL from a pilot group working without a policy.
-3. Run `ghostlight policy validate`, `policy explain`, and `policy simulate` against that audit,
-   which lists the recorded work the policy would have refused.
-4. Generate organization-owned signing keys offline and publish a monotonically sequenced bundle.
-5. Provision `managed.json` through your endpoint-management tooling.
-6. Confirm the workbench Policy Passport.
+1. Author minimal Schema 5 (or Schema 4) grants that allow (`allowed`) or Step-Up gate (`ask`) the
+   exact hosts and independent RAWX capabilities each role needs. Any capability an organization
+   sets to `ask` or leaves denied cannot be escalated to `Always allow` by a local user policy.
+2. Run a short pilot with no policy to collect content-minimized `audit.jsonl` traffic.
+3. Validate and preview your candidate manifest before deployment with `ghostlight policy validate`,
+   `ghostlight policy explain`, and `ghostlight policy simulate <policy.json> <audit.jsonl>`.
+4. Generate offline signing keys (`ghostlight policy keygen`) and publish a monotonically sequenced
+   bundle (`ghostlight policy publish`).
+5. Deploy `managed.json` via MDM/GPO (`%PROGRAMDATA%\Ghostlight\managed.json` on Windows,
+   `/etc/ghostlight/managed.json` on Linux).
+6. Verify organization identity, sequence number, and signature status on the workbench **Policy**
+   tab (Policy Passport).
 
 The complete schema, signing commands, bootstrap paths, and failure behavior are in
 [`governance-configuration.md`](governance-configuration.md).

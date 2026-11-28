@@ -95,49 +95,36 @@ nobody. In a batch, later captures gain an index rather than overwriting the fir
 [`../1.0/LANGUAGE.md`](../1.0/LANGUAGE.md). `ghostlight call --help` (or `-h`) prints the usage, the
 exit codes and the session variable on one screen, and reaches no service.
 
-## Several calls, one session
+## Session continuity across commands
 
-**The session is your terminal.** Every `ghostlight call` you type in one shell reaches the same
-tabs, so you can work a step at a time:
-
-```sh
-ghostlight call browser_navigate '{"url":"https://example.com"}'   # returns tab_a1b2
-ghostlight call browser_read '{"tab":"tab_a1b2"}'
-ghostlight call browser_tabs '{"action":"close","tab":"tab_a1b2"}'
-```
-
-Ghostlight keys the session on the process that called it, identified by its process id and start
-time. A command can be forwarded through other Ghostlight executables on its way to the service;
-those hops are skipped, and the owner is the first process above them that is not Ghostlight. A run
-of consecutive ancestors with the same program name counts as one terminal, and its outermost member
-is the owner. That is what makes Git Bash work: MSYS starts every command through a short-lived stub
-of `bash.exe`, so the stub folds into the shell above it. A shell nested in the same shell is one
-terminal too. A program that spawns `ghostlight call` repeatedly usually gets one session for as long as it
-runs, but a program that shares its parent's program name (a bash script run from bash, Python
-multiprocessing workers, a venv `python` launcher pair) joins the outer process's session, and
-parallel workers with the same name share tabs. Such callers should set `GHOSTLIGHT_SESSION`.
-
-Tabs live as long as their session, and a tab you open in one shell is not visible from another.
-When the terminal exits, Ghostlight releases its tabs and asks the browser to close them -- but the
-extension's **Preserve controlled tabs** setting is on by default and refuses that, so in practice
-the tabs stop being controlled and stay visible for you to deal with. Turn that setting off if you
-want a terminal to clean up after itself.
-
-If your program shells out *through* a shell, the parent is a throwaway `cmd.exe` that differs on
-every call, and you would get a new session each time. Set `GHOSTLIGHT_SESSION` to any string once,
-and every descendant lands in the same session no matter how many shells deep:
+By default, every command you run in one interactive terminal shares a session, so consecutive calls
+reach the same controlled tabs:
 
 ```sh
-$env:GHOSTLIGHT_SESSION = "acme-deploy-$PID"
+ghostlight nav https://example.com          # opens tab_a1b2
+ghostlight read tab_a1b2
+ghostlight tabs close tab_a1b2
 ```
 
-That key is a convenience, not a credential: it identifies a session, never a permission.
+When you invoke Ghostlight from an automated script, subshell, `npx` wrapper, or parallel worker,
+pass `--session <name>` (or set `GHOSTLIGHT_SESSION` once in the environment) instead of relying on
+parent-process detection:
 
-The same applies to `npx`: each `npx ghostlight` call starts a fresh Node process that runs
-Ghostlight as its child, so consecutive calls get different sessions. For continuity across them, set
-`GHOSTLIGHT_SESSION`, or call the installed `ghostlight` command directly.
+```sh
+export GHOSTLIGHT_SESSION="deploy-check-$$"
+```
 
-For a fixed list of calls, `--stdin` still takes one `<tool> <json>` per line:
+`--session <name>` wins when both are set, keeps tabs in their own `<ghost> Command line (<name>)`
+group, and writes `"session_scope": "<name>"` into `audit.jsonl`. Session names identify a
+workspace for tab grouping and audit; they grant no extra permissions.
+
+When a CLI session ends, Ghostlight releases its tabs. Because the extension's **Preserve
+controlled tabs** toggle is on by default, released tabs leave the group and stay open as visible
+evidence unless you turn that toggle off or run `ghostlight tabs close-all` under a policy and
+extension setting that permit closing.
+
+For a multi-step batch over stdin, `ghostlight call --stdin` reads one `<tool> <json>` line at a
+time so a caller can inspect each JSON result before sending the next line:
 
 ```sh
 printf '%s\n' \
@@ -146,43 +133,30 @@ printf '%s\n' \
   | ghostlight call --stdin --json
 ```
 
-Because it reads a line at a time, a caller can read a handle out of one result and write the next
-line using it. `browser_flow` batches ordinary tool calls in one invocation. Step IDs are optional
-for a fixed batch; name steps when later arguments use `flow_ref` to read their results. A flow
-executes its steps and stops on the first failure by default. Policy remains configured by the
-person or organization; calls do not accept host or capability restriction fields.
+When all steps are known ahead of time, `browser_flow` runs 1 to 20 tool calls in a single
+invocation (stopping on the first error by default) and resolves inter-step values with `flow_ref`
+(including `"$prev"`).
 
-Two habits keep scripts out of rework:
+Two habits keep scripts resilient:
 
-- Prefer typed semantic selectors over stashed target handles. A selector (`name`, optional
-  `role`, optional `exact`) is accepted by click, type_text, per-field fill, and
-  `selector_present` waits, and it survives navigations because it names what a control is
-  called rather than where it was in an older document.
-- Tab handles are durable. Navigating by a handle whose tab has closed recreates that tab
-  under the same handle (and says so in its summary), so a script can keep addressing
-  "its" tab across closes without re-listing.
+- **Prefer semantic selectors over stashed target handles.** Click, `type_text`, `fill_form`,
+  `upload`, and `selector_present` waits accept `{ "name": "...", "role": "button", "exact": true }`
+  or shorthand label syntax on the CLI, which survives full-page navigations.
+- **Keep tab handles across recreations.** Navigating a `tab_` handle whose tab was closed reopens
+  a fresh controlled tab under that same handle and notes it in the summary.
 
-## What governance sees
+## Governance on the CLI
 
-A scripted call is governed exactly like an agent's call. The same capability classes apply, the
-same host rules, the same human runtime controls, the same per-request acknowledgement of explicit
-user-authorized credential input, and the same tab-close interlock.
-There is no scripting bypass, because the command line is an edge and the orchestrator is the only
-thing that executes.
-
-Every record says which intake the work arrived on:
+CLI verbs and `ghostlight call` cross the exact same executor, capability rules, Step-Up approval
+broker, credential checks, and tab-close interlock as MCP agent calls. Every audit line records
+`"channel": "cli"` (plus `"session_scope"` when `--session <name>` was used):
 
 ```json
 { "tool": "browser_navigate", "channel": "cli", "capabilities": ["read"], "allowed": true }
 ```
 
-The workbench shows it too, and scripted tabs group under their own name in the browser, so a script
-and an agent working at the same time stay visually distinct.
-
-One caveat worth stating plainly: on a machine where a person can already run programs, the command
-line grants nothing they did not already have. Anyone who can run `ghostlight call` could also start
-the MCP relay by hand (`ghostlight mcp`). The channel is recorded so that you can *see* what happened; it is not a
-security boundary, and Ghostlight does not pretend it is.
+Channel attribution is for visibility and policy guardrails (`channels.cli.enabled`), not a sandbox
+against untrusted code already running as your OS user.
 
 ## Worked examples
 

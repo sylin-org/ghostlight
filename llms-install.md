@@ -1,11 +1,12 @@
 # Installing and using Ghostlight for an AI client
 
-Ghostlight works in the user's visible, signed-in Chromium browser. Do not install an extension,
-edit a harness configuration, or retry an uncertain browser effect without the user's knowledge.
-Policy denial and the extension's preserve-tabs refusal are boundaries to explain, not evade.
+Ghostlight gives an AI agent a visible tab group inside the user's signed-in Chromium browser. Never
+install a browser extension silently, overwrite foreign client configs, or replay an uncertain
+browser action behind the user's back. Policy denials, Step-Up approval prompts, and the extension's
+**Preserve controlled tabs** setting are intentional user boundaries -- explain them plainly instead
+of trying to route around them.
 
-This guide describes Ghostlight 2.0. The release published today is named in the README under
-"Where it stands today".
+The latest published release is listed in [`README.md`](README.md#release-status).
 
 ## 1. Complete the user-visible installation
 

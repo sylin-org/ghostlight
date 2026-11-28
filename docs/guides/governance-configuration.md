@@ -334,18 +334,18 @@ closure always remains the user's action.
 
 ## When history cannot be saved
 
-The H7 source supports `audit.availability` in the schema-4 and schema-5 `config` array:
+Configure `audit.availability` inside the schema-4 or schema-5 `config` array when your environment
+requires browser work to stop on an audit disk failure:
 
 ```json
 {"key":"audit.availability","value":"require_audit","level":"mandatory"}
 ```
 
-Keep working is the default. Require audit refuses subsequent browser work during a known
-storage failure. It preserves previous effects and keeps policy explanation, diagnostics, and
-human controls available. The Policy destination offers both choices, as Keep working and Stop
-browser work; an organization requirement cannot be relaxed by the user layer. Each invocation retains its original policy snapshot.
+`keep_working` is the default: browser work continues and the window surfaces the storage warning.
+`require_audit` blocks new browser actions while `audit.jsonl` cannot be written, while keeping
+`policy_explain`, diagnostics, and human controls available. An organization `require_audit` setting
+cannot be relaxed by a local user policy.
 
-Ghostlight checks a failed destination automatically at most once per five seconds. Recovery
-allows new requests; it never repeats browser actions or backfills missing receipts. At a glance
-and Status show saving health and explicit gaps. See [H7 verification](../tasks/security-hardening/h7-audit-health.md)
-for source, installed-version, and platform evidence before relying on this setting in a fleet.
+Ghostlight probes a failed audit path at most once every five seconds and writes a content-free gap
+marker once storage recovers, without replaying actions or backfilling missed receipts. See
+[H7 verification](../tasks/security-hardening/h7-audit-health.md) for platform verification records.

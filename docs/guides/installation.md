@@ -1,25 +1,21 @@
 # Installing Ghostlight
 
-Ghostlight installs as one local product: three executables in `~/.ghostlight/bin`
-(`ghostlight`, the edge that MCP clients and browsers start; `ghostlight-service`, the service; and
-`ghostlight-desktop`, the window and the tray) and a compatible Chromium extension. No account, no
-resident launcher service, no admin rights.
+Ghostlight installs into `~/.ghostlight/bin` as three native executables (`ghostlight`,
+`ghostlight-service`, and `ghostlight-desktop`) paired with the `Ghostlight in Browser` Chromium
+extension. It needs no vendor account, no background system service, and no administrator rights.
 
-This guide describes the 2.0 install and the source-development path. The latest
-published release is the one the [README](../../README.md) names under "Where it stands
-today". Every route installs into `~/.ghostlight/bin`. The extension connects by the fixed
-native-host name, and the service gives it the page code it runs when it connects, so a service
-update needs no extension update. A 1.x extension speaks protocol 3 and must be updated once to the
-2.0 extension; until then its popup says Ghostlight version mismatch. A 2.0 extension that meets
-an older service says Update needed.
+The latest published release is listed in the [README](../../README.md#release-status). Because the
+service delivers the isolated-world page runtime to the extension when it connects, ordinary service
+updates require no extension update or reload. (A 1.x extension must be updated once to 2.0+; until
+then its popup reports a version mismatch.)
 
-## Installation journey
+## Three-step setup
 
-Install is three steps: This computer, Your browser, Your agent. The Ghostlight window shows them
-and what to do next.
+Setup follows three steps in the Ghostlight window: **This computer**, **Your browser**, and **Your
+agent**.
 
-1. Install Ghostlight with `npx -y ghostlight install`, or with the one-line installer for your
-   system and no Node.js. On Windows, in PowerShell:
+1. **Install Ghostlight** with `npx -y ghostlight install`, or use the one-line installer when you
+   do not have Node.js. On Windows (PowerShell):
 
    ```powershell
    irm https://sylin.org/ghostlight/get.ps1 | iex
@@ -31,30 +27,27 @@ and what to do next.
    curl -fsSL https://sylin.org/ghostlight/get.sh | sh
    ```
 
-   The checksum-bound launcher downloads one exact set of executables, registers detected native
-   browsers for the current user, creates the Linux Applications entry, and connects detected MCP
-   clients. When it finishes it prints the version, where Ghostlight lives, which agents have it
-   and one Next line, and opens the Ghostlight window on its setup steps. It opens no window with
-   `--dry-run`, `--no-open`, in CI or inside an app container. It needs no GitHub account and no
-   GitHub tool: every executable is checked against the release's SHA-256 checksums before it runs.
-   [Verify a release](../trust/supply-chain.md#verify-a-release) shows how to check build
-   provenance by hand.
+   The installer verifies every binary against the release's `SHA256SUMS`, registers detected
+   Chromium browsers, adds the Linux Applications / Windows Start-menu shortcut, configures detected
+   MCP coding agents, prints a concise summary, and opens the Ghostlight setup window (skipped with
+   `--dry-run`, `--no-open`, in CI, or inside an app container). No GitHub CLI or GitHub account is
+   required; see [Verify a release](../trust/supply-chain.md#verify-a-release) for optional manual
+   attestation checks.
 
-   WinGet (`winget install Sylin.Ghostlight`) or the Claude Desktop MCPB may deliver the same
-   executables instead. With WinGet, run `ghostlight install` once through the WinGet alias: it
-   installs into `~/.ghostlight/bin` and registers browsers and clients. After `winget upgrade`,
-   running `ghostlight install` again (or any launch through the alias) carries the newer version
-   into `~/.ghostlight/bin`. An older copy never replaces a newer one. WinGet serves 2.0.2 until a
-   newer manifest is accepted into winget-pkgs; the one-line installer serves 2.0.3.
-2. Add Ghostlight in Browser from the step the window shows. It lists the browsers installed on
-   your computer. Add opens the Chrome Web Store listing in that browser (Edge installs the
-   extension from the same listing). If a browser already holds the extension but is closed, the
-   row reads Open, and Open starts that browser in the right profile. A computer with no supported
-   browser is offered Get Google Chrome. The window moves to the next step on its own once the
-   extension connects. If the extension is added before Ghostlight is installed, it opens its own
-   setup page, which holds the one command to run.
-3. Ask your agent: "Open sylin.org/ghostlight/demo/desk and ring the bell." The first request that
-   reaches a browser and succeeds completes setup, and the window shows Ready.
+   On Windows you can also deliver the binaries via `winget install Sylin.Ghostlight` (then run
+   `ghostlight install` once) or via the Claude Desktop `.mcpb` bundle. WinGet currently serves
+   2.0.2 until the newer manifest merges into `winget-pkgs`; the one-line installer and npm serve
+   2.0.3.
+
+2. **Add `Ghostlight in Browser`** from the setup window. Click **Add** beside your browser to open
+   the Chrome Web Store listing in that browser (Edge installs from the same listing), or **Open**
+   if that browser already holds the extension. Once the extension connects, the window advances to
+   step 3 automatically. (If you install the extension first, it opens a local offline setup page
+   with the install command above.)
+
+3. **Run your first prompt** (restart your coding agent first if the installer asked you to):
+   `"Open sylin.org/ghostlight/demo/desk and ring the bell."` The first browser action that succeeds
+   marks setup complete and switches the window to **Ready**.
 
 If the install named an agent to restart, restart it before you ask; the install says so. There
 is no other restart step. "Skip for now" in the window's setup view goes to the workbench, and the

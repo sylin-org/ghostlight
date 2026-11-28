@@ -1,68 +1,80 @@
 # ghostlight (npm launcher)
 
-Delightful, responsible browser automation for AI coding agents. Ghostlight gives any MCP client
-access to your own authenticated Chromium session, keeps the work visible, and adds inspectable
-boundaries when you want them. All-open is a first-class default.
+Your AI coding agent's visible co-pilot seat in the Chromium browser you already use.
 
-This npm package is a thin launcher. Every command except `doctor`, `status`, `help`, `--version`
-and the help of `install`, `uninstall` and `call` (`call --help`) runs the installed `ghostlight` under `~/.ghostlight/bin/` when its `install.json` records the
-same or a newer service version than this package and the installed edge and service are in
-place, with the window too when the version is the same. Otherwise the launcher downloads the
-version-matched images from the GitHub release into temporary storage (the edge `ghostlight`, the
-service `ghostlight-service` and the window `ghostlight-desktop`), verifies all three against the
-checksums carried by the package, and runs the service's `deployment install` from there. The
-never-install commands run the installed edge, or with nothing installed a verified temporary
-service that answers them and installs nothing.
-`npx ghostlight deployment install` always runs this package's own verified service, and with
-`--restore` it replaces a development installation (a build the development loop installed) with
-this release; a release package never installs over one by itself.
-A bare `npx -y ghostlight` runs `ghostlight mcp`, the stdio server your client talks to;
-`npx -y ghostlight install` installs Ghostlight and connects the browser side. On Linux the
-service runs without WebKitGTK; only the Ghostlight window (`ghostlight-desktop`) needs `libwebkit2gtk-4.1`, and
-without it `ghostlight status` names the window reason.
+Ghostlight gives compatible MCP clients and CLI scripts a dedicated sky-blue tab group inside your
+signed-in Chrome, Edge, Brave, or Chromium window. Every page scan, click, and form fill happens in
+plain view: pause with `Alt+Shift+P`, lend an active tab from the toolbar popup, or turn on
+one-click Co-Pilot Guardrails when you want Step-Up approval prompts. Everything runs locally on
+your machine -- no account, no cloud relay, no telemetry.
 
 ## Quick start
 
-1. Install the service, browser connection, and detected MCP-client entries in one idempotent
-   step. It opens the Ghostlight window on its setup steps:
+1. **Install Ghostlight** (sets up detected coding agents, registers native messaging, and opens
+   the Ghostlight setup window):
 
-   ```
+   ```sh
    npx -y ghostlight install
    ```
 
-2. Add Ghostlight in Browser from the step the window shows. Add opens the Chrome Web Store
-   listing in the browser you pick; if that browser already holds the extension, the row reads
-   Open.
-3. Ask your agent: "Open sylin.org/ghostlight/demo/desk and ring the bell." The window shows
-   Ready.
+2. **Add `Ghostlight in Browser`** by clicking **Add** beside your browser in the setup window (or
+   **Open** if that browser already has the extension).
+3. **Run your first prompt** (restart your coding agent first if the installer asked you to):
+   `"Open sylin.org/ghostlight/demo/desk and ring the bell."`
 
-If the install named an agent to restart, restart it first. There is no other restart step. More
-at https://sylin.org/ghostlight/
+Check the local stack at any time without changing anything:
 
-Check the local connection at any time:
-
-```
+```sh
 npx -y ghostlight doctor
 ```
 
-For a client the installer does not recognize, point it at the installed edge with its full path,
-the way the installer sets up the clients it knows (`C:\Users\<you>\.ghostlight\bin\ghostlight.exe`
-on Windows):
+## MCP and CLI usage
 
-```json
-{ "command": "/home/<you>/.ghostlight/bin/ghostlight", "args": ["mcp"] }
-```
+- **Supported coding agents** (Claude Code, Codex, Cursor, VS Code, Zed, Windsurf, Devin, Cline,
+  Kiro, Antigravity, and others) are configured automatically by `ghostlight install` to run the
+  installed native edge (`~/.ghostlight/bin/ghostlight mcp`).
+- **Custom stdio MCP clients** can point directly at the installed native binary:
 
-Using npm as the stdio server also works, but an unpinned entry updates itself: when npm serves
-a newer `ghostlight` than the one installed, the next client start downloads, verifies and
-installs it. Pin a version to update only when you choose:
+  ```json
+  { "command": "/home/<you>/.ghostlight/bin/ghostlight", "args": ["mcp"] }
+  ```
 
-```json
-{ "command": "npx", "args": ["-y", "ghostlight@<version>"] }
-```
+  Or run through `npx` (pin a version if you do not want automatic updates when a newer release
+  lands on npm):
+
+  ```json
+  { "command": "npx", "args": ["-y", "ghostlight@<version>"] }
+  ```
+
+- **CLI shorthand verbs** drive the same governed browser from shells and scripts with isolated
+  `--session <name>` tab groups:
+
+  ```sh
+  ghostlight --session smoke nav https://example.com
+  ghostlight --session smoke read
+  ghostlight --session smoke tabs close-all
+  ```
+
+## How this launcher works
+
+This package is a checksum-verified launcher for the three native Rust executables (`ghostlight`,
+`ghostlight-service`, and `ghostlight-desktop`):
+
+- When `~/.ghostlight/bin/` already holds the same or a newer release, commands run the installed
+  binaries directly with zero network traffic.
+- When Ghostlight is not installed yet or this package is newer, the launcher downloads the
+  matching release binaries from GitHub Releases, verifies every SHA-256 checksum bundled in this
+  package, and installs them into `~/.ghostlight/bin/`.
+- Read-only inspection commands (`doctor`, `status`, `help`, `--version`) never modify an
+  installation.
+- If `~/.ghostlight/bin/` is on a local development build (`Channel: development`), release
+  launchers leave it untouched unless you explicitly restore a release with
+  `npx ghostlight deployment install --restore`.
+- On Linux, `ghostlight-service` runs headless without GUI libraries; only the desktop window
+  (`ghostlight-desktop`) requires `libwebkit2gtk-4.1`.
 
 ## Links
 
-- Project: https://github.com/sylin-org/ghostlight
-- What it is and why: https://sylin.org/ghostlight/
-- License: Apache-2.0 OR MIT for the whole product (see LICENSE and LICENSING.md).
+- Repository and documentation: https://github.com/sylin-org/ghostlight
+- Product overview and decision aid: https://sylin.org/ghostlight/
+- License: Apache-2.0 OR MIT across the entire product (`LICENSE`, `LICENSING.md`).

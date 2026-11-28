@@ -4,7 +4,7 @@
 
 <h1 align="center">Ghostlight MCP</h1>
 
-<p align="center"><strong>Give your agent a visible place in the browser you already use.</strong></p>
+<p align="center"><strong>Your AI agent's visible co-pilot seat in the browser you already use.</strong></p>
 
 <p align="center">
   <a href="https://github.com/sylin-org/ghostlight/actions/workflows/ci.yml"><img src="https://github.com/sylin-org/ghostlight/actions/workflows/ci.yml/badge.svg?branch=dev" alt="CI"></a>
@@ -16,269 +16,159 @@
 <p align="center"><img src="docs/assets/demo.gif" alt="Ghostlight reading and completing a launch brief in a real browser with visible page, field, and click feedback" width="838" height="766"></p>
 <p align="center"><sub>A launch brief moves from empty form to ready for review, in full view.</sub></p>
 
-<p align="center"><a href="#your-first-five-minutes"><strong>Install Ghostlight</strong></a> | <a href="https://sylin.org/ghostlight/decision-aid/">See where it fits</a> | <a href="docs/guides/installation.md">Installation guide</a> | <a href="docs/trust/README.md">Trust Center</a></p>
+<p align="center"><a href="#up-and-running-in-two-minutes"><strong>Install Ghostlight</strong></a> | <a href="https://sylin.org/ghostlight/decision-aid/">See where it fits</a> | <a href="docs/guides/README.md">Guides</a> | <a href="docs/trust/README.md">Trust Center</a></p>
 
-Your agent needs a page you are signed in to. The usual answer is a second, empty browser that
-knows none of your sessions, driven by a model that has to learn Chrome internals to get anything
-done.
+Your coding agent needs a page you are already signed in to -- a staging app on `localhost`, an
+internal dashboard, a cloud console, or a live pull request. Spin up a second headless browser and
+you lose your session cookies, your MFA state, and any sight of what the model is actually clicking.
 
-Ghostlight gives it a tab group inside the Chromium you already have open. The work happens in
-front of you: watch it, pause it, take the wheel, or end the session. The model says what it wants,
-and Ghostlight does the browser part.
+Ghostlight gives your agent its own sky-blue tab group inside the Chrome, Edge, Brave, or Chromium
+window you already have open. Every page scan, click, form fill, and drag lights up in front of
+you. Watch it work, tap `Alt+Shift+P` to take the wheel for a delicate step, or lend it the tab you
+are looking at right now.
 
-Ask an agent to read a page, complete a form, handle a file, follow a popup, or investigate a
-failed web workflow. Ghostlight carries the task across tabs and browser changes while keeping the
-browser work and its controls on your machine.
+One local Rust service connects 20 coding agents over MCP and drives scripts through a shorthand
+CLI. Everything stays on your machine -- no account, no cloud relay, no telemetry.
 
 > A light left burning, so the halls stay safe.
 
-## Where it stands today
+## Up and running in two minutes
 
-The published release is 2.0.3. It is available as the GitHub release
-[`v2.0.3`](https://github.com/sylin-org/ghostlight/releases/tag/v2.0.3), the npm package
-`ghostlight@2.0.3` and the MCP Registry record `org.sylin/ghostlight 2.0.3`, with the Chrome Web
-Store adapter v2.0.2, all observed on 2026-11-14 and recorded in
-[`docs/public-status.json`](docs/public-status.json) and the
-[release custody record](docs/testing/release-2.0.3-2026-11-14.md).
+You need Chrome, Edge, Brave, or Chromium 125+ on Windows or Linux and an MCP client. (Node.js is
+only needed if you choose `npx`; the one-line installers fetch the native Rust binaries directly.)
 
-## What you get
-
-- **23 catalog tools**: 22 browser tools covering tabs, navigation, reading a page, screenshots,
-  semantic clicks and hovers, form input (native HTML controls and ARIA combobox widgets), file
-  upload, scripts, waits, short flows, dialogs, and diagnostics, plus one policy tool that explains
-  the authority in force. One call carries the intent; Ghostlight performs the browser steps behind
-  it and returns bounded arrival digests when a navigation or click lands on a page.
-- **First-class CLI verbs alongside MCP**: `ghostlight nav`, `snap`, `read`, `find`, `click`,
-  `fill`, `type`, `key`, `wait`, `tabs`, and `shot` drive the same governed browser workspace from
-  scripts and skills, with `--session <name>` isolating named tab groups and audit trails.
-- **One truthful answer per call**: what happened, what changed in the browser, what is ready, and
-  whether running it again is safe. Ghostlight writes that answer, never the page, and adds at most
-  two recovery steps of its own. When an effect is uncertain it says so rather than guessing, and
-  never proposes a replay that could submit a form twice.
-- **A desktop workbench and toolbar co-pilot** in the tray and browser toolbar that show work as it
-  happens, answer Step-Up approval prompts, and let you hand an active tab directly to an agent.
-- **Your machine, and only your machine.** Ghostlight runs as you, reaches your browser over local
-  IPC, and keeps a payload-free local record. No account, no telemetry, no activation service, no
-  update ping, no hosted control plane, and no second hidden browser. The only network traffic is
-  the browsing you asked for.
-
-## Your first five minutes
-
-You need Chrome, Edge, Brave, or Chromium 125+ and an MCP client. The `npx` installer needs
-Node.js; the one-line installers do not. The service you run afterward is native Rust. Agent setup
-supports Windows and Linux; macOS is not supported yet.
-
-1. Install Ghostlight. It registers the MCP clients it finds and opens the Ghostlight window on
-   its setup steps:
+1. **Install Ghostlight.** It configures the coding agents it finds and opens the Ghostlight window
+   on a three-step setup checklist:
 
    ```sh
    npx -y ghostlight install
    ```
 
-   Without Node.js, use the one-liner for your system. On Windows, in PowerShell:
+   Without Node.js -- PowerShell on Windows:
 
    ```powershell
    irm https://sylin.org/ghostlight/get.ps1 | iex
    ```
 
-   On Linux:
+   POSIX shell on Linux:
 
    ```sh
    curl -fsSL https://sylin.org/ghostlight/get.sh | sh
    ```
 
-2. Add Ghostlight in Browser from the step the window shows. It lists the browsers on your
-   computer. Add opens the Chrome Web Store listing in that browser, which is also where Edge gets
-   the extension. If the browser already holds the extension, the row reads Open instead.
+2. **Add the browser extension.** In the Ghostlight setup window, click **Add** next to your
+   browser to open `Ghostlight in Browser` on the Chrome Web Store (Edge installs from the same
+   listing). If that browser already has the extension, click **Open**.
 
-3. Ask your agent:
+3. **Run your first prompt.** Restart your coding agent if the installer asked you to, then ask it:
 
    > Open sylin.org/ghostlight/demo/desk and ring the bell.
 
-If the install named an agent to restart, restart it first; the install says so. There is no
-other restart step.
+   A sky-blue Ghostlight group opens, the agent rings the bell on a demo page that stores nothing,
+   and the setup window switches to **Ready**.
 
-A sky-blue Ghostlight group appears in your browser, the agent rings the bell on a demo page that
-submits and stores nothing, and the window shows Ready. That one prompt proves the whole
-connection. For a read-only first task instead, ask:
+If anything does not connect on the first try, run `ghostlight doctor` (or `npx -y ghostlight
+doctor`) for the exact check that failed and the command to fix it. Windows users can also install
+via `winget install Sylin.Ghostlight` followed by `ghostlight install`, or via the Claude Desktop
+`.mcpb` bundle -- see the [installation guide](docs/guides/installation.md).
 
-> Open https://example.com/ in a new Ghostlight tab, summarize the page, and tell me which tab
-> you used. Do not click, type, submit, or change the page.
+## What working together looks like
 
-When a session ends, the tabs Ghostlight keeps open leave its group and stay where they are, so
-no idle group is saved to your bookmarks bar. Next time, the same agent gets its group back and
-reuses a tab Ghostlight opened for it on that site and left open, so repeated work stops littering
-your tab strip. It never takes over a tab you opened, or a tab another agent left open. After a
-browser restart, an agent's remembered tab is used only when the browser still shows that tab at
-the page Ghostlight last saw there; otherwise the agent opens a fresh tab. The one case it cannot
-tell apart is a tab of yours that the restarted browser gave the same id and that shows the same
-address, such as a restored copy of the agent's page.
+- **Your real session, cleanly separated.** Each agent works in its own `<ghost> <Agent>` blue tab
+  group and reuses tabs it left open on the same site instead of littering your tab strip. It never
+  touches a tab you opened -- unless you click **Hand this tab to Ghostlight** in the browser
+  toolbar popup to pass your active page straight to a waiting agent (`browser_tabs`
+  `await_shared`).
+- **23 catalog tools built for models, not CDP trivia.** 22 browser tools cover tabs, navigation,
+  composed page reading (open shadow DOM and embedded frames included), semantic target search,
+  clicks, hovers, native HTML and ARIA combobox form fills, file uploads, bounded JavaScript,
+  waits, multi-step flows, dialogs, memory-only GIF capture, and redacted console/network
+  diagnostics -- plus `policy_explain` to inspect active rules. Navigations and clicks return a
+  bounded arrival digest with fresh handles so agents finish in fewer turns. Every call reports
+  whether an effect happened and whether repeating it is safe; uncertain effects are never replayed
+  automatically.
+- **11 shorthand CLI verbs for scripts and UI verification.** Drive the same governed browser from
+  shells, CI checks, or agent skills without hand-writing JSON-RPC, isolated in named `--session`
+  tab groups:
 
-If a step needs attention, run:
+  ```sh
+  ghostlight --session pr-42 nav https://localhost:3000/login
+  ghostlight --session pr-42 fill "Email"=ada@example.com --submit "Sign in"
+  ghostlight --session pr-42 wait "Dashboard"
+  ghostlight --session pr-42 shot ./dashboard.jpg
+  ```
 
-```sh
-ghostlight doctor
-```
+- **Wide open by default; progressive trust in one click.** Personal use needs no policy file. When
+  you want guardrails, click **Use Co-Pilot Guardrails** on the Policy tab: reading stays open
+  everywhere, while clicks, form edits, and scripts prompt in the Ghostlight window or toolbar
+  popup (**Allow once**, **Allow for session (15 min)**, **Always allow on `<host>`**, or **Deny**).
+  Teams can author Schema 5 (`allowed` and `ask`) host grants, never-touch domains, and Ed25519 +
+  ML-DSA-65 signed central bundles, and test changes against past runs with `ghostlight policy
+  simulate`.
+- **Your machine, and only your machine.** Ghostlight runs as your OS user over local IPC and
+  launches on demand when your agent or browser starts. No vendor account, no hosted control plane,
+  no update polling, and never a phone-home request.
 
-If you installed with npm and `ghostlight` is not on your PATH, `npx -y ghostlight doctor` runs the
-same check.
+## The Ghostlight window
 
-`doctor` checks the client entry, local service, browser connection, and extension, then names the
-next action. The [installation guide](docs/guides/installation.md) covers targeted clients, source
-builds, updates, uninstall, and symptom-led recovery.
+Click the Ghostlight tray icon to open **At a glance**: the live browser action at the top with its
+timer running, and recent actions stacked beneath it in Ghostlight's own plain words -- `"Opened
+example.com."`, `"Read 1,240 words."`, `"Filled 3 fields and submitted the form."` Alongside it sit:
 
-## From one page to a whole workflow
+- **Integrations** -- one-click setup across [20 supported coding agents](docs/guides/installation.md#agents-ghostlight-sets-up),
+  preserving your existing JSONC/TOML comments and writing a backup first;
+- **Status** -- live health across the service, connected browsers, policy, and notifications;
+- **Policy** -- plain-English capability summaries, the **Use Co-Pilot Guardrails** preset, rule
+  simulation against local history, and signed org-policy provenance;
+- **Settings** -- pause/end controls, local watching permissions, browser auto-open, notifications,
+  diagnostics, and Quit;
+- **About** -- version details, manual update check, and the Continuity Promise.
 
-Ghostlight is at its best when browser work has a thread to follow:
+Closing the window leaves Ghostlight running quietly in the tray. On a headless Linux or SSH
+session, `ghostlight-service` runs without a display toolkit and `ghostlight status` reports why no
+window is attached.
 
-- **Pick up where you are signed in.** Open an application in the Chromium profile you chose and
-  work with the session already there. Credentials stay with the browser.
-- **Finish the interaction.** Navigate, fill forms, upload files, resolve dialogs, wait for page
-  state, and carry results from one step into the next.
-- **Follow the browser.** Keep working when a site opens a supported child tab or when a known
-  workspace changes underneath the task.
-- **See what failed.** Bring page state, console messages, and network requests together so the
-  next debugging step comes from evidence instead of guesswork.
+## Clear boundaries
 
-Use the same browser capability from any agent Ghostlight sets up (the
-[installation guide](docs/guides/installation.md#agents-ghostlight-sets-up) lists every one), or
-from another compatible stdio MCP client. Agents receive structured page
-reads, exact element references, bounded action receipts, and specific recovery guidance. They can
-ask the policy tool to explain the authority in force at any moment.
+- **All-open means HTTP(S), localhost included.** Without a policy, HTTP and HTTPS sites work out of
+  the box, including local dev servers. Browser-internal schemes (`chrome://`, `file://`) and
+  Ghostlight's own loopback workbench address are always off-limits.
+- **Credentials require both your instruction and your approval.** Agents must pass
+  `user_authorized_credentials: true` per request, and password, one-time-code, or payment inputs
+  also trigger an OS-enforced Step-Up prompt in the Ghostlight window or toolbar popup. Injected
+  page text cannot click or spoof that prompt.
+- **Evidence stays visible.** Model-driven tab closing requires both policy permission (`action` +
+  `browser.tabs.allow_close`) and the extension's **Preserve controlled tabs** toggle (on by
+  default). Closing tabs yourself always works.
+- **Passive in-page visuals.** The sky-blue cursor, scan sweep, field splash, and guardrail ribbon
+  are pointer-transparent and contain no buttons or focusable elements. Interactive controls live
+  only in the Ghostlight window and extension popup.
+- **Payload-free local audit.** [`audit.jsonl`](docs/guides/siem-integration.md) records tool
+  names, capability checks, hostnames, optional CLI `session_scope` labels, and bounded counts (3
+  fields, 1,240 words, 1280x720) -- never URL paths, queries, page text, field values, or
+  screenshots.
 
-## The browser stays a shared space
+## Release status
 
-Ghostlight works in a dedicated sky-blue tab group inside the browser window you chose. Page
-scans, clicks, typing, drags, and longer phases share one visual language, so the movement on screen
-has an explanation.
-
-Pause the workspace, take over for a delicate step, or stop it. Move its tabs where you want them;
-Ghostlight follows the workspace instead of snapping it back. Ordinary tabs remain outside the
-agent's owned set: an agent never reuses, regroups, or navigates a tab you opened unless you
-explicitly lend it with **Hand this tab to Ghostlight** in the extension popup (while an agent or
-script waits with `browser_tabs` `await_shared` or `ghostlight tabs wait`), and loading a page
-yourself in a tab Ghostlight left open takes that tab back.
-
-Closing a tab needs two independent yes votes: the orchestrator's authority, which needs Action on
-that tab's site, and the browser's own preserve-tabs setting, which ships on. That keeps the
-evidence of what happened in front of you. Closing a tab yourself always works.
-
-Personal use is complete without a policy manifest. Start with the full browser engine and get
-useful work done, or turn on the one-click **Use Co-Pilot Guardrails** preset in Policy so reading
-stays open everywhere while clicks, form edits, and scripts ask for Step-Up approval until you
-click **Always allow on `<host>`**. When a workflow needs custom boundaries, grant or gate `read`,
-`action`, `write`, and `execute` by domain under Schema 5 (`allowed` and `ask`). Add sacred domains
-and structured audit, and preview a policy against your own history before you apply it, with Check
-in the window or `ghostlight policy simulate`, while the browser experience stays the same. The
-[governance guide](docs/guides/governance-configuration.md) shows the operating model, the
-[scripting guide](docs/guides/scripting.md) covers the CLI verbs and `--session <name>` scopes, and
-the [Trust Center](docs/trust/README.md) carries the security, privacy, continuity, deployment, and
-procurement evidence.
-
-## What it will and will not do
-
-With no policy configured, HTTP(S) browsing is allowed, including localhost, loopback, and
-link-local destinations. Host restrictions belong to policy. Non-HTTP schemes and stale handles
-remain restricted. Optional local and managed policy layers can only take capability away or require
-Step-Up approval.
-
-Credential input requires your explicit instruction. Fill and typing accept a per-request
-acknowledgement from the agent; without it, the call returns guidance without pausing the session.
-Password, one-time-code, and payment fields, along with Schema 5 `ask` rules, also trigger an
-OS-enforced Step-Up approval card in the Ghostlight window or extension popup (**Allow once**,
-**Allow for session (15 min)**, **Always allow on `<host>`** for non-credential exact hosts when
-local user policy permits, or **Deny**). Prompt injection in page text cannot approve a Step-Up
-gate, and acknowledgement cannot override policy or your Pause and End session controls. Repeated
-policy refusals leave later permitted work available; a tab that policy refused a landing on stays
-held until the agent moves it to an allowed page or closes it. In-page messages and animations
-remain passive, with no buttons or interference with your input; interactive runtime control belongs
-in the Ghostlight window and the extension toolbar popup.
-
-The audit record holds identifiers, decisions, optional named CLI `session_scope` attribution, and
-content-minimized measurements: which tool ran, whether authority allowed it, how long it took, and
-what it did -- 3 fields, 1,240 words, 1280x720.
-The site an action landed on is named, because that answers where your agent went and is already in
-your own tab strip. Paths, queries, fragments, page text, field values, screenshots, selectors, and
-dialog text never enter it. [`docs/guides/siem-integration.md`](docs/guides/siem-integration.md) is
-the exact record shape.
-
-The full catalog is in [`docs/1.0/LANGUAGE.md`](docs/1.0/LANGUAGE.md), and the exact policy schema
-is in [`docs/guides/governance-configuration.md`](docs/guides/governance-configuration.md).
-
-## The workbench
-
-Open the tray icon and you land **At a glance**: the action running right now in full, finished
-actions stacking below it, newest first, each in Ghostlight's own words -- "Opened example.com.",
-"Read 1,240 words.", "Filled 3 fields and submitted the form." -- never the page's. Beside it sit
-**Integrations**, which connects the coding clients you already have and merges into their
-configuration with a backup (goose and Continue get Copy setup to paste, never an edit); **Status**, which answers whether the stack is healthy; **Policy**,
-which states what the current rules allow, one plain line per capability, naming the layer that
-decided each one; **Settings**, a tab with a rail for this screen, who else can watch, browser
-work, notifications and diagnostics, and where you can quit Ghostlight; and **About**, which
-carries the promise underneath it: it never phones home.
-
-Pause and resume sit in the header beside the lamp on every tab, the same control the tray offers. They work
-with or without a connected browser, because Ghostlight itself holds the pause. When configured
-policy is not valid, Ghostlight refuses all browser work and the header never reads Ready. It reads
-Policy not valid and points to Policy, unless a more urgent state such as Not connected or Paused
-comes first. A broken edit to a local policy that is already in force is different: the last valid
-version stays in force, Status warns about the edit, and the header does not change. Closing the
-window leaves the icon in the tray and Ghostlight running, and the first time it says so in one
-notification. The service serves with no display, so if the window program cannot start, or the
-computer has no display, web view or tray, Ghostlight keeps working and `ghostlight status` says
-why there is no window.
-
-## Build it from source
-
-Rust 1.89 or newer, plus Chromium 125 or newer for browser validation.
-
-```sh
-cargo build --workspace
-```
-
-Three executables land side by side:
-
-- `ghostlight-service` -- the orchestrator and the workbench it serves on loopback. It links no
-  UI toolkit and runs with no display;
-- `ghostlight` -- the edge: the MCP stdio relay (`ghostlight mcp`), the Chromium
-  native-messaging relay, and the front door that hands every other command to the service;
-- `ghostlight-desktop` -- the shell: the window, the tray and the notices. On Linux building it
-  needs the WebKitGTK 4.1, GTK 3 and AppIndicator development packages; running the service does
-  not.
-
-Deploy a build with `pwsh scripts/dev-loop.ps1`: it installs your build into `~/.ghostlight/bin`
-as the development channel, because a build directory never serves on its own.
-[`docs/DEV-LOOP.md`](docs/DEV-LOOP.md) covers the loop, browser registration and the full
-validation loop.
-
-After setup there is no startup ritual: launching a connected MCP client or Chromium
-demand-starts Ghostlight when it is not already running.
-
-On Windows, WinGet is another way to install: `winget install Sylin.Ghostlight`, then run
-`ghostlight install` once. The self-contained Claude Desktop MCPB is a third. Every route puts the
-three executables in `~/.ghostlight/bin`: WinGet only delivers them, and `ghostlight install`
-copies them there. After `winget upgrade`, the next `ghostlight install` carries the newer version
-there. An older copy never replaces a newer one. WinGet serves 2.0.2 until a newer manifest is
-accepted into winget-pkgs; the one-line installer serves 2.0.3.
+The latest published release is **2.0.3**: GitHub release
+[`v2.0.3`](https://github.com/sylin-org/ghostlight/releases/tag/v2.0.3), npm `ghostlight@2.0.3`,
+and MCP Registry `org.sylin/ghostlight 2.0.3`, paired with Chrome Web Store adapter v2.0.2
+([`docs/public-status.json`](docs/public-status.json),
+[release custody record](docs/testing/release-2.0.3-2026-11-14.md)). WinGet currently serves 2.0.2
+until the 2.0.3 manifest merges; the one-line installer and npm serve 2.0.3. The `dev` branch
+carries the upcoming 3.0/3.1 co-pilot additions ([`CHANGELOG.md`](CHANGELOG.md),
+[`docs/STATUS.md`](docs/STATUS.md)).
 
 <details>
-<summary><strong>Current release and compatibility</strong></summary>
+<summary><strong>Platform and adapter compatibility</strong></summary>
 
-**Platform state.** Windows (x64) and Linux (x86_64, with glibc or musl, such as Alpine) are the
-supported 2.0 platforms. 2.0.3 was tested before publication on Windows, and its release workflow
-installs it from the release bundle on Ubuntu and Alpine. Its public install was proven on Windows
-on 2026-11-14. macOS has no artifact yet.
-
-**Extension state.** The Chrome Web Store listing serves adapter v2.0.2, compatible with
-service 2.0.x under adapter protocol 4. The service gives the extension the page code it runs, so
-a 2.0 service update needs no extension update or reload. A 1.x extension updates once to 2.0.
-
-The service and Chrome adapter are delivered separately with compatible mechanisms. The
-[compatibility map](compatibility.json) is authoritative, and the
-[public status file](docs/public-status.json) owns current release, platform, and store state.
-
-The MCP edge negotiates a compatible stdio revision per client; the compatibility map records
-them. See the [changelog](CHANGELOG.md) for release changes and upgrade consequences.
+- **Supported platforms (published 2.0.3):** Windows x64 and Linux x86_64 (glibc and musl,
+  including Alpine) on Chrome, Edge, Brave, or Chromium 125+ (native packages on Linux; Snap and
+  Flatpak sandboxes block native messaging). macOS source support is on `dev` awaiting physical
+  Apple Silicon desktop/notarization validation; no macOS release binary is published yet.
+- **Independent updates:** The service delivers the isolated-world page runtime to the extension at
+  handshake, so ordinary service updates need no extension reload. See
+  [`compatibility.json`](compatibility.json) for exact protocol pairings.
 
 </details>
 
@@ -290,52 +180,63 @@ MCP Client <--stdio--> ghostlight mcp <--relay--> ghostlight-service
     <--relay--> ghostlight (browser) <--native messaging--> Extension <--CDP--> Browser
 ```
 
-The orchestrator makes every product decision and owns everything the model reads. The edge
-carries protocol and relay lifecycle, nothing more. The extension owns Chromium, the
-page, and the drawing, and never policy. Adding a feature normally means changing the orchestrator
-alone; that is a contract the shores are held to, not a happy accident.
+- `ghostlight-service` -- the Rust domain authority: owns the 23-tool language, workspaces, Schema
+  5 policy and Step-Up approvals, payload-free audit, and the loopback workbench (links no UI
+  toolkit).
+- `ghostlight` -- the thin protocol edge: runs as the MCP stdio relay (`ghostlight mcp`), the
+  browser native-messaging relay, and the CLI front door.
+- `ghostlight-desktop` -- the native window, tray icon, and OS notifications over the loopback
+  workbench.
+- `Ghostlight in Browser` -- the policy-free Manifest V3 extension (`browser/extension/`): executes
+  privileged browser primitives, draws content-free visual feedback, and syncs toolbar controls.
 
-The desktop is a presentation adapter in a process of its own, not a second service. It has no GUI
-protocol, command runner, filesystem access, or browser primitives.
-[`ADR-0102`](docs/adr/0102-integrated-desktop-workbench.md) records why.
-[`docs/SPEC.md`](docs/SPEC.md) gives the deeper governance model.
+See [`docs/1.0/ARCHITECTURE.md`](docs/1.0/ARCHITECTURE.md) and [`docs/SPEC.md`](docs/SPEC.md) for
+the full design.
 
 </details>
 
-## Choose your next step
+<details>
+<summary><strong>Build from source</strong></summary>
 
-| I want to... | Start here |
+Requires Rust 1.89+, Node.js 22+ (for the TypeScript `browser/` workspace), and Chromium 125+ (plus
+WebKitGTK 4.1, GTK 3, and AppIndicator dev packages on Linux when building `ghostlight-desktop`):
+
+```sh
+node scripts/build-browser.mjs
+cargo build --workspace
+```
+
+A build directory never serves directly; deploy into `~/.ghostlight/bin` on the development channel
+with `pwsh scripts/dev-loop.ps1`. [`docs/DEV-LOOP.md`](docs/DEV-LOOP.md) covers unpacked extension
+loading (`browser/extension/`), isolated process journeys, and live verification.
+
+</details>
+
+## Where to go next
+
+| Goal | Guide |
 | --- | --- |
-| Install, verify, update, recover, or uninstall | [Installation guide](docs/guides/installation.md) |
-| Let an AI client perform setup | [Agent install guide](llms-install.md) |
-| Try a complete visible workflow | [Launch brief demo](https://sylin.org/ghostlight/demo/brief/) |
-| Build from source and test locally | [Build from source](docs/guides/installation.md#build-from-source) |
-| Understand which browser operating model fits | [Decision aid](https://sylin.org/ghostlight/decision-aid/) |
-| Add boundaries or review trust evidence | [Governance guide](docs/guides/governance-configuration.md) and [Trust Center](docs/trust/README.md) |
-| Read the product promise and journeys | [`docs/1.0/INTENT.md`](docs/1.0/INTENT.md) |
-| Read the complete model-facing language | [`docs/1.0/LANGUAGE.md`](docs/1.0/LANGUAGE.md) |
-| Read the architecture and acceptance contracts | [`docs/1.0/ARCHITECTURE.md`](docs/1.0/ARCHITECTURE.md), [`docs/1.0/ACCEPTANCE.md`](docs/1.0/ACCEPTANCE.md) |
-| See where the candidate stands | [`docs/STATUS.md`](docs/STATUS.md) |
-| Contribute code, docs, testing, or ideas | [Contributing guide](CONTRIBUTING.md) |
-| Read every decision, and why | [ADR index](docs/adr/) |
+| Install, verify, update, or uninstall | [Installation guide](docs/guides/installation.md) |
+| Get productive fast as a solo developer | [Solo developer guide](docs/guides/solo-developer.md) |
+| Drive Ghostlight from scripts, CI, or CLI skills | [Scripting and CLI guide](docs/guides/scripting.md) |
+| Let an AI coding agent walk you through setup | [Agent install guide](llms-install.md) |
+| Configure Co-Pilot Guardrails or signed org policy | [Governance guide](docs/guides/governance-configuration.md) |
+| Collect `audit.jsonl` into a SIEM | [SIEM integration guide](docs/guides/siem-integration.md) |
+| Compare Ghostlight with Playwright MCP, DevTools MCP, or Claude in Chrome | [Comparison guide](docs/COMPARISON.md) and [Decision aid](https://sylin.org/ghostlight/decision-aid/) |
+| Review security, data flows, SBOMs, and procurement answers | [Trust Center](docs/trust/README.md) |
+| Read the product, language, and architecture contracts | [`INTENT`](docs/1.0/INTENT.md), [`LANGUAGE`](docs/1.0/LANGUAGE.md), [`ARCHITECTURE`](docs/1.0/ARCHITECTURE.md), [`ACCEPTANCE`](docs/1.0/ACCEPTANCE.md) |
+| Check active branch progress or contribute | [`docs/STATUS.md`](docs/STATUS.md), [Contributing guide](CONTRIBUTING.md), [ADR index](docs/adr/README.md) |
 
 ## License and continuity
 
-Ghostlight is entirely free and open source: everything in this repository, including the
-governance module, is Apache-2.0 OR MIT. [`LICENSING.md`](LICENSING.md) explains what that
-covers. The former open-core split and its paid tiers were withdrawn by
-[ADR-0140](docs/adr/0140-fully-open-source-licensing.md).
-
-License state never reaches runtime -- there is no license check to reach it. An installed copy
-keeps working on its own terms, with no check-in and no expiry. The
-[Continuity Promise](docs/trust/continuity.md) carries the durable version of that.
+Ghostlight is free and open source under **Apache-2.0 OR MIT**, governance module included
+([`LICENSING.md`](LICENSING.md), [ADR-0140](docs/adr/0140-fully-open-source-licensing.md)). There is
+no license key, activation check, or seat counter in the runtime -- an installed copy keeps working
+offline indefinitely ([Continuity Promise](docs/trust/continuity.md)).
 
 ## Questions and contributions
 
-[GitHub Issues](https://github.com/sylin-org/ghostlight/issues) for reproducible defects,
-[GitHub Discussions](https://github.com/sylin-org/ghostlight/discussions) for questions and ideas,
-and hello@sylin.org for security, licensing, or anything that should not be public.
-
-I build Ghostlight in partnership with AI coding agents.
-[`CONTRIBUTING.md`](CONTRIBUTING.md) explains the current boundaries and the gates every change
-passes.
+Open [GitHub Issues](https://github.com/sylin-org/ghostlight/issues) for reproducible bugs,
+[GitHub Discussions](https://github.com/sylin-org/ghostlight/discussions) for questions and
+workflow ideas, or email hello@sylin.org for private security reports ([`SECURITY.md`](SECURITY.md))
+and anything that cannot be public.
