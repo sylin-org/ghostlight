@@ -19,9 +19,9 @@ use crate::intake::desktop::ShellView;
 use crate::intake::listener::{self, control, Judgement};
 use crate::intake::mcp::failure_templates;
 use crate::language::intake::OpeningRefusal;
+use crate::ops::ApplicationExecutor;
 use crate::provenance::SourceReader;
 use crate::session::WorkspaceStore;
-use crate::work::ApplicationExecutor;
 use crate::workbench::web::WorkbenchServer;
 use crate::workbench::WorkbenchFacade;
 

@@ -6,7 +6,7 @@ use crate::language::composition;
 use crate::language::composition::COMPOSITION_STEP_LIMIT;
 use crate::language::history::{CompositionKind, OutcomeClass};
 use crate::language::outcome::Observed;
-use crate::work::result::{Effect, Status};
+use crate::ops::result::{Effect, Status};
 use serde::Serialize;
 
 /// What history can establish about one planned step.

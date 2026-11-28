@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use super::lifetime::{Drain, InFlight, ShuttingDown};
 use crate::language::outcome::CancelCause;
-use crate::work::{InvocationId, PreparedInvocation};
+use crate::ops::{InvocationId, PreparedInvocation};
 
 /// The most ordinary calls one session holds at once, the running one included.
 const SESSION_WORK: usize = 32;

@@ -12,9 +12,9 @@ fn passive_browsing_never_becomes_work_or_claims_a_child_tab() {
     use crate::authority::GovernanceFacade;
     use crate::chromium::BrowserEventSink;
     use crate::chromium::{BrowserEvent, BrowserReadiness, PhysicalTab};
+    use crate::ops::{ApplicationExecutor, CancellationToken};
     use crate::presentation::{BrowserPresentation, PresentationReactor};
     use crate::session::WorkspaceStore;
-    use crate::work::{ApplicationExecutor, CancellationToken};
     use crate::workbench::{WorkbenchFacade, WorkbenchProjection};
 
     let directory = temp_home("passive-browsing");

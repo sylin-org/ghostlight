@@ -3,8 +3,8 @@ use std::path::Path;
 
 use crate::intake::session::{ServiceContent, ServiceRequest, ServiceResponse};
 use crate::language::audit_health::Storage;
-use crate::work::result::{Effect, Status};
-use crate::work::InvocationId;
+use crate::ops::result::{Effect, Status};
+use crate::ops::InvocationId;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use ghostlight_relay::protocol::{Failure, Templates};

@@ -190,7 +190,7 @@ process journey was not exercised. Priority is proposed remediation order, not a
 
 ### SA-01: Flow reports a stop but runs later steps
 
-Reproduced. In [flow.rs](../../crates/service/src/work/flow.rs), a non-successful child under
+Reproduced. In [flow.rs](../../crates/service/src/ops/flow.rs), a non-successful child under
 `on_error: "stop"` sets `stopped = true` but does not break the loop. A decoded-operation error
 also sets the flag and continues. Some reference-resolution error branches do break, so the
 failure behavior depends on where the failure occurs.
@@ -209,7 +209,7 @@ Reproduced for flow; source finding for sequence. Flow invokes `self.run` for ea
 [Sequence at assessment time](https://github.com/sylin-org/ghostlight/blob/ed8415a7/crates/orchestrator/src/work/sequence.rs)
 invokes individual operation handlers. ADR-0162 later retired that implementation.
 Neither takes each child through the top-level `finish` path in
-[work/mod.rs](../../crates/service/src/work/mod.rs).
+[ops/mod.rs](../../crates/service/src/ops/mod.rs).
 
 Policy checks still happen in those handlers. The missing part is a complete per-child terminal
 record and the completion behavior attached to it. The tested flow produced one wrapper record,

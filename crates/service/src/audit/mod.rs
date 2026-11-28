@@ -17,9 +17,9 @@ use crate::language::audit::{AuditProjection, AuditRefusal};
 use crate::language::audit_health::{AuditHealth, Storage, StorageFailure};
 use crate::language::history::StepReceipt;
 use crate::language::outcome::{Observed, Outcome};
+use crate::ops::result::{Effect, UnexecutedStatus};
 use crate::provenance::Attribution;
 use crate::sync::lock;
-use crate::work::result::{Effect, UnexecutedStatus};
 use crate::workbench::WorkbenchProjection;
 
 /// A failed destination receives at most one recovery attempt per interval.

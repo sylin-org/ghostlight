@@ -236,7 +236,7 @@ fn a_session_is_its_opener_and_owner_and_outlives_its_connections() {
 fn a_busy_workspace_waits_within_the_deadline() {
     // acquire until synchronizes contention via condvar.
     {
-        use crate::work::CancellationToken;
+        use crate::ops::CancellationToken;
         use std::thread;
         use std::time::{Duration, Instant};
 

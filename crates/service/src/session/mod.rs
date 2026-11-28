@@ -1164,7 +1164,7 @@ impl WorkspaceStore {
         &self,
         workspace: &WorkspaceId,
         deadline: Instant,
-        cancellation: &crate::work::CancellationToken,
+        cancellation: &crate::ops::CancellationToken,
     ) -> Result<WorkspaceLease, WorkspaceError> {
         let mut state = self.lock();
         loop {

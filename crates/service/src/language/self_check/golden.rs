@@ -163,7 +163,7 @@ run the test with {variable}=1 to rewrite it when the change is deliberate",
 pub(crate) fn rendered_result(
     tool: &str,
     arguments: Value,
-    envelope: &crate::work::result::InvocationResult,
+    envelope: &crate::ops::result::InvocationResult,
 ) -> Value {
     use crate::intake::mcp::{McpSession, Step, LATEST_REVISION};
     use crate::intake::session::{ServiceRequest, ServiceResponse};

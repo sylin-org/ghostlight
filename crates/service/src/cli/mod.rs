@@ -39,7 +39,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use serde_json::Value;
 
-use crate::work::result::Status;
+use crate::ops::result::Status;
 use client::{ClientError, McpClient};
 
 /// Terminal status to process exit code.

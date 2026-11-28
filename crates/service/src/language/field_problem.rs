@@ -1671,7 +1671,7 @@ mod tests {
             "{summary}"
         );
 
-        let invocation = crate::work::InvocationId::mint();
+        let invocation = crate::ops::InvocationId::mint();
         for minted in [
             HANDLE,
             "tab_ab2c3d4e",

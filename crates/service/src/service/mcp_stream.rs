@@ -24,10 +24,10 @@ use crate::intake::session::{
 use crate::language::catalog_for;
 use crate::language::intake::OpeningRefusal;
 use crate::language::outcome::CancelCause;
+use crate::ops::{Admission, PreparedInvocation};
 use crate::provenance::{Attribution, ConnectionEvidence};
 use crate::session::{UrlDigest, WorkspaceId, WorkspaceStore};
 use crate::sync::lock;
-use crate::work::{Admission, PreparedInvocation};
 
 use super::admission::{Refused, SessionQueue};
 use super::connections::ServiceContext;
@@ -752,7 +752,7 @@ fn remember_resumed_tabs(workspaces: &WorkspaceStore, workspace: &WorkspaceId, k
 
 /// Hand one finished invocation to the session as a result for the request it names, or end the
 /// stream when the result cannot be encoded.
-fn deliver_result(wire: &McpWire, mut result: crate::work::result::InvocationResult) {
+fn deliver_result(wire: &McpWire, mut result: crate::ops::result::InvocationResult) {
     let text = result.model_text();
     let is_error = result.is_error();
     let content = std::mem::take(&mut result.content);

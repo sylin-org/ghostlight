@@ -38,9 +38,9 @@ use super::server_profile;
 use crate::language::audit_health::Storage;
 use crate::language::intake::{EdgeFailure, ProtocolRefusal};
 use crate::language::STANDBY_INSTRUCTIONS;
+use crate::ops::result::{Effect, Readiness, Status};
+use crate::ops::InvocationId;
 use crate::provenance::bounded_claim;
-use crate::work::result::{Effect, Readiness, Status};
-use crate::work::InvocationId;
 
 mod lean;
 mod text_view;

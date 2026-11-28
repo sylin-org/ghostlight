@@ -43,8 +43,8 @@ use crate::language::setup::{
     AgentFact, AgentState, BrowserFact, BrowserForm, Platform, ProfileFact, SetupAction,
     SetupFacts, SetupView, STORE_LISTING_URL,
 };
+use crate::ops::result::Status;
 use crate::sync::lock;
-use crate::work::result::Status;
 
 /// The id given to a connected browser that is none of the supported families.
 const OTHER_BROWSER_ID: &str = "other";

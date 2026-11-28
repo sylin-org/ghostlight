@@ -20,7 +20,7 @@ use crate::language::outcome::{
     BlockedReason, BrowserUnavailableReason, CheckFailure, PolicyAuthor, HUMAN_PAUSE_DIRECTIVE,
     HUMAN_STOP_DIRECTIVE,
 };
-use crate::work::result::Status;
+use crate::ops::result::Status;
 use serde::{Deserialize, Serialize};
 
 /// What a settled call came to, as history shows it (ADR-0203 Decision 12.2).

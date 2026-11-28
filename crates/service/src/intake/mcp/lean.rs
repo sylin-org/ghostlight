@@ -1,27 +1,22 @@
-//! The model view of a result: the canonical envelope with every field at its default left out.
+//! The model view of a result: the canonical envelope with cross-cutting defaults omitted.
 //!
-//! The service keeps the full envelope for audit, history and flow references. This module only
-//! renders what the MCP edge hands to a client (ADR-0198 Decisions 21 and 22). It never adds a field and
-//! never changes a value; a reader treats an absent field as its default. `status`, `effect`,
-//! `repeat_safe`, `summary`, `invocation` and `facts.tab` are not in any rule, so they always stay.
-//! Inside `facts`, each entry of `items` and `matches`, the lists Ghostlight itself mints, drops an
-//! empty `state` and a false `credential_class`, and a `facts.tree` node drops an empty `label` and
-//! an empty `children`. Any other fact, such as the `value` a script returned, is page data and is
-//! never read as an item.
+//! The service keeps the full envelope for audit, history, and flow references. Tool-specific
+//! `Facts` structs in `crate::ops` omit their own default fields by type at construction; this
+//! module projects only the cross-cutting envelope, coverage, and flow-composition defaults for
+//! MCP `structuredContent` (ADR-0198 Decisions 21 and 22). It never adds a field, never changes a
+//! value, and never inspects tool-specific fact keys.
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::language::coverage::{Coverage, COVERAGE_FACT};
 
-/// The value a field has when it carries no news.
+/// The value a cross-cutting field has when it carries no news.
 enum Default {
     /// A string value, such as `"saved"`.
     Text(&'static str),
     /// An empty JSON array.
     EmptyList,
-    /// The boolean `false`.
-    False,
 }
 
 impl Default {
@@ -29,7 +24,6 @@ impl Default {
         match self {
             Self::Text(text) => value.as_str() == Some(text),
             Self::EmptyList => value.as_array().is_some_and(Vec::is_empty),
-            Self::False => value.as_bool() == Some(false),
         }
     }
 }
@@ -62,45 +56,13 @@ const ROW_OMISSIONS: [Omission; 1] = [Omission {
     default: Default::Text("saved"),
 }];
 
-/// The `facts` keys that hold the addressable items Ghostlight mints: the controls of an inspect
-/// and the matches of a find. Nothing else in `facts` is read as an item, because a script result
-/// or a flow value can hold page data of any shape.
-const ITEM_LISTS: [&str; 2] = ["items", "matches"];
-
-/// Fields of an item omitted at their default. A present `value` of `""` is a fact and stays.
-const ITEM_OMISSIONS: [Omission; 2] = [
-    Omission {
-        key: "state",
-        default: Default::EmptyList,
-    },
-    Omission {
-        key: "credential_class",
-        default: Default::False,
-    },
-];
-
-/// The `facts` key that holds a document tree.
-const TREE: &str = "tree";
-
-/// Fields of a document-tree node omitted at their default.
-const NODE_OMISSIONS: [Omission; 2] = [
-    Omission {
-        key: "label",
-        default: Default::Text(""),
-    },
-    Omission {
-        key: "children",
-        default: Default::EmptyList,
-    },
-];
-
 /// The envelope key that holds a flow's or composition's step rows, inside `facts`.
 const FACTS: &str = "facts";
 const STEPS: &str = "steps";
 /// The key inside a step row that holds that step's own envelope.
 const STEP_RESULT: &str = "result";
 
-/// Render the model view of `envelope`: the same envelope with every field at its default omitted.
+/// Render the model view of `envelope`: the same envelope with cross-cutting defaults omitted.
 ///
 /// The projection is idempotent and leaves a value that is not an object untouched.
 pub(super) fn project(envelope: &Value) -> Value {
@@ -113,7 +75,6 @@ fn lean_envelope(envelope: &mut Value) {
     let Some(fields) = envelope.as_object_mut() else {
         return;
     };
-    let top_readiness = fields.get("readiness").cloned();
     omit(fields, &ENVELOPE_OMISSIONS);
     if let Some(facts) = fields.get_mut(FACTS).and_then(Value::as_object_mut) {
         if facts.get(COVERAGE_FACT).is_some_and(shows_no_limitation) {
@@ -137,44 +98,6 @@ fn lean_envelope(envelope: &mut Value) {
                 }
             }
         }
-        // Screenshot facts carry visual_settle: true by default; keep false when explicitly disabled.
-        if facts.contains_key("view")
-            && facts.contains_key("mime_type")
-            && facts.get("visual_settle").and_then(Value::as_bool) == Some(true)
-        {
-            facts.remove("visual_settle");
-        }
-        // Wait facts duplicate top-level/page readiness and carry visual_settled: null when skipped.
-        if facts.contains_key("condition") && facts.contains_key("satisfied") {
-            if facts.get("visual_settled").is_some_and(Value::is_null) {
-                facts.remove("visual_settled");
-            }
-            let duplicate_readiness = facts.get("readiness").is_some_and(|readiness| {
-                top_readiness.as_ref() == Some(readiness)
-                    || facts.get("page_readiness") == Some(readiness)
-            });
-            if duplicate_readiness {
-                facts.remove("readiness");
-            }
-        }
-        // policy_explain omits null organization when no org policy is attached.
-        if facts.contains_key("capabilities")
-            && facts.contains_key("layers")
-            && facts.get("organization").is_some_and(Value::is_null)
-        {
-            facts.remove("organization");
-        }
-        if let Some(tree) = facts.get_mut(TREE) {
-            lean_tree(tree);
-        }
-        for key in ITEM_LISTS {
-            let entries = facts.get_mut(key).and_then(Value::as_array_mut);
-            for item in entries.into_iter().flatten() {
-                if let Some(fields) = item.as_object_mut() {
-                    omit(fields, &ITEM_OMISSIONS);
-                }
-            }
-        }
     }
     let rows = fields
         .get_mut(FACTS)
@@ -190,17 +113,6 @@ fn lean_envelope(envelope: &mut Value) {
         if let Some(result) = row.get_mut(STEP_RESULT) {
             lean_envelope(result);
         }
-    }
-}
-
-/// Drop the defaults from a document-tree node and, recursively, from its children.
-fn lean_tree(node: &mut Value) {
-    let Some(fields) = node.as_object_mut() else {
-        return;
-    };
-    omit(fields, &NODE_OMISSIONS);
-    if let Some(children) = fields.get_mut("children").and_then(Value::as_array_mut) {
-        children.iter_mut().for_each(lean_tree);
     }
 }
 
@@ -225,7 +137,13 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::project;
+    use crate::authority::audit_requirement::{AuditMode, AuditPolicy};
+    use crate::authority::effective::BrowserStartupView;
+    use crate::authority::manifest::BrowserStartup;
+    use crate::chromium::TreeNodeKind;
+    use crate::language::audit_health::AuditHealth;
     use crate::language::coverage::Coverage;
+    use crate::ops::{ControlItem, OutlineNode, PolicyExplainFacts, ScreenshotFacts, WaitFacts};
 
     fn coverage(overrides: Value) -> Value {
         let mut block = json!({
@@ -313,6 +231,9 @@ mod tests {
         assert_eq!(project(&envelope), envelope);
 
         let flow = json!({
+            "history_storage": "saved",
+            "readiness": "not_applicable",
+            "next_steps": [],
             "facts": {
                 "unconfirmed_history_steps": 0,
                 "progress": {
@@ -323,20 +244,21 @@ mod tests {
                 },
                 "steps": [{
                     "step": 1,
+                    "history_storage": "saved",
                     "status": "succeeded",
                     "effect": "none",
                     "repeat_safe": true,
                     "cause": null,
                     "result": {
+                        "history_storage": "saved",
                         "status": "succeeded",
                         "effect": "none",
                         "repeat_safe": true,
-                        "readiness": "complete",
+                        "readiness": "not_applicable",
+                        "next_steps": [],
                         "facts": {
-                            "condition": "load_ready",
-                            "satisfied": true,
-                            "readiness": "complete",
-                            "visual_settled": null
+                            "tab": "t",
+                            "coverage": coverage(json!({}))
                         }
                     }
                 }]
@@ -360,34 +282,142 @@ mod tests {
                             "status": "succeeded",
                             "effect": "none",
                             "repeat_safe": true,
-                            "readiness": "complete",
                             "facts": {
-                                "condition": "load_ready",
-                                "satisfied": true
+                                "tab": "t"
                             }
                         }
                     }]
                 }
             })
         );
+    }
 
-        let screenshot =
-            json!({"facts": {"view": "view_1", "mime_type": "image/jpeg", "visual_settle": true}});
+    /// Tool-specific `Facts` structs omit their own default fields at serialization time, so
+    /// `lean.rs` leaves tool keys untouched while keeping the compact wire shape intact.
+    #[test]
+    fn typed_tool_facts_omit_defaults_without_lean_sniffing() {
+        let screenshot = serde_json::to_value(ScreenshotFacts {
+            tab: "tab_1",
+            view: "view_1",
+            mime_type: "image/jpeg",
+            width: 800,
+            height: 600,
+            visual_settle: true,
+            image: None,
+        })
+        .unwrap();
         assert_eq!(
-            project(&screenshot),
-            json!({"facts": {"view": "view_1", "mime_type": "image/jpeg"}})
+            screenshot,
+            json!({
+                "tab": "tab_1",
+                "view": "view_1",
+                "mime_type": "image/jpeg",
+                "width": 800,
+                "height": 600
+            })
         );
-        let policy = json!({"facts": {"capabilities": [], "layers": [], "organization": null}});
+
+        let wait = serde_json::to_value(WaitFacts {
+            tab: "tab_1",
+            condition: "load_ready",
+            satisfied: true,
+            elapsed_ms: 42,
+            visual_settle: false,
+            visual_settled: None,
+            target: None,
+        })
+        .unwrap();
         assert_eq!(
-            project(&policy),
-            json!({"facts": {"capabilities": [], "layers": []}})
+            wait,
+            json!({
+                "tab": "tab_1",
+                "condition": "load_ready",
+                "satisfied": true,
+                "elapsed_ms": 42,
+                "visual_settle": false
+            })
         );
+
+        let policy = serde_json::to_value(PolicyExplainFacts {
+            situation: "All open".into(),
+            organization: None,
+            capabilities: Vec::new(),
+            layers: Vec::new(),
+            ceilings: Vec::new(),
+            browser_startup: BrowserStartupView {
+                value: BrowserStartup::OnDemand,
+                decided_by: None,
+                organization_ceiling: None,
+            },
+            audit: AuditPolicy {
+                mode: AuditMode::KeepWorking,
+                source: None,
+                organization_mode: None,
+            },
+            audit_health: AuditHealth::default(),
+        })
+        .unwrap();
+        assert!(policy.get("organization").is_none());
+
+        let item = serde_json::to_value(ControlItem {
+            target: "target_1".into(),
+            role: "button".into(),
+            name: "Save".into(),
+            context: None,
+            nth: None,
+            area: None,
+            form: None,
+            state: Vec::new(),
+            credential_class: false,
+            value: None,
+            value_chars: None,
+            options: None,
+            options_total: None,
+            input_type: None,
+            limits: None,
+            hint: None,
+            group: None,
+            error: None,
+        })
+        .unwrap();
+        assert_eq!(
+            item,
+            json!({"target": "target_1", "role": "button", "name": "Save"})
+        );
+
+        let node = serde_json::to_value(OutlineNode {
+            kind: TreeNodeKind::Container,
+            label: String::new(),
+            children: vec![OutlineNode {
+                kind: TreeNodeKind::Heading,
+                label: "Title".into(),
+                children: Vec::new(),
+            }],
+        })
+        .unwrap();
+        assert_eq!(
+            node,
+            json!({
+                "kind": "container",
+                "children": [{"kind": "heading", "label": "Title"}]
+            })
+        );
+
+        // Even if a synthetic object carries legacy tool-default keys, `lean::project` does not
+        // sniff tool keys and leaves them untouched.
+        let synthetic_tool_facts = json!({
+            "facts": {
+                "view": "view_1",
+                "mime_type": "image/jpeg",
+                "visual_settle": true
+            }
+        });
+        assert_eq!(project(&synthetic_tool_facts), synthetic_tool_facts);
     }
 
     /// Defect a199794e (the model view read any object with a string `target` under `facts` as
     /// an item, so a script result lost its `state`), and ACCEPTANCE C21: page data such as a
-    /// script's `facts.value` is never rewritten, at the top level or inside a flow step result;
-    /// only the items Ghostlight mints lose their defaults.
+    /// script's `facts.value` is never rewritten, at the top level or inside a flow step result.
     #[test]
     fn page_data_that_looks_like_an_item_stays() {
         let page_data = json!([{"href": "/a", "target": "_blank", "state": [],

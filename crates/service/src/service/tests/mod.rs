@@ -39,9 +39,9 @@ use crate::intake::desktop::{
 use crate::intake::listener::control;
 use crate::intake::mcp::ResumeState;
 use crate::language::outcome::{CancelCause, QuitCause, Refusal};
+use crate::ops::result::{Effect, Status};
 use crate::scratch::Scratch;
 use crate::session::ReleasedTabs;
-use crate::work::result::{Effect, Status};
 use crate::workbench::{
     PageAddress, WorkbenchNativeActs, WorkbenchNotification, WorkbenchPresentationError,
     WorkbenchPresentationPort,
@@ -122,9 +122,9 @@ fn serve_relayed(home: &TestHome) -> Served {
 fn serve(home: &TestHome, relayed: bool, sources: SourceReader, policy: Option<PathBuf>) -> Served {
     use crate::audit::{AuditRecorder, JsonlAuditSink};
     use crate::authority::GovernanceFacade;
+    use crate::ops::ApplicationExecutor;
     use crate::presentation::{BrowserPresentation, PresentationReactor};
     use crate::session::WorkspaceStore;
-    use crate::work::ApplicationExecutor;
     use crate::workbench::{WorkbenchFacade, WorkbenchProjection};
 
     let relay = Arc::new(crate::chromium::RelayBrowserPort::new(

@@ -13,8 +13,8 @@
 //! - [`intake`]: how a caller's request enters the service: the opening, the MCP engine and the
 //!   shell's stream contract.
 //! - [`language`]: every word Ghostlight accepts and every word it says.
-//! - [`ops`]: typed operational output contracts for Action-Observation Fusion (`ADR-0209`).
-//! - [`work`]: the one executor and its completion path.
+//! - [`ops`]: the single application executor, its completion path, typed arrival digests, and
+//!   its 23 vertical operation slices.
 //! - [`session`]: the workspace aggregate, its handles, ownership, generations and leases.
 //! - [`authority`]: the policy authority and its final-boundary decisions.
 //! - [`chromium`]: the Chromium port and protocol 4 adapter.
@@ -50,5 +50,4 @@ pub(crate) mod scratch;
 pub mod service;
 pub mod session;
 pub(crate) mod sync;
-pub mod work;
 pub mod workbench;

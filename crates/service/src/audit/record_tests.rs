@@ -3,7 +3,7 @@
 use super::*;
 use crate::language::outcome::Outcome;
 use crate::language::self_check::golden::{check_golden_with, golden_text, repository_path};
-use crate::work::result::{Effect, Status};
+use crate::ops::result::{Effect, Status};
 
 /// The environment variable that rewrites the audit line goldens instead of comparing them.
 const UPDATE_VARIABLE: &str = "GHOSTLIGHT_AUDIT_GOLDEN_UPDATE";

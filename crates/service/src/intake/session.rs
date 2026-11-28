@@ -9,7 +9,7 @@ use ghostlight_relay::protocol::{CLI_CHANNEL, MCP_CHANNEL};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::work::InvocationId;
+use crate::ops::InvocationId;
 
 /// Product metadata the service hands every client.
 #[derive(Clone, Debug, Default, PartialEq)]
