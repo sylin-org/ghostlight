@@ -70,10 +70,11 @@ explains its usage statistics and performance-data controls; review those settin
 environment.
 
 Choose Ghostlight when the central job is a visible user-session workflow with optional local
-capability/host policy, payload-free audit, and explicit recovery. Ghostlight 1.0 includes one
-opt-in bounded diagnostic read for console problems and sanitized request metadata. It deliberately
-omits request and response bodies, headers, cookies, authorization, post data, and performance
-tracing, so it is not a DevTools replacement.
+capability/host policy, payload-free audit, and explicit recovery. Ghostlight includes one opt-in
+bounded diagnostic read for console problems, sanitized request metadata, and bounded,
+credential-redacted `4xx`/`5xx` response previews. It deliberately omits request headers, cookies,
+authorization, post data, `2xx`/`3xx` response bodies, and performance tracing, so it is not a
+DevTools replacement.
 
 Source: [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp).
 

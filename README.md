@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="extension/icons/ghostlight-mascot.png" alt="Ghostlight mascot: a small sky-blue pixel-art ghost holding a glowing lantern" width="100" height="100">
+  <img src="browser/extension/icons/ghostlight-mascot.png" alt="Ghostlight mascot: a small sky-blue pixel-art ghost holding a glowing lantern" width="100" height="100">
 </p>
 
 <h1 align="center">Ghostlight MCP</h1>
@@ -44,14 +44,19 @@ Store adapter v2.0.2, all observed on 2026-11-14 and recorded in
 ## What you get
 
 - **23 catalog tools**: 22 browser tools covering tabs, navigation, reading a page, screenshots,
-  semantic clicks and hovers, form input, file upload, scripts, waits, short flows, dialogs, and
-  diagnostics, plus one policy tool that explains the authority in force. One call carries the
-  intent; Ghostlight performs the browser steps behind it.
+  semantic clicks and hovers, form input (native HTML controls and ARIA combobox widgets), file
+  upload, scripts, waits, short flows, dialogs, and diagnostics, plus one policy tool that explains
+  the authority in force. One call carries the intent; Ghostlight performs the browser steps behind
+  it and returns bounded arrival digests when a navigation or click lands on a page.
+- **First-class CLI verbs alongside MCP**: `ghostlight nav`, `snap`, `read`, `find`, `click`,
+  `fill`, `type`, `key`, `wait`, `tabs`, and `shot` drive the same governed browser workspace from
+  scripts and skills, with `--session <name>` isolating named tab groups and audit trails.
 - **One truthful answer per call**: what happened, what changed in the browser, what is ready, and
   whether running it again is safe. Ghostlight writes that answer, never the page, and adds at most
   two recovery steps of its own. When an effect is uncertain it says so rather than guessing, and
   never proposes a replay that could submit a form twice.
-- **A desktop workbench** in the tray that shows work as it happens.
+- **A desktop workbench and toolbar co-pilot** in the tray and browser toolbar that show work as it
+  happens, answer Step-Up approval prompts, and let you hand an active tab directly to an agent.
 - **Your machine, and only your machine.** Ghostlight runs as you, reaches your browser over local
   IPC, and keeps a payload-free local record. No account, no telemetry, no activation service, no
   update ping, no hosted control plane, and no second hidden browser. The only network traffic is
@@ -149,38 +154,49 @@ has an explanation.
 
 Pause the workspace, take over for a delicate step, or stop it. Move its tabs where you want them;
 Ghostlight follows the workspace instead of snapping it back. Ordinary tabs remain outside the
-agent's owned set: a tab you opened is never reused, regrouped, or navigated, even on the same
-site, and loading a page yourself in a tab Ghostlight left open takes that tab back.
+agent's owned set: an agent never reuses, regroups, or navigates a tab you opened unless you
+explicitly lend it with **Hand this tab to Ghostlight** in the extension popup (while an agent or
+script waits with `browser_tabs` `await_shared` or `ghostlight tabs wait`), and loading a page
+yourself in a tab Ghostlight left open takes that tab back.
 
 Closing a tab needs two independent yes votes: the orchestrator's authority, which needs Action on
 that tab's site, and the browser's own preserve-tabs setting, which ships on. That keeps the
 evidence of what happened in front of you. Closing a tab yourself always works.
 
 Personal use is complete without a policy manifest. Start with the full browser engine and get
-useful work done. When a workflow needs stronger boundaries, grant `read`, `action`, `write`, and
-`execute` by domain. Add sacred domains and structured audit, and preview a policy against your
-own history before you apply it, with Check in the window or `ghostlight policy simulate`, while
-the browser experience stays the same. The
-[governance guide](docs/guides/governance-configuration.md) shows the operating model, and the
-[Trust Center](docs/trust/README.md) carries the security, privacy, continuity, deployment, and
+useful work done, or turn on the one-click **Use Co-Pilot Guardrails** preset in Policy so reading
+stays open everywhere while clicks, form edits, and scripts ask for Step-Up approval until you
+click **Always allow on `<host>`**. When a workflow needs custom boundaries, grant or gate `read`,
+`action`, `write`, and `execute` by domain under Schema 5 (`allowed` and `ask`). Add sacred domains
+and structured audit, and preview a policy against your own history before you apply it, with Check
+in the window or `ghostlight policy simulate`, while the browser experience stays the same. The
+[governance guide](docs/guides/governance-configuration.md) shows the operating model, the
+[scripting guide](docs/guides/scripting.md) covers the CLI verbs and `--session <name>` scopes, and
+the [Trust Center](docs/trust/README.md) carries the security, privacy, continuity, deployment, and
 procurement evidence.
 
 ## What it will and will not do
 
 With no policy configured, HTTP(S) browsing is allowed, including localhost, loopback, and
 link-local destinations. Host restrictions belong to policy. Non-HTTP schemes and stale handles
-remain restricted. Optional local and managed policy layers can only take capability away.
+remain restricted. Optional local and managed policy layers can only take capability away or require
+Step-Up approval.
 
 Credential input requires your explicit instruction. Fill and typing accept a per-request
 acknowledgement from the agent; without it, the call returns guidance without pausing the session.
-That acknowledgement cannot override policy or your Pause and End session controls. Repeated policy
-refusals also leave later permitted work available; a tab that policy refused a landing on stays
-held until the agent moves it to an allowed page or closes it. Browser messages and animations
+Password, one-time-code, and payment fields, along with Schema 5 `ask` rules, also trigger an
+OS-enforced Step-Up approval card in the Ghostlight window or extension popup (**Allow once**,
+**Allow for session (15 min)**, **Always allow on `<host>`** for non-credential exact hosts when
+local user policy permits, or **Deny**). Prompt injection in page text cannot approve a Step-Up
+gate, and acknowledgement cannot override policy or your Pause and End session controls. Repeated
+policy refusals leave later permitted work available; a tab that policy refused a landing on stays
+held until the agent moves it to an allowed page or closes it. In-page messages and animations
 remain passive, with no buttons or interference with your input; interactive runtime control belongs
-in the workbench.
+in the Ghostlight window and the extension toolbar popup.
 
-The audit record holds identifiers, decisions, and content-minimized measurements: which tool ran,
-whether authority allowed it, how long it took, and what it did -- 3 fields, 1,240 words, 1280x720.
+The audit record holds identifiers, decisions, optional named CLI `session_scope` attribution, and
+content-minimized measurements: which tool ran, whether authority allowed it, how long it took, and
+what it did -- 3 fields, 1,240 words, 1280x720.
 The site an action landed on is named, because that answers where your agent went and is already in
 your own tab strip. Paths, queries, fragments, page text, field values, screenshots, selectors, and
 dialog text never enter it. [`docs/guides/siem-integration.md`](docs/guides/siem-integration.md) is

@@ -1,10 +1,52 @@
 # Driving Ghostlight from a script
 
-Ghostlight does not need an MCP client to do browser work. `ghostlight call` invokes the same tools,
-through the same governance, and writes the same audit record. It exists for the jobs that have no
-model in them: a deploy check, a smoke test, a scheduled report.
+Ghostlight does not need an MCP client to do browser work. Eleven first-class CLI verbs (`nav`,
+`snap`, `read`, `find`, `click`, `fill`, `type`, `key`, `wait`, `tabs`, `shot`) and the full-catalog
+`ghostlight call` command invoke the same tools, through the same governance, and write the same
+audit record. They exist for scripts, CI checks, and agent skills that drive a visible browser
+session under your command.
 
-## One call
+## First-class CLI verbs and named scopes
+
+For interactive shell loops, UI verification, and scripts, the shorthand verbs map directly onto
+Ghostlight's catalog tools without hand-quoting JSON envelopes:
+
+```sh
+ghostlight --session pr-42 nav https://localhost:3000/login
+ghostlight --session pr-42 snap
+ghostlight --session pr-42 fill target_a1b2=ada@example.com --submit "Sign in"
+ghostlight --session pr-42 wait "Dashboard"
+ghostlight --session pr-42 shot ./dashboard.jpg
+ghostlight --session pr-42 tabs close-all
+```
+
+| Verb | Maps to | Common form |
+| --- | --- | --- |
+| `nav <url>` | `browser_navigate` | `ghostlight nav https://example.com` (`--new-tab`, `--no-digest`) |
+| `snap` | `browser_inspect` | `ghostlight snap` (`--scope controls\|structure\|all\|document`, `--root <target>`) |
+| `read [target]` | `browser_read` | `ghostlight read` (`--article`, `--offset <n>`, `--max-chars <n>`) |
+| `find <text>` | `browser_find` | `ghostlight find "Submit"` (`--scope control`, `--exact`) |
+| `click <target\|name>` | `browser_click` | `ghostlight click target_a1b2` or `ghostlight click "Save" --role button` |
+| `fill <target=val>...` | `browser_fill_form` | `ghostlight fill target_a1b2=Ada "Role"=Admin --submit "Save"` |
+| `type <target\|name> <text>` | `browser_type_text` | `ghostlight type "Search" "query" --clear` (or `--focused <text>`) |
+| `key <key>` | `browser_press_key` | `ghostlight key Enter` or `ghostlight key ctrl+k` |
+| `wait [value]` | `browser_wait` | `ghostlight wait`, `ghostlight wait 1500ms`, or `ghostlight wait "Saved"` |
+| `tabs [action]` | `browser_tabs` | `ghostlight tabs`, `tabs focus <tab>`, `tabs close <tab>`, `tabs close-all`, `tabs wait` |
+| `shot [path]` | `browser_screenshot` | `ghostlight shot ./page.jpg` (`--full-page`, `--target <target>`) |
+
+Every verb and `ghostlight call` accept `--session <name>` (1 to 64 ASCII characters in
+`[A-Za-z0-9._-]`) either before or after the subcommand:
+
+- Tabs open in their own `<ghost> Command line (<name>)` group, isolated from your interactive
+  terminal and from other concurrent scripts.
+- `--session <name>` takes precedence over `GHOSTLIGHT_SESSION`.
+- Every terminal record in `audit.jsonl` carries `"session_scope": "<name>"` inside `provenance` so
+  audit trails group cleanly by workflow.
+- `ghostlight tabs wait` (or `ghostlight tabs --wait-shared`) parks with zero polling until you
+  click **Hand this tab to Ghostlight** in the browser extension popup, then prints the shared
+  `tab_` handle and arrival digest.
+
+## Raw tool calls with `ghostlight call`
 
 ```sh
 ghostlight call browser_tabs '{"action":"list"}'
@@ -193,6 +235,7 @@ cleanly rather than racing the installer.
 
 If you are building a program rather than a shell script, it can speak the local service bridge
 directly instead of shelling out: the per-user relay endpoint, an `mcp` opening on the `cli`
-channel, then MCP lines, as specified in [relay protocol 4](../design/relay-protocol-4.md). That is
+channel, then MCP lines, as specified in [relay protocol 4](../design/relay-protocol-4.md) (extended
+compatibly through relay protocol 6 in `crates/relay`). That is
 the same contract `ghostlight call` uses, and it is the caller an organization can hold to a signature (see
 [ADR-0105](../adr/0105-scripted-intake-channels.md)).

@@ -10,12 +10,17 @@ DPR-probe + downscale + coordinate-rescale screenshot model, JPEG 55->30 fallbac
 copied. See [../../docs/adr/](../../docs/adr/) for the decisions behind it.
 
 ## Files
+- `src/`: the strict TypeScript source (`src/worker.ts`, `src/popup.ts`, `src/options.ts`,
+  `src/setup.ts`, `src/offscreen.ts`, and `src/lib/*.ts`), type-checked by
+  `npx --prefix browser tsc -p browser/tsconfig.json --noEmit` and compiled into the deterministic
+  MV3 JavaScript files below by `node scripts/build-browser.mjs`.
 - `manifest.json`: MV3 manifest (permissions, native-messaging host, background worker).
 - `worker.js`: the protocol-4 worker. It opens the native port, sends the hello first, answers each
   request with one receipt, keeps the set of controlled tabs, forwards events for those tabs only,
-  and feeds Chrome's events to the modules in `lib/`. It makes no policy decision.
+  synchronizes popup Step-Up approvals and human tab lending (`tabs.shareTab`), and feeds Chrome's
+  events to the modules in `lib/`. It makes no policy decision.
 - `lib/protocol.js`: the closed protocol-4 vocabulary and bounds, pinned by
-  `../tests/golden/protocol4/`.
+  `../../tests/golden/protocol4/`.
 - `lib/primitives.js`: the primitive dispatcher. One request is one primitive and one receipt.
 - `lib/arguments.js`: the argument checks the primitives share, and the one check that a tab id
   names an open tab.
@@ -59,11 +64,12 @@ not belong in the extension source or Chrome Web Store package.
 
 The binary self-registers everything:
 
-1. **Build:** `cargo build --release`. This produces `ghostlight`, `ghostlight-service` and
-   `ghostlight-desktop` side by side.
+1. **Build:** `node scripts/build-browser.mjs && cargo build --release`. This compiles the
+   TypeScript workspace and produces `ghostlight`, `ghostlight-service` and `ghostlight-desktop`
+   side by side.
 2. **Load the extension:** open `chrome://extensions` (or `brave://`, `edge://`), enable Developer
-   mode, click **Load unpacked**, and select this `extension/` directory. The extension ID is
-   pinned by a committed manifest `key`, so it is deterministic across machines.
+   mode, click **Load unpacked**, and select this `browser/extension/` directory. The extension ID
+   is pinned by a committed manifest `key`, so it is deterministic across machines.
 3. **Register + wire clients:** run `ghostlight install`; it registers the native-messaging host
    and configures detected MCP clients via an idempotent value-level JSON merge (see
    [../../docs/adr/0015-idempotent-merge-installer.md](../../docs/adr/0015-idempotent-merge-installer.md)).
@@ -79,7 +85,8 @@ and the screenshot returns.
 
 ## Adapter protocol 4
 
-The worker speaks adapter protocol 4 only (`../docs/design/adapter-protocol-4.md`). A service that
+The worker speaks adapter protocol 4 only (`../../docs/design/adapter-protocol-4.md`). A service
+that
 cannot answer a protocol-4 hello is outdated, and the popup says "Update Ghostlight on this
 computer." A service that refuses this extension's hello with `adapter_incompatible` speaks a
 protocol this extension does not: the popup, the options page and the setup page say "Update

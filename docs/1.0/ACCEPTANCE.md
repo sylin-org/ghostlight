@@ -37,7 +37,7 @@ process, package, launcher, install, upgrade, and uninstall gate runs against th
 10. The MCP edge process survives a service restart: a call cut off by the restart is answered as
    cut off with the service's own words, and the next request resumes the session by token.
    The browser edge exits when a service accepts again, and the extension reconnects with a fresh
-   hello. A waiting edge of relay revision 5 is woken by the next service that becomes ready and
+   hello. A waiting edge of relay revision 5 or 6 is woken by the next service that becomes ready and
    looks at once (ADR-0199 amendment of 2026-10-20): after a Quit, an agent's call that starts the
    service finds the open browser within about a second, with no second browser window and no
    `browser_startup_manual`. An edge that cannot be woken keeps its backoff
@@ -111,7 +111,7 @@ process, package, launcher, install, upgrade, and uninstall gate runs against th
     silent, a connection that ended less than the grace ago, or a service endpoint published less
     than 1.5 seconds ago, while relays from before a restart reconnect, or less than the grace ago
     when the service replaced one that just ended (an update or a recovery) in a home that
-    remembers a browser. Relays of revision 5 are woken at the publication, so they reconnect
+    remembers a browser. Relays of revision 5 or 6 are woken at the publication, so they reconnect
     inside that window after any start. A call right after a service start therefore attaches to the
     reconnecting browser instead of launching one. A
     browser closed longer ago than the grace earns no wait at all, even if it once reported
@@ -214,9 +214,10 @@ workbench shows waiting becoming running once.
    separately. Empty wrapper or local-window operations do not invent authority. Current audit has
    one parent composition record plus safe incremental child receipts. Grouped history and policy
    previews use the child evidence without double-counting the aggregate (ADR-0156).
-4. Strict schema-4 grants use exact, suffix, universal, tie-deny, ordered-first-admission, per-grant
-   deny, and layer-intersection rules from ADR-0121. Schema 4 has no observe mode, user-policy
-   switch or frame options. A schema-3 file fails closed with the migrate sentence,
+4. Strict schema-4 and schema-5 grants use exact, suffix, universal, tie-deny, specificity-aware
+   `allow` vs `ask`, per-grant deny, and layer-intersection rules (`Deny` beats `Ask`, and `Ask`
+   beats `Allow`) from ADR-0121, ADR-0209, and ADR-0210. Schema 4 and 5 have no observe mode,
+   user-policy switch or frame options. A schema-3 file fails closed with the migrate sentence,
    `ghostlight policy migrate <file>` moves a file only where its meaning is kept, carries its
    channel switches and keeps a `.schema3.bak` copy, Ghostlight's own user file moves at load by
    the same rule, and administrator files are never rewritten. `channels.mcp.enabled` or
@@ -357,8 +358,10 @@ workbench shows waiting becoming running once.
 19. Call `browser_diagnose {}` before tracking, reproduce console and request problems, then read
     bounded problems from both sources. Exercise console-only, network-only, all-detail, literal
     match, cursor continuation, eviction, host filtering, expiry, browser loss, and tab closure.
-20. Prove diagnostics never return headers, bodies, cookies, authorization, post data, query
-    strings, fragments, or another workspace's entries, and that a read cannot clear history. A
+20. Prove diagnostics never return headers, cookies, authorization, post data, query strings,
+    fragments, `2xx`/`3xx` bodies, or another workspace's entries, that `4xx`/`5xx` body previews
+    are bounded to 1,000 characters with credentials stripped under `read` authority, and that a
+    read cannot clear history. A
     read sends a document binding only when the policy does not admit every document. A
     navigation inside an embedded document keeps the tab's entries, and a top-frame navigation
     starts every tab's ring fresh, bound or not.
@@ -387,9 +390,11 @@ workbench shows waiting becoming running once.
     list never shows the other session's tab, and a
     retired `browser_workspace` call, direct or inside `browser_flow`, fails without dispatch
     (ADR-0196).
-25. Default reuse never takes a person's tab. With a person-opened tab on the same host, a plain
-    `browser_navigate` asks the browser only for a fresh tab with `reuse` set to `never`, and the
-    person's tab is not regrouped, navigated, or attached. A tab Ghostlight opened and a released
+25. Default reuse never takes a person's tab on its own. With a person-opened tab on the same host,
+    a plain `browser_navigate` asks the browser only for a fresh tab with `reuse` set to `never`,
+    and the person's tab is not regrouped, navigated, or attached unless the person explicitly lends
+    it from the extension popup (**Hand this tab to Ghostlight**). A tab Ghostlight opened and a
+    released
     session of the same agent left open is reused by the next open on its host in the same
     browser, after a live check that it still shows its release address, and the summary says it
     was reused. A released tab becomes reusable only once its release close is refused by the

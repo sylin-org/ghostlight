@@ -41,9 +41,11 @@ For controlled Ghostlight tabs, the extension may handle:
   by the MCP client returns the finished GIF through the local native-messaging chain. A browser
   download creates a file only after that destination is explicitly requested.
 - **Console and network diagnostics.** When explicitly enabled for a controlled tab, Ghostlight may
-  retain bounded, volatile console entries and sanitized network metadata. It does not retain
-  headers, bodies, cookies, authorization values, post data, query strings, or fragments, and it
-  does not use diagnostics to build browsing history.
+  retain bounded, volatile console entries, sanitized network metadata, and on `4xx` or `5xx` fetch
+  or XHR error responses a bounded (up to 1,000 characters) response body preview with credentials
+  and bearer tokens stripped. It does not retain headers, cookies, authorization values, post data,
+  query strings, fragments, or `2xx`/`3xx` response bodies, and it does not use diagnostics to build
+  browsing history.
 - **Synthetic input and navigation.** Pointer, keyboard, scroll, drag, zoom, navigation, dialog,
   and tab-management actions perform the browser work requested by the connected MCP client.
 - **Form values.** Values supplied by the connected MCP client may be placed into form fields.
@@ -121,11 +123,13 @@ Policy, including the Limited Use requirements.
 ## User control
 
 The user controls whether the native application and extension are installed, which MCP harness is
-registered, whether a session is active or paused, whether controlled tabs may be closed by the
-model, and whether Ghostlight remains running. The extension popup and the Ghostlight window
-expose controls without reading page content. Page receipts are passive messages and animations:
-they contain no buttons or focusable controls and never intercept pointer or keyboard input.
-Repeated policy refusals and credential-input guidance do not automatically pause a session.
+registered, whether an active personal tab is explicitly lent to a session (**Hand this tab to
+Ghostlight**), whether Step-Up approval prompts are allowed or denied, whether a session is active
+or paused, whether controlled tabs may be closed by the model, and whether Ghostlight remains
+running. The extension popup and the Ghostlight window expose controls without reading page content.
+Page receipts are passive messages and animations: they contain no buttons or focusable controls and
+never intercept pointer or keyboard input. Repeated policy refusals and credential-input guidance do
+not automatically pause a session.
 
 Removing the extension or stopping the native application ends its browser access. Closing only
 the Ghostlight window closes that local surface and does not imply the service stopped.

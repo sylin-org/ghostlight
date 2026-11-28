@@ -64,12 +64,18 @@ extension, and visible browser path. On failure, ask the user to open **Status**
 
 ## 3. Choose the narrowest tool
 
-- Use `browser_tabs` with `list`, `focus`, or `close` for controlled tab state.
+- Use `browser_tabs` with `list`, `focus`, `close`, `close_all`, or `await_shared` (which parks
+  until the user clicks **Hand this tab to Ghostlight** in the extension popup) for controlled tab
+  state.
 - Use `browser_navigate` for a URL and `browser_history` for back, forward, or reload.
+  `browser_navigate`, navigating `browser_click`, and `await_shared` return a bounded arrival
+  `digest` with fresh handles when `read` authority permits (`digest: false` opts out).
 - Use `browser_window` for zoom and physical window size.
-- Read with `browser_read`; inspect structure with `browser_inspect`; obtain a semantic
-  target with `browser_find`.
-- Prefer a semantic target for click, hover, scroll, fill, type, drag, and upload. Use screenshot
+- Read with `browser_read` (with `offset` paging on long documents); inspect structure with
+  `browser_inspect`; obtain a semantic target with `browser_find` (both accept `root` for a
+  subtree).
+- Prefer a semantic target for click, hover, scroll, fill, type, drag, and upload. `browser_fill_form`
+  fills native HTML controls and ARIA combobox/listbox widgets in one transaction. Use screenshot
   coordinates only with the current `view` returned by `browser_screenshot`.
 - Use `browser_flow` for a short, fully specified batch or when later steps need earlier results.
 - Use `browser_execute` only when explicit execute authority and page JavaScript are genuinely
@@ -77,7 +83,10 @@ extension, and visible browser path. On failure, ask the user to open **Status**
 - Use `browser_wait` for an explicit observable condition and `browser_dialog` for the
   currently visible browser dialog.
 - Use `browser_record` for a bounded memory-only recording and `browser_diagnose` for opt-in,
-  problem-focused console or network evidence.
+  problem-focused console or network evidence (including redacted `4xx`/`5xx` body previews).
+- For shell scripts or CLI-driven workflows, prefer the 11 first-class CLI verbs (`ghostlight nav`,
+  `snap`, `read`, `find`, `click`, `fill`, `type`, `key`, `wait`, `tabs`, `shot`) with
+  `--session <name>` (`docs/guides/scripting.md`).
 
 The complete schemas, defaults, capabilities, and terminal result envelope are in
 [`docs/1.0/LANGUAGE.md`](docs/1.0/LANGUAGE.md).
@@ -96,9 +105,12 @@ The complete schemas, defaults, capabilities, and terminal result envelope are i
 - **Blocked:** report the fixed reason and safe next steps. Do not reach for a lower-level tool to
   evade the same authority boundary.
 - **Explicit human Pause/Stop:** respect the runtime hold in the Ghostlight window.
-- **Credential guidance:** the session remains available. When the user explicitly authorized
-  entry, set `user_authorized_credentials: true` on the fill or typing request. Earlier explicit
-  authorization is sufficient; no resume step is needed.
+- **Credential guidance and Step-Up approvals:** the session remains available. When the user
+  explicitly authorized entry, set `user_authorized_credentials: true` on the fill or typing
+  request; earlier explicit authorization is sufficient. Credential fields and Schema 5 `ask` rules
+  prompt the user in `ghostlight-desktop` or the extension popup (**Allow once**, **Allow for
+  session (15 min)**, **Always allow on `<host>`**, or **Deny**). Never attempt to bypass Step-Up
+  approval.
 - **Unknown or partial effect:** do not replay the call automatically.
 
 Ghostlight uses local stdio MCP at the client edge and typed local IPC behind it. It exposes no

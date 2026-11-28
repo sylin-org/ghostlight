@@ -25,7 +25,7 @@ none. The coordinate fact lives once in each `view` description: `x` and `y` are
 view's screenshot image, not CSS pixels. The governance phrases stay and are pinned by a test:
 "for this request", "admitted before the effect", "may cause an external effect", "needs write
 even for unsent drafts", and "screenshot image". The serialized `tools` array that `tools/list`
-returns has a size budget (31,800 characters, with caps on the five largest tools) that only
+returns has a size budget (33,000 characters, with caps on the five largest tools) that only
 ratchets down: a later change raises it by the measured size of a clause its new behavior needs.
 The implementation owns bounds and defaults as named constants shared by schema rendering and
 decoding. A field sent with its advertised default means the same as leaving it out, because some
@@ -63,8 +63,9 @@ with catalog-refresh guidance; nothing retries automatically.
 See [ADR-0162](../adr/0162-configured-authority-and-one-flow-tool.md) and
 [ADR-0196](../adr/0196-simple-pipeline-and-contained-boundaries.md).
 
-An optional `tab` selects an opaque controlled tab. Omission selects the session's only
-controlled tab. Otherwise the call is rejected before any browser work, and the refusal says which
+An optional `tab` selects an opaque controlled tab. Omission selects the session's explicitly
+user-shared preferred tab when one is still bound, or otherwise the session's only controlled tab.
+Otherwise the call is rejected before any browser work, and the refusal says which
 case it hit. Several agents that share one client connection share its session, so with several
 tabs no tab is a default, and the refusal lists them in `tabs`, each with its `tab`, `title` and
 `url`. `browser_tabs` list needs no tab, a target or view handle names its own tab, and in a
@@ -503,7 +504,10 @@ and the browser is never asked to pick one (ADR-0196 Decision 9). `reuse:"never"
 fresh tab. A reused open says so: the summary reads "Reused the example.com tab." rather than
 "Opened example.com." Capability: `read`.
 
-Facts: `tab`, governed `url`, bounded `title`, `created`, `reused`, and `document_generation`.
+Facts: `tab`, governed `url`, bounded `title`, `created`, `reused`, `document_generation`, and,
+when `digest` is `true` (its default) and `read` authority permits on the landed document, a
+bounded arrival `digest` (title, landmarks, and up to 15 primary controls with fresh `target_`
+handles). Pass `digest: false` to omit the arrival digest.
 
 ### `browser_history`
 
@@ -550,9 +554,10 @@ and lists nothing. Shortest call: `{}`.
 
 Rules: `mode` defaults to `visible`; explicit `article` prefers a useful
 article in the top document and falls back to the same full-page visible read, and is ignored with
-`target`. Capability: `read`.
+`target`. Optional `offset` pages through long documents from zero-based character positions.
+Capability: `read`.
 
-Facts: `tab`, governed `url`, bounded `title`, `text`, `truncated`, and
+Facts: `tab`, governed `url`, bounded `title`, `text`, `truncated`, `offset`, `total_chars`, and
 `document_generation`.
 
 ### `browser_inspect`
@@ -560,7 +565,8 @@ Facts: `tab`, governed `url`, bounded `title`, `text`, `truncated`, and
 Inspect semantic controls or page structure. The `controls`, `structure`, and `all` scopes return
 fresh target handles; the `document` scope returns the page outline as a tree. Shortest call: `{}`.
 
-Rules: `root` and `max_depth` belong to the `document` scope. Capability: `read`.
+Rules: optional `root` scopes any inspection to that target's composed subtree; `max_depth` belongs
+to the `document` scope. Capability: `read`.
 
 Facts: `tab`, `document_generation`, and `items`. Each item has a target handle, an accessibility
 role, bounded accessible name, state, and credential-class flag, and a control adds the keys in
@@ -648,7 +654,8 @@ Find current semantic targets by visible or accessible text across the composed 
 open shadow roots and http(s) embedded frames. Use it when the desired label or text is known.
 Text search also matches `div`, `[draggable]`, `[aria-label]`, and `[tabindex]` elements, and
 prefers the deepest match over a container that only holds it. Names never include field values.
-Option text finds its dropdown. A credential-class dropdown is never found by its options.
+Option text finds its dropdown, and optional `root` scopes the search to a target's composed
+subtree. A credential-class dropdown is never found by its options.
 Shortest call: `{"text":"Submit"}`.
 
 Capability: `read`.
@@ -679,7 +686,9 @@ Rules: exactly one location branch: `target`, typed semantic `selector`, or `vie
 `read` when `selector` or `expect` is supplied.
 
 Facts: `tab`, optional `target`, optional `view`, `activated`, `rebound: true` when the target handle
-followed its control through a re-render, and any governed committed landing.
+followed its control through a re-render, any governed committed landing, and, when `digest` is
+`true` (its default) and the click committed a navigation or opened a dialog under `read`
+authority, a bounded arrival `digest`.
 
 ### `browser_scroll`
 
@@ -710,17 +719,20 @@ Facts: `tab`, optional `target`, optional `view`, and `hovered`.
 
 ### `browser_fill_form`
 
-Fill one or more form controls. It does not submit unless `submit_target` is present. Use
-`browser_type_text` when per-character input events matter. Shortest call:
+Fill one or more form controls. It does not submit unless `submit_target` or `submit_selector` is
+present. Use `browser_type_text` when per-character input events matter. Shortest call:
 `{"fields":[{"target":"target_...","value":"Ada"}]}`.
 
 Rules: each field has exactly one location, `target` or typed semantic `selector`.
-Capabilities: `read + write` without submit and `read + write + action` with `submit_target`.
+Capabilities: `read + write` without submit and `read + write + action` with `submit_target` or
+`submit_selector`.
 
 Ordinary textual inputs, textareas, and rich-text controls use the browser's editing transaction
 so controlled forms and editors retain the replacement across later renders. Selects, checkboxes,
-and radios keep their semantic control setters. Empty values clear only the named control. Filling
-never activates a submit control unless the caller supplied `submit_target`.
+and radios keep their semantic control setters, and ARIA `role="combobox"` and `role="listbox"`
+widgets open their popup, pick the matching `role="option"` item, and verify closure in the same
+transaction. Empty values clear only the named control. Filling never activates a submit control
+unless the caller supplied `submit_target` or `submit_selector`.
 Form preparation shares the call's settle budget; only `visual_settle` false skips it.
 
 Active controlled tabs emulate focus between calls to avoid focus-triggered refresh interrupting
@@ -794,9 +806,9 @@ same number and is accepted. The shapes are `YYYY-MM-DD`,
 date parsing: `10/14/2026` is refused, not guessed at. A color compares without regard to case. An
 empty value clears a field, except a range, which has none. A number input keeps a value that does
 not land on its step and is not refused; the field's invalid state shows it. Wrong tools are named instead of failing in the page: a file input (use
-`browser_upload`), a `<button>` element or a submit, reset or image input (use `browser_click`),
-and an element that is not a form control but has the role `combobox` or `listbox` (use
-`browser_click`). The page names the route from the element itself, so a button with the role
+`browser_upload`), a `<button>` element without `role="combobox"` or `role="listbox"`, or a submit,
+reset or image input (use `browser_click`), and a page widget whose popup exposes no selectable
+options (use `browser_click`). The page names the route from the element itself, so a button with the role
 `switch`, `tab` or `menuitem`, or an image input, is a button and never a widget. One call
 with a bad date, a checkbox word that is not a boolean and a file input ends with every one of them
 named, nothing edited, and two steps: `Repeat browser_fill_form with corrected values for target_14
@@ -1075,9 +1087,12 @@ before parent completion. History groups these under one expandable parent, with
 preparation and missing receipt states. Payloads and caller labels stay out of audit (ADR-0156).
 
 Any argument value may be an explicit reference object,
-`{"flow_ref":{"step":"earlier_id","pointer":"/facts/..."}}`, resolved from that step's canonical
+`{"flow_ref":{"step":"earlier_id","pointer":"/facts/..."}}` (with `"$prev"` resolving to the
+immediately preceding step), resolved from that step's canonical
 result envelope by JSON Pointer before the ordinary child decoder runs on the substituted
-arguments. A reference that does not resolve fails its step without effect.
+arguments. A reference that does not resolve fails its step without effect. When the flow carries
+no top-level `tab`, a step that opens or adopts a tab supplies that `tab` as the default for later
+tab-scoped steps.
 
 With `on_error: stop`, a child execution, argument-decoding, or reference-resolution failure ends
 the flow before the next step. Effects from earlier steps remain applied; stopping does not roll
@@ -1173,8 +1188,11 @@ All detail also includes ordinary console events and successful requests. The fi
 bounded volatile observation and may contain no earlier evidence; reproduce or reload when needed.
 Reads are non-destructive. There is no clear input.
 
-Console text is length-bounded. Network facts exclude headers, bodies, cookies, authorization,
-post data, query strings, and fragments. Results contain ordered bounded entries, an opaque next
+Console text is length-bounded. Network facts exclude headers, cookies, authorization, post data,
+query strings, fragments, and `2xx`/`3xx` response bodies; on `4xx` and `5xx` fetch or XHR error
+responses under `read` authority, entries include a bounded (up to 1,000 characters) response body
+preview with authorization headers, cookies, request credentials, and bearer tokens stripped.
+Results contain ordered bounded entries, an opaque next
 cursor, truncation and eviction facts, and counts of host-filtered entries. Diagnostic evidence is
 untrusted model-visible content. It is never policy input, audit payload, persistent storage, or
 page presentation.

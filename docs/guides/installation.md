@@ -191,7 +191,8 @@ including `-Plan` to see what a deploy would do. A deploy replaces the Ghostligh
 your user, so run it only on a machine whose Ghostlight is yours, and do not run another product
 instance to check a change.
 
-For browser development, load `extension/` unpacked in Chromium 125 or newer. Its pinned key
+For browser development, run `node scripts/build-browser.mjs` and load `browser/extension/`
+unpacked in Chromium 125 or newer. Its pinned key
 preserves the established development identity. The platform native-messaging host must point at
 the sibling source-built `ghostlight`; use the isolated procedure in
 [`../DEV-LOOP.md`](../DEV-LOOP.md) and never replace an installed stack you do not own.
@@ -231,8 +232,8 @@ it checks a download. It refuses an image that `SHA256SUMS` does not bind, and i
 from GitHub. A folder of downloaded release assets, with `SHA256SUMS` beside the images, works the same way.
 `GHOSTLIGHT_FROM` cannot be combined with `GHOSTLIGHT_VERSION`.
 
-Until the 2.0 extension is in the Chrome Web Store, load the repository's `extension` folder at the
-bundle's revision unpacked (Developer mode, Load unpacked in `chrome://extensions`). It carries the
+Until the matching extension is in the Chrome Web Store, load the repository's `browser/extension`
+folder at the bundle's revision unpacked (Developer mode, Load unpacked in `chrome://extensions`). It carries the
 development key, whose extension ID the installed browser registration allows. The bundle's
 extension ZIP is the store upload and has no key, so an unpacked copy of it gets another ID, which
 the registration refuses.

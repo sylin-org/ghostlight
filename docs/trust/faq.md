@@ -64,7 +64,7 @@ published permission-justification document.
 See [docs/legal/PERMISSION_JUSTIFICATIONS.md](../legal/PERMISSION_JUSTIFICATIONS.md),
 [browser/extension/manifest.json](../../browser/extension/manifest.json), and [data-flows.md](data-flows.md).
 
-Evidence: extension/manifest.json (declared permissions and host access); docs/legal/PERMISSION_JUSTIFICATIONS.md; data-flows.md.
+Evidence: browser/extension/manifest.json (declared permissions and host access); docs/legal/PERMISSION_JUSTIFICATIONS.md; data-flows.md.
 
 ### Who are your subprocessors?
 
@@ -324,7 +324,7 @@ auto-update; fleets that require version control over the extension can keep sel
 See [docs/legal/PERMISSION_JUSTIFICATIONS.md](../legal/PERMISSION_JUSTIFICATIONS.md) and
 [browser/extension/manifest.json](../../browser/extension/manifest.json).
 
-Evidence: docs/legal/PERMISSION_JUSTIFICATIONS.md (per-permission and page-JavaScript rationale); extension/manifest.json (Manifest V3); extension/lib/world.js (hash check and isolated-world install); crates/orchestrator/src/install/native_host.rs (both official ids).
+Evidence: docs/legal/PERMISSION_JUSTIFICATIONS.md (per-permission and page-JavaScript rationale); browser/extension/manifest.json (Manifest V3); browser/extension/src/lib/world.ts (hash check and isolated-world install); crates/service/src/host/native_host.rs (both official ids).
 
 ## Legal and support
 

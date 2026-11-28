@@ -23,7 +23,8 @@ Ghostlight supports these distinct jobs:
 2. Bring an exact controlled tab and its window into view.
 3. Open a URL in a selected or newly controlled tab.
 4. Navigate an exact controlled tab to a URL, through history, or by reloading it.
-5. Close an exact controlled tab.
+5. Close an exact controlled tab or every controlled tab in the session, or await a tab the user
+   explicitly lends from the browser extension popup.
 6. Read useful bounded text from the full composed page, including open shadow trees and embedded
    frames, or from one target; optionally prefer an article when explicitly requested.
 7. Inspect page structure and actionable controls, including open shadow trees.
@@ -34,7 +35,8 @@ Ghostlight supports these distinct jobs:
 11. Scroll the page or reveal a semantic target.
 12. Set the visible tab zoom.
 13. Hover a semantic target or a point in a current captured view.
-14. Fill a group of form controls, including credentials when explicitly authorized by the user.
+14. Fill a group of form controls -- native HTML controls and ARIA combobox or listbox widgets --
+    including credentials when explicitly authorized by the user.
 15. Type text through browser input events, including user-authorized credential input.
 16. Send an explicit keyboard action.
 17. Drag one semantic target to another.
@@ -63,7 +65,8 @@ Internal browser commands are combined when a person experiences them as one job
   page joins the same workspace when ownership is unambiguous.
 - Visual feedback follows the active document without leaking page content or becoming required
   for successful work. Page feedback contains no buttons or focusable controls and never intercepts
-  human pointer or keyboard input. Interactive runtime control belongs in the Ghostlight window.
+  human pointer or keyboard input. Interactive runtime control belongs in the Ghostlight window and
+  the extension toolbar popup.
 - The tray opens a calm workbench that answers what is running, what happened, whether Ghostlight
   is healthy, which controls apply, and where it is connected, without turning setup into a CLI
   archaeology exercise.
@@ -189,10 +192,13 @@ The unpacked extension is a complete local product surface, not an invisible rel
   extension reload. The pinned development key preserves the established unpacked extension id.
 - The toolbar popup says in one word whether Ghostlight is Ready, Paused, Session ended, Not
   connected or Update needed, who is browsing, and offers Pause agents with the take-the-wheel key
-  cap, End session, and a path to Settings. Paused and Session ended show the held lantern, as the
-  tray and the window do, so neither looks like Ready. While connected, a quiet Open Ghostlight
-  link asks Ghostlight to show its window. When Ghostlight does not answer it says to open
-  Ghostlight on this computer and where it is, or offers the setup page.
+  cap, End session, **Hand this tab to Ghostlight** on active HTTP(S) tabs (with a session selector
+  when several sessions are open), inline Step-Up approval cards (**Allow once**, **Allow for
+  session (15 min)**, **Always allow on `<host>`**, **Deny**), and a path to Settings. Paused and
+  Session ended show the held lantern, as the tray and the window do, so neither looks like Ready.
+  While connected, a quiet Open Ghostlight link asks Ghostlight to show its window. When Ghostlight
+  does not answer it says to open Ghostlight on this computer and where it is, or offers the setup
+  page.
 - The options page uses the Ghostlight kit, keeps the effects-on and captions-off defaults, shows
   the connection in the popup's words with a setup button when Ghostlight does not answer and the
   same quiet Open Ghostlight link while connected, holds the diagnostic toggle, and keeps a
@@ -201,14 +207,16 @@ The unpacked extension is a complete local product surface, not an invisible rel
   extension.
 - Controlled tabs use one browser-wide blue exact-title group named with the ghost emoji
   (U+1F47B) and the agent that opened the session as the Ghostlight window names it: the ghost and
-  `Claude Code`, `Command line`, or `Unknown agent` for an opener nothing names. New work reuses
+  `Claude Code`, `Command line` (or `Command line (<name>)` for a `--session <name>` CLI scope), or
+  `Unknown agent` for an opener nothing names. New work reuses
   that group wherever the user placed it.
   When no
   Ghostlight group exists, the adapter creates a dedicated normal browser window instead of
   inserting work into the user's active window. Moves between windows preserve ownership. An
   opener never makes a tab Ghostlight's: child tabs and popups stay the person's (ADR-0164). A
   plain open reuses only a tab Ghostlight opened and a released session of the same agent left
-  open, and never a tab the person opened (ADR-0196 Decision 9, ADR-0203 Decision 9). A tab
+  open, and never a tab the person opened unless the person explicitly lends it through **Hand this
+  tab to Ghostlight** (ADR-0196 Decision 9, ADR-0203 Decision 9, ADR-0210 Decision 1). A tab
   preserve-tabs keeps after
   its session ends leaves the group, so Chromium deletes the idle group instead of saving it, and
   a reuse puts the tab back in its client's group (ADR-0201).
@@ -232,10 +240,12 @@ The unpacked extension is a complete local product surface, not an invisible rel
 
 - No configured policy leaves HTTP(S) browser work open, including localhost, loopback, and
   link-local destinations. Host restrictions belong to policy.
-- Configured schema-4 grants admit complete independent RAWX sets; every authority tier
-  can only tighten them. A call's own arguments change neither: `restrict_hosts` and
-  `restrict_capabilities` are refused.
-- Started work uses one immutable configured authority snapshot. Tool calls do not author policy.
+- Configured schema-4 and schema-5 grants admit or Step-Up gate (`ask`) complete independent RAWX
+  sets; every authority tier can only tighten them (`Deny` beats `Ask`, and `Ask` beats `Allow`). A
+  call's own arguments change neither: `restrict_hosts` and `restrict_capabilities` are refused.
+- Started work uses one immutable configured authority snapshot. Tool calls do not author policy;
+  only an explicit human **Always allow on `<host>`** choice in the Ghostlight window or extension
+  popup may persist an exact-host local rule when user policy permits.
 - Ownership, leases, runtime controls, and landing authority are checked at their final boundary.
 - Model-driven tab closure occurs only when the immutable service authority and the browser's
   local preserve-tabs choice both permit it. Neither gate can expand the other, and local human
@@ -244,10 +254,12 @@ The unpacked extension is a complete local product surface, not an invisible rel
 - Managed authority with no valid initial source or cache fails closed. Later source failure keeps
   verified last-known-good.
 - Fill and typing requests default to refusing credential input with guidance for that call.
-  `user_authorized_credentials: true` acknowledges the user's explicit instruction and permits
-  credential input under the same policy and human controls. Prior conversation authorization is
-  sufficient; no approval round trip or session hold is created. The acknowledgement is caller
-  supplied, not independently verified proof. Values never enter audit, diagnostics, or presentation.
+  `user_authorized_credentials: true` acknowledges the user's explicit instruction for that request.
+  Prior conversation authorization is sufficient for the caller acknowledgement, while password,
+  one-time-code, and payment fields also prompt for OS-enforced Step-Up approval in the Ghostlight
+  window or extension popup (ADR-0209, ADR-0210). The acknowledgement is caller supplied, not
+  independently verified proof, and never bypasses Step-Up approval, policy, or human controls.
+  Values never enter audit, diagnostics, or presentation.
 - Local file upload reads only paths explicitly supplied for that invocation, enforces count and
   byte bounds before browser dispatch, and never records paths, names, or contents in audit.
 - Script execution is explicit `execute` authority. Its source and result are bounded and never

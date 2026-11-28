@@ -448,10 +448,9 @@ grants no authority. Its channel decides one thing: a policy's channel switch re
 on a channel it turns off (ADR-0202 Decision 22a). Audit lines with
 extra attribution fields still read; the extra fields are ignored.
 
-Every peer reaches the service through one endpoint (relay protocol 5, ADR-0199 Decision 5 and its
-amendment of 2026-10-20; the contract is [relay-protocol-4](../design/relay-protocol-4.md), whose
-section 11 adds revision 5's wake, and the service admits revisions 4 and 5): a named pipe on Windows and a Unix
-socket in `run` on Linux. The relay has no port, token or discovery file; the workbench's one
+Every peer reaches the service through one endpoint (relay protocol 6 in `crates/relay`, extending
+[relay-protocol-4](../design/relay-protocol-4.md) and its revision 5 wake while admitting revisions
+4, 5 and 6): a named pipe on Windows and a Unix socket in `run` on Linux and macOS. The relay has no port, token or discovery file; the workbench's one
 loopback port carries no relay peer. The endpoint belongs to the user and the home, only the same
 user can open it, and each end checks the other's user before a payload byte moves. The relay framing, a four-byte little-endian length prefix, is Chromium's, so
 the browser relay and the adapter protocol use it end to end and the native host can forward
@@ -514,7 +513,7 @@ just ended (an update or the shell's recovery) in a home that remembers a browse
 backoff (0.5, 1.5, 3.5 and 7.5 seconds after the loss), and a replacement slower than 1.5 seconds
 would otherwise stop waiting before the look that finds it. A relay that does reconnect registers
 inside its window, and its registration then carries the wait through the page-runtime
-installation. A waiting relay of revision 5 is also woken: once its endpoint accepts openings,
+installation. A waiting relay of revision 5 or 6 is also woken: once its endpoint accepts openings,
 the service wakes every edge registered in `run/wake`, and each looks at once instead of at its
 next scheduled look. So a browser left open returns inside the window after any start, a start on
 demand long after a Quit included. The backoff stays for a wake that never comes and for revision
@@ -649,10 +648,16 @@ counts, Integrations in use, the tab-group title, the ownership refusal and rele
 read the opener. When the workspace opens, the opener's agent is read once, as
 `language::provenance` names it for the window, together with its reuse key (ADR-0203 Decision 9).
 The group title is the ghost emoji (U+1F47B), a space and that agent's name, such as
-`<ghost> Claude Code`, `<ghost> Command line`, or `<ghost> Unknown agent` for an opener nothing
-names, where `<ghost>` stands for the emoji (ADR-0098 amendment of 2026-10-21). A
-command-line workspace outlives its connections (ADR-0106), so it cannot be named from the current
-ones. A later connection to the same workspace is listed beside the others and renames nothing.
+`<ghost> Claude Code`, `<ghost> Command line` (or `<ghost> Command line (<name>)` when opened with
+`--session <name>`, which also isolates its `reuse_key` and records `provenance.session_scope` in
+audit), or `<ghost> Unknown agent` for an opener nothing
+names, where `<ghost>` stands for the emoji (ADR-0098 amendment of 2026-10-21, ADR-0210 Decision
+2). A command-line workspace outlives its connections (ADR-0106), so it cannot be named from the
+current ones. A later connection to the same workspace is listed beside the others and renames
+nothing. When the person clicks **Hand this tab to Ghostlight** in the extension popup, the
+extension adopts that tab into the chosen workspace's group and sends Protocol 4 `Event::TabShared`,
+which binds the tab, marks it as `preferred_tab` for omitted-`tab` calls, and wakes any caller
+parked in `browser_tabs` `await_shared` (ADR-0210 Decision 1).
 The client's claim is one bounded value (`provenance::bounded_claim`: control and direction text
 stripped, at most 100 characters, an empty claim is none), read from `initialize`, discovery and
 a resume token.
@@ -1192,9 +1197,15 @@ localhost, loopback, and link-local destinations. Host restrictions belong to po
 (ADR-0155). Non-HTTP(S) schemes, including browser-internal and extension pages, remain outside
 the browser automation contract.
 
-`GHOSTLIGHT_POLICY_FILE` selects an optional strict schema-4 local policy. Ordered grants combine
-host allow and deny patterns with complete independent RAWX sets. Exact hosts outrank longer
-suffix wildcards, which outrank `*`; an exact tie denies. Managed and local policy intersect. Sacred
+`GHOSTLIGHT_POLICY_FILE` selects an optional strict schema-4 or schema-5 local policy. Ordered
+grants combine host allow and deny patterns with complete independent RAWX `allowed` and Step-Up
+`ask` sets. Exact hosts outrank longer suffix wildcards, which outrank `*`; an exact tie denies, and
+a more specific host grant's `allowed` verdict overrides a broader wildcard grant's `ask` verdict
+per capability (ADR-0210 Decision 3). Managed and local policy intersect (`Deny` beats `Ask`, and
+`Ask` beats `Allow`). Operations that evaluate to `Ask` -- or target password, one-time-code, or
+payment inputs -- wait in `ApprovalBroker` for a human decision in `ghostlight-desktop` or the
+extension popup (`AllowOnce`, `AllowSession`, `AlwaysAllow` when exact-host local user policy
+permits, or `Deny`), synchronized live over Protocol 4 `PopupContext` and `ApprovalDecided`. Sacred
 destinations compose by union, and each layer keeps its own list: a refusal of a never-touch host is
 that layer's policy decision, reason `protected_host` and rule `sacred_host`, credited to the first
 layer whose list matches, with its tier and a denial id taken from that layer and the rule alone, so
@@ -1278,13 +1289,14 @@ The extension has four small responsibilities with explicit boundaries:
    adapter identity, and an opaque map from physical tabs to service-supplied workspace ids.
 2. The page adapter owns document-local semantic discovery, open-shadow-tree traversal, target
    locators, actionability checks, physical DOM effects, observation, and presentation mounting.
-3. The popup reports content-free connection, control, and work state. It sends human control
-   intent but cannot decide policy or synthesize model results.
+3. The popup reports content-free connection, control, Step-Up approval, and work state. It sends
+   human control, approval, and tab-lending intent (**Hand this tab to Ghostlight**) over Protocol 4
+   but cannot decide policy or synthesize model results.
 4. The options page owns adapter-local feedback, caption, diagnostic, and physical tab-preservation
    preferences only. A physical preference may refuse a primitive but can never grant authority.
 
 The extension also ships a bundled setup page, `setup.html`, and one stylesheet for its pages,
-`extension/kit.css`, whose tokens and rules apply only under the `.gl-page` class. The page opens
+`browser/extension/kit.css`, whose tokens and rules apply only under the `.gl-page` class. The page opens
 once when the first connection finds the service absent, and from the setup buttons of the popup
 and the options page. It loads nothing from the network, holds the setup command and the words
 for this computer's step, and offers Open Ghostlight, which sends `show_requested`. The words of
@@ -1404,9 +1416,10 @@ because its state and UI are small and Chrome-native.
 ## Unpacked extension continuity
 
 For the narrow compatibility question consulted from the archived public development instructions:
-Chromium loads `extension/` directly with id `cjcmhepmagomefjggkcohdbfemacojoa`, connects through
-`org.sylin.ghostlight`, and reloads explicitly after changes. Repo-built shores remain under
-`target/release`. No prior implementation code was reused.
+Chromium loads `browser/extension/` directly (built with `node scripts/build-browser.mjs`) with id
+`cjcmhepmagomefjggkcohdbfemacojoa`, connects through `org.sylin.ghostlight`, and reloads explicitly
+after changes. Repo-built shores remain under `target/release`. No prior implementation code was
+reused.
 
 ## Explicit human control and final dispatch (ADR-0185)
 
@@ -1419,7 +1432,7 @@ away, and every other tab and session is unaffected.
 
 The page renderer creates only passive messages and animations, never buttons, focusable controls,
 or a pointer-intercepting layer. That property holds when CSS fails. Runtime-state changes alone do not create a page dialog.
-Interactive runtime control belongs in the Ghostlight window.
+Interactive runtime control belongs in the Ghostlight window and the extension toolbar popup.
 
 Obsolete request fields fail during decoding. Permission receipts retain the final decision and actual evaluated layers. The executor supplies a live
 admission callback to the common browser port; the relay invokes it after writer acquisition and

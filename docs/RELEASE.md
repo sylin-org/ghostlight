@@ -44,9 +44,9 @@ One Ghostlight version comprises three executable images and what delivers them:
 - `ghostlight-desktop`, the shell that draws the window, the tray and the notices. It is built
   with the service and is at the product version.
 - `ghostlight`, the edge: the MCP relay, the browser relay and the front door to the service. It
-  and the `relay` crate it links are at the relay revision, `4.0.0` for relay protocol 4. They
-  change only with their protocol, so a service release keeps the edge's version (ADR-0199
-  Decision 8).
+  and the `relay` crate it links are at the relay revision, `6.0.0` for relay protocol 6 (accepting
+  revisions 4, 5 and 6). They change only with their protocol, so a service release keeps the
+  edge's version (ADR-0199 Decision 8).
 - the mandatory checksum-bound `ghostlight` npm launcher, whose bare command remains an MCP stdio
   edge and whose subcommands reach the native service;
 - one Windows WinGet archive, the one-line installers (`get.ps1` and `get.sh`, served from
@@ -94,17 +94,20 @@ The clippy row closes on green CI for the release SHA on both OS lanes (ubuntu-l
 windows-latest); the local preflight does not repeat it.
 
 ```sh
+node scripts/build-browser.mjs
+npx --prefix browser tsc -p browser/tsconfig.json --noEmit
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-npm test --prefix extension
+npm --prefix browser/extension test
+node --test "browser/page-runtime/tests/*.test.js"
 npm test --prefix packaging/npm
 node --test packaging/mcpb/test/launcher.test.js
 cargo audit
 cargo deny check licenses bans sources
 cargo build --workspace --target-dir .target-ghostlight-1.0
 node tests/process-journey.mjs
-node --check crates/orchestrator/ui/app.js
+node --check crates/service/ui/app.js
 node --check tests/workbench-preview-server.mjs
 pwsh -NoProfile -File scripts/check-public-surfaces.ps1 -Release
 pwsh -NoProfile -File scripts/check-repository-integrity.ps1
@@ -123,7 +126,7 @@ fail CI.
 
 ADR-0102 Decision 9's dogfooding boundary is a per-feature review check, not a standing release
 gate. The durable invariant behind it is the frozen set: `crates/edge`, `crates/relay` and
-`extension/` change only when an already-real process boundary requires it, never to carry a
+`browser/extension/` change only when an already-real process boundary requires it, never to carry a
 product feature, and the extension stays policy-free. Two guards hold that set. The edge guard,
 `node --test tests/guards/connectors.test.mjs`, ties `crates/edge` and `crates/relay` to the last
 published relay revision. The extension freeze, `tests/guards/extension-freeze.test.mjs`, holds

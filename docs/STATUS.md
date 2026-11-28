@@ -6,21 +6,21 @@ Decisions live in [adr/](adr/README.md), standing preferences in [MEMORY.md](MEM
 
 ## Published
 
-- Release 2.0.0 is the latest public release, published on 2026-10-19: the GitHub release
-  `v2.0.0`, npm `ghostlight@2.0.0`, the Chrome Web Store extension 2.0.0 and the MCP Registry
-  record `org.sylin/ghostlight 2.0.0` (`docs/public-status.json`, `server.json`,
+- Release 2.0.3 is the latest public release, published on 2026-11-14: the GitHub release
+  `v2.0.3`, npm `ghostlight@2.0.3`, the Chrome Web Store extension 2.0.2 and the MCP Registry
+  record `org.sylin/ghostlight 2.0.3` (`docs/public-status.json`, `server.json`,
   `compatibility.json`, and the custody record
-  [testing/release-2.0.0-2026-10-19.md](testing/release-2.0.0-2026-10-19.md)). The WinGet
-  manifests merged on 2026-10-20 (microsoft/winget-pkgs#456409); that morning WinGet's index still
-  listed 1.3.14.
-- 1.3.15 was never released. The owner withdrew it on 2026-10-16; the `v1.3.15` tag stays as
-  history.
+  [testing/release-2.0.3-2026-11-14.md](testing/release-2.0.3-2026-11-14.md)). WinGet serves 2.0.2
+  while [microsoft/winget-pkgs#479983](https://github.com/microsoft/winget-pkgs/pull/479983) awaits
+  review.
+- 2.0.0 launched the 2.0 line on 2026-10-19 ([testing/release-2.0.0-2026-10-19.md](testing/release-2.0.0-2026-10-19.md));
+  1.3.15 was never released (withdrawn on 2026-10-16; the `v1.3.15` tag stays as history).
 
 ## Branches
 
 Only `main` and `dev`, locally and on the remote (AGENTS.md, Branches). `main` holds the published
-2.0.0 product and its public state (e789913b). `dev` holds all work toward the next release.
-Older branch heads are kept as `archive/` tags.
+2.0.3 product and its public state. `dev` holds all work toward the next release (`rebuild-3.0`,
+`deep-3.0`, and `co-pilot-3.1`). Older branch heads are kept as `archive/` tags.
 
 ## Landed on dev: co-pilot-3.1 (ADR-0210)
 
@@ -51,6 +51,11 @@ Opened, implemented, verified, and deployed live on `dev` on 2026-11-28
   (`NSStatusItem`), `WKWebView` workbench, Arc/Brave/Dia profile checks, and Developer ID
   notarization wait on physical Apple Silicon hardware (refurbished/used M-series Mac) rather than
   emulation.
+- **Public documentation and contract reconciliation.** Reconciled root docs (`README.md`,
+  `CHANGELOG.md`, `llms-install.md`, `CONTRIBUTING.md`, `MAINTENANCE.md`, `ROADMAP.md`), user
+  guides (`docs/guides/*`), `docs/1.0/*` contracts, Trust Center and legal disclosures,
+  `examples/README.md`, `browser/extension/README.md`, and living design notes on `dev` while
+  preserving `2.0.3` / `2.0.2` public-status pins and over-claim guards.
 
 ## Landed on dev: rebuild-3.0 + deep-3.0 (ADR-0209)
 

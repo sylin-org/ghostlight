@@ -2,8 +2,8 @@
 
 Last updated: 2026-10-16
 
-These blocks correspond exactly to `extension/manifest.json`. Recheck store field names and length
-limits at submission time.
+These blocks correspond exactly to `browser/extension/manifest.json`. Recheck store field names and
+length limits at submission time.
 
 ## alarms
 
@@ -50,7 +50,7 @@ The tabGroups permission creates and reuses the visible blue group named for eac
 ## tabs
 
 ```text
-The tabs permission lets Ghostlight observe and manage only its controlled tabs: list their current facts, activate them, create a tab in the correct group, navigate, reload, adopt an unambiguous child, and close when both service authority and the user's local preserve-tabs setting permit it. It does not build browsing history.
+The tabs permission lets Ghostlight observe and manage its controlled tabs -- plus an active tab the person explicitly chooses to lend from the toolbar popup: list their current facts, activate them, create a tab in the correct group, navigate, reload, and close when both service authority and the user's local preserve-tabs setting permit it. It does not build browsing history.
 ```
 
 ## webNavigation

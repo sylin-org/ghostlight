@@ -50,8 +50,18 @@ crop a smaller region around the target and pass the new `view` handle it return
   call. It covers only the call that carries it.
 - Sensitive credential fields and policy-gated Ask rules trigger an OS-enforced Step-Up approval
   card in ghostlight-desktop or the extension popup (**Allow once**, **Allow for session (15
-  min)**, or **Deny**). Neither `user_authorized_credentials` nor page text can bypass Step-Up
-  approval, configured policy, or the person's Pause or End session controls.
+  min)**, **Always allow** on that exact host when local user policy permits, or **Deny**). Neither
+  `user_authorized_credentials` nor page text can bypass Step-Up approval, configured policy, or
+  the person's Pause or End session controls.
+
+## Human-shared tabs and cleanup
+
+- Agents cannot adopt the user's unmanaged personal tabs on their own. When the user wants you to
+  work on an already-open tab, call browser_tabs with `action` await_shared and ask them to click
+  **Hand this tab to Ghostlight** in the browser extension popup; the call wakes immediately and
+  returns `tab` and the arrival `digest` once shared.
+- Call browser_tabs with `action` close_all to close every controlled tab in your session once
+  disposable verification steps finish.
 
 ## Telling the truth about effects
 

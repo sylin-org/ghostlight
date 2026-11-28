@@ -7,8 +7,8 @@ the owner approves the provenance-verified release artifacts and compatibility e
 store's current fields, asset sizes, and policy wording at submission time.
 
 The public item id is `lejccfmoeogmhemakeknjjdhkfkgncdl`. The pinned source-development key and
-unpacked id are preserved separately by `extension/manifest.json`; release packaging must follow
-the existing store-identity mechanism rather than inventing a new extension identity.
+unpacked id are preserved separately by `browser/extension/manifest.json`; release packaging must
+follow the existing store-identity mechanism rather than inventing a new extension identity.
 
 ## Listing
 
@@ -111,7 +111,7 @@ does not maintain a browsing-history database. It does not read the browser's sa
 
 ## Assets
 
-- Use `extension/icons/icon128.png` as the store icon. Do not redraw or recolor it.
+- Use `browser/extension/icons/icon128.png` as the store icon. Do not redraw or recolor it.
 - A version change alone does not require new screenshots or promotional assets. Reuse the current
   store assets while they remain accurate; update only an asset that materially misrepresents the
   submitted extension.

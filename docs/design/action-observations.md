@@ -6,7 +6,7 @@ page payloads. This note records the two structural owners that keep that accoun
 ## The wrong cut
 
 The obvious approach is to have each tool independently report a sentence and measurements. Every
-terminal construction site in `crates/orchestrator/src/work/mod.rs` would decide both.
+terminal construction site in `crates/service/src/ops/` would decide both.
 
 That makes every tool responsible for remembering two parallel accounts, which means the sentence
 and machine projection can drift. It is the same failure the reduced-motion selector list had in

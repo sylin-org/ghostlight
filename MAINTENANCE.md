@@ -69,7 +69,7 @@ The project is built to be resumable:
   while the accepted and amended decisions under [docs/adr/](docs/adr/) and the live tree are
   authoritative where the system evolved.
 - **The product is permissively licensed.** The whole repository, including
-  `crates/orchestrator/src/governance/`, is Apache-2.0 OR MIT (see [LICENSING.md](LICENSING.md)),
+  `crates/service/src/authority/`, is Apache-2.0 OR MIT (see [LICENSING.md](LICENSING.md)),
   so it can be forked, ported, or continued freely. The vendor-neutral capability model
   ([RAWX](open-spec/rawx-capability-model.md)) is designed to outlive any single implementation.
 - **Verification is automated, not tribal:** workspace Rust tests, extension tests, the real

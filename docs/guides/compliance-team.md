@@ -6,7 +6,9 @@ distribution source.
 
 ## Roll out safely
 
-1. Write the smallest schema-4 grants that admit the required hosts and independent RAWX sets.
+1. Write the smallest schema-5 (or schema-4) grants that admit or gate (`ask`) the required hosts
+   and independent RAWX sets. Any capability an organization sets to `ask` or leaves denied cannot
+   be permanently escalated to `Always allow` by a local user policy.
 2. Collect content-minimized JSONL from a pilot group working without a policy.
 3. Run `ghostlight policy validate`, `policy explain`, and `policy simulate` against that audit,
    which lists the recorded work the policy would have refused.
@@ -35,9 +37,10 @@ session hold.
 
 Set `GHOSTLIGHT_AUDIT_FILE` to an organization-collected local path and use the endpoint's existing
 file collector. Each record carries opaque correlation ids, the complete RAWX requirement set,
-decision attribution, managed `policy_seq`, terminal outcome, governed host, and bounded
-measurements. It excludes paths, queries, fragments, arbitrary page text, selectors, form values,
-file contents, scripts, screenshots, dialog text, policy rules, and credentials.
+decision attribution, managed `policy_seq`, optional CLI `provenance.session_scope`, terminal
+outcome, governed host, and bounded measurements. It excludes paths, queries, fragments, arbitrary
+page text, selectors, form values, file contents, scripts, screenshots, dialog text, policy rules,
+and credentials.
 
 Ghostlight does not upload audit or send direct syslog/HTTP. The exact record contract and safe
 collection pattern are in [`siem-integration.md`](siem-integration.md).
@@ -45,9 +48,10 @@ collection pattern are in [`siem-integration.md`](siem-integration.md).
 ## Keep the human controls
 
 Managed policy does not replace visibility. Keep the toolbar, denial receipts, dedicated tab
-group, workbench history, and explicit pause, resume, and end-session controls available. Page
-feedback remains passive, with interactive runtime control in the workbench. The browser-local
-preserve-tabs setting remains a second gate beneath policy.
+group, workbench history, Step-Up approval prompts, and explicit pause, resume, and end-session
+controls available. In-page feedback remains passive, with interactive runtime control in the
+Ghostlight window and the extension toolbar popup. The browser-local preserve-tabs setting remains a
+second gate beneath policy.
 
 Before rollout, require the checksum-bound package, matching extension, provenance attestation,
 clean install/upgrade/uninstall evidence, visible-browser policy journey, and native notification

@@ -115,7 +115,7 @@ publishes, so a service that does not start is installed again on the next launc
 | Orchestrator domain, workbench, or bundled UI | `cargo build -p ghostlight-service` | Run the dev loop: it replaces the service in `bin` every time; no relay or extension change |
 | Edge as the MCP relay | `cargo build -p ghostlight` | Run the dev loop: it replaces the edge in `bin` when the build changed it, then reconnect the MCP server in the harness |
 | Edge as the browser relay | `cargo build -p ghostlight` | Run the dev loop: it replaces the edge in `bin` when the build changed it, then reload the extension so Chromium respawns the native host |
-| Chromium extension mechanism or presentation | none for JavaScript | Reload the unpacked extension explicitly in `chrome://extensions` |
+| Chromium extension mechanism or presentation | `node scripts/build-browser.mjs` | Reload the unpacked `browser/extension/` directory explicitly in `chrome://extensions` |
 | Shared bridge contract | `cargo build --workspace` | Restart only consumers affected by that versioned boundary |
 
 A browser restart is not a reload. Chromium keeps an unpacked extension's service worker script
@@ -210,16 +210,18 @@ profile. These opt-in journeys remain separate from the ordinary hardening gates
 generated state stays ignored.
 
 ```powershell
+node scripts/build-browser.mjs
+npx --prefix browser tsc -p browser/tsconfig.json --noEmit
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-npm test --prefix extension
-node --test "crates/orchestrator/src/browser/adapter/chromium/protocol4/assets/tests/*.test.js"
+npm --prefix browser/extension test
+node --test "browser/page-runtime/tests/*.test.js"
 sh -n scripts/*.sh
 cargo build --workspace --target-dir .target-ghostlight-1.0
 node tests/process-journey.mjs
 node tests/workbench-surface.mjs
-node --check crates/orchestrator/ui/app.js
+node --check crates/service/ui/app.js
 node --check tests/workbench-preview-server.mjs
 ```
 
@@ -266,7 +268,8 @@ fixtures. It neither reloads an existing extension nor changes a person's browse
 
 Build both executables side by side and ensure the platform native-messaging manifest points
 to that `ghostlight` (on Windows the manifest is
-`~/.ghostlight/manifests/org.sylin.ghostlight.json`). Load `extension/` unpacked and reload it after every
+`~/.ghostlight/manifests/org.sylin.ghostlight.json`). Run `node scripts/build-browser.mjs`, load
+`browser/extension/` unpacked, and reload it after every
 extension edit. Its pinned development identity and `org.sylin.ghostlight` host name must not
 change.
 

@@ -42,7 +42,7 @@ team running Ghostlight governed in anger) carries real weight.
 The whole repository is Apache-2.0 OR MIT ([ADR-0140](docs/adr/0140-fully-open-source-licensing.md)).
 Contributions are accepted under the [Developer Certificate of Origin](https://developercertificate.org/);
 sign off your commits (`git commit -s`). Inbound = outbound, everywhere, including
-`crates/orchestrator/src/governance/`.
+`crates/service/src/authority/`.
 
 Practical expectations for PRs: CI (.github/workflows/ci.yml) green -- it runs the layers listed under Running tests locally plus formatting, clippy -D warnings and JavaScript syntax checks; ASCII source and documentation; match the surrounding code's style; and protect each distinct contract once at its narrowest seam. For anything larger than a small fix, open a Discussion or Issue first so nobody builds the wrong thing.
 
@@ -61,8 +61,9 @@ CI runs these commands:
 - `cargo fmt --all -- --check`
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`
 - `cargo test --workspace`
-- `npm test --prefix extension`
-- `node --test "crates/orchestrator/src/browser/adapter/chromium/protocol4/assets/tests/*.test.js"` (the page assets; no `npm install` needed)
+- `node scripts/build-browser.mjs` and `npx --prefix browser tsc -p browser/tsconfig.json --noEmit`
+- `npm --prefix browser/extension test`
+- `node --test "browser/page-runtime/tests/*.test.js"` (the isolated-world page runtime)
 
 The process journeys in `tests/` use the executables in `.target-ghostlight-1.0`. If you built
 into another directory, set `GHOSTLIGHT_BIN_DIR`, or they pass against stale binaries and tell you

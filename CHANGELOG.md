@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Human-initiated tab lending and wake listener (ADR-0210):** click **Hand this tab to
+  Ghostlight** in the browser extension popup to lend your active `http(s)` tab to a session (with a
+  session selector when several sessions are open). Agents and scripts can wait with zero polling via
+  `browser_tabs` `{"action":"await_shared"}` (`ghostlight tabs wait`), waking immediately with the
+  shared `tab_` handle and arrival digest.
+- **First-class CLI verbs and named scopes (ADR-0209, ADR-0210):** `ghostlight nav`, `snap`,
+  `read`, `find`, `click`, `fill`, `type`, `key`, `wait`, `tabs`, and `shot` drive the governed
+  browser directly from shells and scripts. Passing `--session <name>` (`[A-Za-z0-9._-]{1,64}`) on
+  any verb or `ghostlight call` isolates tabs in `<ghost> Command line (<name>)` and records
+  `"session_scope": "<name>"` in `audit.jsonl`. `browser_tabs` `close_all` (`ghostlight tabs
+  close-all`) closes every controlled tab in the session.
+- **Policy Schema 5, Step-Up approvals, and Co-Pilot Guardrails (ADR-0209, ADR-0210):** grants
+  accept an optional `"ask"` capability list alongside `"allowed"` (`"schema": 5`, backward
+  compatible with Schema 4), with specificity-aware resolution so exact-host `allow` overrides
+  wildcard `ask`. Operations that require Step-Up approval -- including password, one-time-code, and
+  payment fields -- prompt in `ghostlight-desktop` and the extension popup with **Allow once**,
+  **Allow for session (15 min)**, **Always allow on `<host>`** (persisting an exact-host local rule
+  when permitted), or **Deny**. Workbench Policy adds a one-click **Use Co-Pilot Guardrails**
+  starter preset.
+- **Action-Observation Fusion, ARIA combobox fills, and error body previews (ADR-0209):**
+  `browser_navigate`, navigating or dialog-opening `browser_click`, and `await_shared` include a
+  bounded arrival `digest` (title, landmarks, and up to 15 primary controls with fresh handles;
+  pass `digest: false` to skip). `browser_fill_form` drives ARIA `role="combobox"` and
+  `role="listbox"` popups natively in one transaction, and `browser_diagnose` includes bounded
+  (up to 1,000 characters), credential-redacted response body previews on `4xx` and `5xx` fetch or
+  XHR failures.
+- **Document ergonomics and Agent Skills (ADR-0208, ADR-0209, ADR-0210):** `browser_read` supports
+  `offset` and `total_chars` paging, `browser_inspect` and `browser_find` support subtree `root`,
+  `browser_fill_form` accepts semantic `submit_selector`, `browser_flow` supports `"$prev"`
+  shorthand and automatic `flow_tab` propagation, and `skills/` ships `ghostlight`,
+  `ghostlight-cli`, and `ghostlight-verify`.
+
+### Changed
+
+- **3.0 lean domain workspace and Relay 6 (ADR-0209):** consolidated the service into
+  `crates/service` with 23 typed vertical `ops/` slices and universal dual `TextContent` + lean
+  `structuredContent` MCP rendering, moved the page runtime and MV3 extension into a unified strict
+  TypeScript `browser/` workspace, and advanced `crates/relay` and `crates/edge` to Relay 6 (with
+  macOS source support while accepting Relay 4 and 5 openings).
+
 ### Fixed
 
 - Opening Ghostlight several times in quick succession while its window is already open no longer

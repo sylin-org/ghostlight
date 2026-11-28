@@ -5,22 +5,26 @@ work is open, including localhost, loopback, and link-local destinations. Runtim
 explicit credential-input acknowledgement, stale-handle checks, browser-local interlocks, and the
 HTTP(S)-only boundary still apply. Host restrictions belong to policy.
 
-A policy can only narrow that baseline. Managed policy and local policy intersect. No lower layer
-can restore authority removed above it. A request cannot narrow its own authority:
-`restrict_hosts` and `restrict_capabilities` are refused before dispatch, and a decision records no
-caller restriction.
+A policy can only narrow that baseline or require Step-Up human approval. Managed policy and local
+policy intersect. No lower layer can restore authority removed above it. A request cannot narrow its
+own authority: `restrict_hosts` and `restrict_capabilities` are refused before dispatch, and a
+decision records no caller restriction.
 
-## Write a schema-4 policy
+## Write a schema-5 policy (schema 4 remains supported)
 
 Read, Action, Write, and Execute are independent capabilities. A compound operation needs every
 capability in its set; Execute does not imply the other three. The exact operation map lives in
 [`../1.0/LANGUAGE.md`](../1.0/LANGUAGE.md).
 
+Schema 5 (`"schema": 5`) extends Schema 4 (`"schema": 4`, which remains valid and supported) with an
+optional `"ask"` capability list on grants so sensitive capabilities pause for Step-Up human
+approval instead of failing outright or running silently:
+
 ```json
 {
-  "schema": 4,
+  "schema": 5,
   "name": "Support workspace",
-  "version": "2026-08-14",
+  "version": "2026-11-28",
   "identity": {
     "principal": "support-agent",
     "groups": ["support"]
@@ -32,8 +36,9 @@ capability in its set; Execute does not imply the other three. The exact operati
         "allow": ["support.example.com", "*.support.example.com"],
         "deny": ["admin.support.example.com"]
       },
-      "allowed": ["read", "action", "write"],
-      "description": "Ordinary support work"
+      "allowed": ["read", "action"],
+      "ask": ["write"],
+      "description": "Read and navigate freely; prompt before form edits"
     }
   ],
   "config": [
@@ -50,8 +55,13 @@ patterns invalidate it. A configured source with no valid initial policy fails c
 
 Host patterns are `*`, an exact hostname, or one leading suffix wildcard such as
 `*.example.com`. Exact matches outrank longer suffix matches, which outrank `*`; an exact tie
-denies. A grant's deny patterns shrink only that grant. Grants are checked in written order, and
-the first grant admitting the complete capability set wins.
+denies. A grant's deny patterns shrink only that grant. Each grant covers the union of its `allowed`
+and `ask` capabilities, and a capability cannot appear in both arrays on the same grant. When two
+grants match a host at different specificities -- such as a universal `"*"` rule with `"ask":
+["action", "write", "execute"]` alongside an exact `"localhost"` rule with `"allowed": ["read",
+"action", "write"]` -- the more specific host rule wins per capability, so progressive exact-host
+trust works cleanly over a broad guardrail baseline. Across layers, verdicts combine monotonically
+(`Deny` beats `Ask`, and `Ask` beats `Allow`).
 
 Every denial is enforced. Observe mode was removed in 2.0; `ghostlight policy simulate` replays a
 candidate against recorded audit instead, and lists what it would have refused.
@@ -158,9 +168,9 @@ bundles already deployed keep behaving exactly as they do.
 
 There is exactly one user layer. Its document comes from one of two places, in this order:
 
-1. `GHOSTLIGHT_POLICY_FILE`, when set to the absolute path of a schema-4 JSON file before starting
-   Ghostlight. Ghostlight reads that file and never writes to it. The workbench shows it read-only
-   and says why.
+1. `GHOSTLIGHT_POLICY_FILE`, when set to the absolute path of a schema-4 or schema-5 JSON file
+   before starting Ghostlight. Ghostlight reads that file and never writes to it. The workbench
+   shows it read-only and says why.
 2. Otherwise the file Ghostlight owns, beside the managed cache in the policy directory of the
    Ghostlight home: `~/.ghostlight/policy/user-policy.json` on both systems. This is the file the
    workbench writes, and it is optional: a machine that has never authored one is all-open, not
@@ -176,7 +186,9 @@ It shows the compiled result rather than the configuration: what agents may do r
 layer decided each line, the rules behind those lines, the boundaries no policy can lift, and the
 exact document and path for every layer in force.
 
-When Ghostlight owns the user file, the same page edits it. Rules read as sentences, host patterns are read back in plain words as they are typed,
+When Ghostlight owns the user file, the same page edits it and offers a one-click **Use Co-Pilot
+Guardrails** starter preset (`read` allowed on `*`; `action`, `write`, and `execute` set to `ask`
+on `*`). Rules read as sentences, host patterns are read back in plain words as they are typed,
 capabilities an organization refuses are shown refused on the control itself, and a rule that can
 never fire says so in place. Before applying, the page replays the candidate through the production
 decision engine against this machine's recorded audit and reports what would have been refused.
@@ -259,19 +271,33 @@ class, last verification, rationale, and contact channels. The local managed-sta
 the same content-minimized operational facts without policy rules, source addresses, or
 credentials.
 
-## Denials and explicit user control
+## Denials, Step-Up approvals, and explicit user control
 
 An enforced denial carries a deterministic `D-` id, the deciding tier, grant, rule, complete RAWX
 set, effective authority identity, and managed sequence in audit. Repeated refusals do not
 pause the workspace or create a review/resume requirement. Each subsequent request follows the
 same configured authority and explicit human controls.
 
+When an operation evaluates to `Ask` under Schema 5 -- or targets password, one-time-code, or
+payment/autofill fields -- Ghostlight holds execution in `ApprovalBroker` and displays an
+OS-enforced Step-Up approval prompt in both `ghostlight-desktop` and the browser extension popup:
+
+- **Allow once** admits only that invocation.
+- **Allow for session (15 min)** caches a workspace-scoped grant for that exact host and capability
+  set for 15 minutes (cleared on session end).
+- **Always allow on `<host>`** writes or updates an exact-host `allowed` rule in
+  `~/.ghostlight/policy/user-policy.json` when Ghostlight owns the local user policy, the target is
+  an exact host, the prompt is not credential-gated, and no organization policy requires `Ask` or
+  `Deny` on that host and capability.
+- **Deny** blocks the invocation cleanly with no effect.
+
 Fill and typing accept `user_authorized_credentials`, false by default. Set it only when the user
 explicitly instructed credential entry; existing conversation authorization is sufficient. It is a
 per-request caller acknowledgement, not independently verified proof or a policy grant. Without it,
 credential detection returns guidance for that request and creates no session hold. With it,
-configured policy and a person's Pause or End session still apply. Browser feedback contains no
-buttons or input-intercepting overlays; interactive runtime control belongs in the workbench.
+Step-Up approval, configured policy, and a person's Pause or End session still apply. In-page
+feedback contains no buttons or input-intercepting overlays; interactive runtime control belongs in
+the Ghostlight window and the extension toolbar popup.
 
 ## Audit collection
 
@@ -308,7 +334,7 @@ closure always remains the user's action.
 
 ## When history cannot be saved
 
-The H7 source supports `audit.availability` in the schema-4 `config` array:
+The H7 source supports `audit.availability` in the schema-4 and schema-5 `config` array:
 
 ```json
 {"key":"audit.availability","value":"require_audit","level":"mandatory"}

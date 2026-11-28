@@ -64,9 +64,10 @@ the window's Settings > Sharing, and then a browser tab shows only the About pag
 
 ## Governance
 
-Read, Action, Write, and Execute are independent capabilities. Ordered schema-4 grants bind a
-complete requirement set to exact, suffix-wildcard, or universal host patterns. Managed and
-local tiers intersect. A request cannot narrow its own authority: request restrictions are refused,
+Read, Action, Write, and Execute are independent capabilities. Ordered schema-4 and schema-5 grants
+bind complete `allowed` and Step-Up `ask` capability sets to exact, suffix-wildcard, or universal
+host patterns. Managed and local tiers intersect (`Deny` beats `Ask`, and `Ask` beats `Allow`). A
+request cannot narrow its own authority: request restrictions are refused,
 and audit records carry no restriction fields. Localhost, loopback, and link-local HTTP(S)
 destinations follow those policies, with one exception: agents can never open or read
 Ghostlight's own workbench address. That address and non-HTTP(S) schemes are Ghostlight's own
@@ -89,11 +90,15 @@ evidence.
 
 Fill and typing require the caller to acknowledge explicit user authorization for credential
 entry through `user_authorized_credentials`, false by default. Existing conversation authorization
-is sufficient. This per-request acknowledgement is not independently verified proof of intent
-and cannot override policy or human controls. Without it, the request returns guidance without
-creating a session hold. Credential-like metadata on a file control does not block explicitly
-requested file uploads or recording saves. In-page feedback is passive and cannot intercept user
-input. [ADR-0185](../adr/0185-explicit-user-control-and-passive-browser-feedback.md) records this
+is sufficient for the caller acknowledgement, while password, one-time-code, and payment fields --
+along with Schema 5 `ask` grants -- prompt for OS-enforced Step-Up approval in the Ghostlight
+window or extension popup. Per-request acknowledgement is not independently verified proof of intent
+and cannot override Step-Up approval, policy, or human controls. Without it, the request returns
+guidance without creating a session hold. Credential-like metadata on a file control does not block
+explicitly requested file uploads or recording saves. In-page feedback is passive and cannot
+intercept user input. [ADR-0185](../adr/0185-explicit-user-control-and-passive-browser-feedback.md),
+[ADR-0209](../adr/0209-the-3-0-lean-domain-architecture.md), and
+[ADR-0210](../adr/0210-co-pilot-tab-lending-cli-scopes-and-progressive-trust.md) record this
 source behavior; [STATUS](../STATUS.md) distinguishes verification and deployment evidence.
 
 Audit is a local append-only JSONL flight recorder. It carries the complete RAWX requirement set,

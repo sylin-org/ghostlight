@@ -15,9 +15,9 @@ when redistributing.
 
 The former open-core boundary (engine permissive, governance module commercially licensed) was
 withdrawn by [ADR-0140](../adr/0140-fully-open-source-licensing.md) on 2026-08-25. The
-`crates/orchestrator/src/governance/` directory remains an architecture boundary -- it is where
-policy authority, admission decisions, runtime controls, and minimized audit live -- but it is no
-longer a license boundary.
+`crates/service/src/authority/` and `crates/service/src/audit/` modules remain architectural
+boundaries -- they are where policy authority, admission decisions, runtime controls, and minimized
+audit live -- but they are no longer a license boundary.
 
 ## Runtime behavior
 

@@ -3,9 +3,10 @@
 Ghostlight drives a person's real browser, and the person is allowed to watch. Every visible
 effect exists for one reason: to answer, at a glance, "what is the agent doing to my page right
 now?" The effects are a product surface with a designed vocabulary, not decoration. This document
-is the normative reference for that vocabulary. The 2.0 renderer is two page assets under
-`crates/orchestrator/src/browser/adapter/chromium/protocol4/assets/`: `presentation.js` builds the
-markup and owns every timer, and `presentation-css.js` is its stylesheet.
+is the normative reference for that vocabulary. The renderer lives in two isolated-world page
+modules under `browser/page-runtime/src/` (compiled into `world.bundle.js` and embedded by
+`crates/service/src/chromium/protocol4/assets.rs`): `presentation.ts` builds the markup and owns
+every timer, and `presentation-css.ts` is its stylesheet.
 
 The principle behind all of it: **show, never surprise.** The agent's presence should feel like a
 courteous guest who narrates what they touch -- visible enough to trust, quiet enough to ignore.
@@ -68,11 +69,11 @@ A click is the one action whose confirmation has to match what actually landed, 
 indication that carries a shape.
 
 `ClickShape { clicks, button }` rides on `PresentationSignal`, populated from
-`DomainEvent::TargetIndicated`. The click site in `crates/orchestrator/src/work/pointer.rs` builds
-the shape and sends it through the executor's one target helper, `indicate_target` in
-`crates/orchestrator/src/work/mod.rs`. The other target indications -- hover, drag, type, fill,
-upload and scroll -- pass `None`, because they have no click to describe. The renderer draws one
-ring per click on the 150ms stagger unit and dashes the ring when the button is secondary.
+`DomainEvent::TargetIndicated`. The click slice in `crates/service/src/ops/click.rs` builds
+the shape and sends it through the executor's target helper in `crates/service/src/ops/`. The other
+target indications -- hover, drag, type, fill, upload and scroll -- pass `None`, because they have
+no click to describe. The renderer draws one ring per click on the 150ms stagger unit and dashes
+the ring when the button is secondary.
 
 The field is optional on the wire with a serde default, so an adapter that predates it renders one
 primary ring, exactly as every click did before. The shape carries how the click landed and never
@@ -83,10 +84,10 @@ what the page holds.
 The workbench window is a second surface for the same vocabulary, with two deliberate differences.
 
 - **Tempo is shared.** A treatment that means the same thing in both places keeps the same beat.
-  The workbench names them as `--beat-*` tokens in `crates/orchestrator/ui/styles.css`. Two come
+  The workbench names them as `--beat-*` tokens in `crates/service/ui/styles.css`. Two come
   from the renderer's frozen `visualIdentity`: the read scan runs 1450ms (`read_scan_ms`) and
   scope breathes over four seconds (`border_breathe_ms`). The other three are the renderer's
-  looping CSS animations in `presentation-css.js`, not `visualIdentity` entries: the workwheel
+  looping CSS animations in `presentation-css.ts`, not `visualIdentity` entries: the workwheel
   turns over 2400ms, waiting lights breathe over 1050ms with a 150ms stagger, and the keyboard
   pulses over 1150ms, in both places.
 - **Accent differs on purpose.** The workbench carries Ghostlight's published teal, while the

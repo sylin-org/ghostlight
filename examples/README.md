@@ -1,18 +1,19 @@
 # Ghostlight policy examples
 
-These files use the strict schema-4 policy format the orchestrator decodes. Every one of them is
-checked by the test suite, so an example that stops being valid fails the build rather than
-misleading you.
+These files use the strict schema-4 policy format, which the service decodes alongside Schema 5
+(`"schema": 5`, which adds an optional `"ask"` capability list on grants for Step-Up human
+approval). Every example here is checked by the test suite, so an example that stops being valid
+fails the build rather than misleading you.
 
 ## How to try one
 
-Copy a file to the policy Ghostlight owns and it applies on the next action, with no restart:
+Copy a file to the policy Ghostlight owns and it applies within about a second, with no restart:
 
-- Windows: `%LOCALAPPDATA%\Ghostlight\user-policy.json`
-- Linux: `$XDG_STATE_HOME/ghostlight/user-policy.json`
+- Windows and Linux: `~/.ghostlight/policy/user-policy.json`
 
-Then open the Policy page in the workbench to see what it did, and edit it there. Removing it is one
-click on that page, or delete the file.
+Then open the Policy page in the workbench to see what it did, edit it there, or start from the
+one-click **Use Co-Pilot Guardrails** preset. Removing it is one click on that page, or delete the
+file.
 
 `GHOSTLIGHT_POLICY_FILE` still works and still wins when set, but Ghostlight does not own that path:
 it reads that file and never writes back, so the workbench shows it read-only.
@@ -87,14 +88,17 @@ Delivered for real, these are signed into a bundle; the manifest inside is exact
   workbench shows it.
 - Host patterns are `*`, an exact hostname, or one leading `*.` suffix. `*.example.com` covers
   subdomains **only** -- it does not match `example.com` itself. List both when you mean both.
-- Rules are checked in written order and the first one that admits the whole operation wins, so a
-  broad rule above a narrow one makes the narrow one dead. The workbench marks that in place.
-- Layers intersect and only ever tighten. A user policy cannot re-open anything an organization
-  closed, and no policy can reach localhost, loopback, link-local, or non-HTTP(S) addresses.
+- Rules are checked by host specificity and written order: a more specific host's `allowed` rule
+  overrides a broader wildcard's `ask` rule, while a broad `allowed` rule above a narrow one makes
+  the narrow one dead. The workbench marks unreachable rules in place.
+- Layers intersect and only ever tighten (`Deny` beats `Ask`, and `Ask` beats `Allow`). A user
+  policy cannot re-open anything an organization closed or gated, and no policy can reach
+  Ghostlight's own loopback workbench origin or non-HTTP(S) addresses (other localhost, loopback,
+  and link-local HTTP(S) destinations follow your host rules).
 - `browser.startup` accepts only `on_demand` or `manual`. Windows defaults to `on_demand`; Linux
   defaults to `manual`. An organization-authored `manual` value pins the effective choice.
-- Schema 4 is the policy format from 2.0 on. An older Ghostlight refuses it, so move a mixed fleet
-  to 2.0 before you deploy these files.
+- Schema 4 (from 2.0 on) and Schema 5 (from 3.0 on, when using `"ask"` Step-Up rules) are the
+  supported policy formats. Move a mixed fleet before deploying a newer schema version.
 
 See [`../docs/guides/governance-configuration.md`](../docs/guides/governance-configuration.md) for
 the full reference, and [`../docs/1.0/LANGUAGE.md`](../docs/1.0/LANGUAGE.md) for the exact operation
