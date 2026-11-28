@@ -33,7 +33,7 @@ fn policy_explain_and_its_audit_line_name_one_authority() {
         gesture: crate::language::page_refusal::PageGesture::Other,
         snapshot: publication.snapshot(),
         publication: &publication,
-        requirements: crate::governance::CapabilitySet::EMPTY,
+        requirements: crate::authority::CapabilitySet::EMPTY,
         tool: "policy_explain",
         deadline: Instant::now() + Duration::from_secs(1),
         deadline_adjustable: false,

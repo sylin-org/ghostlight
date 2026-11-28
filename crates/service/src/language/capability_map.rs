@@ -1,6 +1,6 @@
 //! One authoritative RAWX requirement directory for the current Ghostlight language.
 
-use crate::governance::CapabilitySet;
+use crate::authority::CapabilitySet;
 
 use super::{DialogAction, Operation, RecordAction, Tool};
 
@@ -403,7 +403,7 @@ fn entry(operation: &Operation) -> &'static CapabilityVariant {
 mod tests {
     use std::collections::BTreeSet;
 
-    use crate::governance::CapabilitySet;
+    use crate::authority::CapabilitySet;
     use serde_json::{json, Value};
 
     use super::{entry, requirements, Tool, DIRECTORY};

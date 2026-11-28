@@ -5,7 +5,7 @@
 //! one fact beside it, the sentence and the next steps, so the model learns which fact stopped
 //! the call and what can work instead. The vocabulary is closed and has no default: the site that
 //! knows the fact names the cause when it raises
-//! [`BrowserError::DocumentUnavailable`](crate::browser::BrowserError::DocumentUnavailable), and
+//! [`BrowserError::DocumentUnavailable`](crate::chromium::BrowserError::DocumentUnavailable), and
 //! the language carries it to the model unchanged. The audit keeps the code and the sentence,
 //! never the word.
 //!

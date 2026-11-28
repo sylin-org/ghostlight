@@ -8,7 +8,7 @@ use super::*;
 fn found_target() -> (
     ApplicationExecutor,
     Arc<FakeBrowser>,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
     Arc<MemoryAudit>,
     String,
     String,

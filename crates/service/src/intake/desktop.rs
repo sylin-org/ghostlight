@@ -30,8 +30,8 @@ use std::fmt;
 use ghostlight_relay::protocol::GoodbyeReason;
 use serde::{Deserialize, Serialize};
 
-use crate::browser::adapter::{RuntimeControlIntent, RuntimeControlState};
-use crate::governance::offers;
+use crate::authority::offers;
+use crate::chromium::{RuntimeControlIntent, RuntimeControlState};
 use crate::language::readiness::Readiness;
 use crate::language::workbench::{self as words, ConnectionCounts};
 use crate::workbench::PageAddress;

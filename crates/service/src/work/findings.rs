@@ -10,8 +10,8 @@ use std::sync::atomic::AtomicBool;
 
 use serde_json::Value;
 
-use crate::governance::evidence::{PermissionCheck, PermissionTrace};
-use crate::governance::CapabilitySet;
+use crate::authority::evidence::{PermissionCheck, PermissionTrace};
+use crate::authority::CapabilitySet;
 use crate::language::coverage::Coverage;
 use crate::language::outcome::Observed;
 use crate::language::{self, Operation};

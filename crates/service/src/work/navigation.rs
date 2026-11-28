@@ -3,16 +3,16 @@
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-use crate::browser::adapter::{BrowserCommand, BrowserOutcome};
+use crate::chromium::{BrowserCommand, BrowserOutcome};
 use serde_json::{json, Value};
 
-use crate::browser::BrowserError;
+use crate::authority::{Capability, CapabilitySet, Decision};
+use crate::chromium::BrowserError;
 use crate::events::DomainEvent;
-use crate::governance::{Capability, CapabilitySet, Decision};
 use crate::language::outcome::{Outcome, Refusal};
 use crate::language::provenance::group_title;
 use crate::language::{HistoryDirection, InspectScope, ReusePolicy};
-use crate::workspace::{Opener, SelectedTab, WorkspaceError, WorkspaceLease};
+use crate::session::{Opener, SelectedTab, WorkspaceError, WorkspaceLease};
 
 use super::findings::FrameFindings;
 use super::{
@@ -327,7 +327,7 @@ impl ApplicationExecutor {
         &self,
         context: &InvocationContext<'_>,
         lease: &WorkspaceLease,
-        tab: crate::browser::adapter::PhysicalTab,
+        tab: crate::chromium::PhysicalTab,
         controlled: SelectedTab,
         commits: Vec<String>,
         kind: OpenedTabKind,

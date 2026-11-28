@@ -62,23 +62,23 @@ use ghostlight_relay::endpoint::{Endpoint, Listener};
 use ghostlight_relay::protocol::{QuitReason, StartReason};
 use uuid::Uuid;
 
+use crate::audit::diagnostics::DiagnosticsHub;
 use crate::audit::AuditRecorder;
 use crate::audit::JsonlAuditSink;
-use crate::browser::adapter::chromium::protocol4::assets::page_assets;
-use crate::browser::{AdapterLifecycleObserver, BrowserPort, RelayBrowserPort};
-use crate::diagnostics::DiagnosticsHub;
-use crate::governance::GovernanceFacade;
-use crate::install;
-use crate::install::icons::{self, IconCache, IconPlaces};
+use crate::authority::GovernanceFacade;
+use crate::chromium::protocol4::assets::page_assets;
+use crate::chromium::{AdapterLifecycleObserver, BrowserPort, RelayBrowserPort};
+use crate::host;
+use crate::host::icons::{self, IconCache, IconPlaces};
 use crate::language::environment::{ELEVATED_SERVICE, QUIT_HELD};
 use crate::presentation::{BrowserPresentation, PresentationReactor};
 use crate::provenance::SourceReader;
+use crate::session::WorkspaceStore;
 use crate::sync::lock;
 use crate::work::ApplicationExecutor;
 use crate::workbench::setup::SetupProgress;
 use crate::workbench::web::{PendingWorkbench, WorkbenchAddress};
 use crate::workbench::{Watching, WorkbenchFacade, WorkbenchProjection};
-use crate::workspace::WorkspaceStore;
 use browser_events::ServiceBrowserEvents;
 use connections::{spawn_listener, ServiceContext};
 use presence::Presence;
@@ -124,8 +124,8 @@ fn wake_waiting_edges(home: &Path, diagnostics: &DiagnosticsHub) {
         let wakes = ghostlight_relay::wake::wake_all(&home);
         if wakes != ghostlight_relay::wake::Wakes::default() {
             sink.emit(
-                crate::diagnostics::sink::event::EDGES_WOKEN,
-                crate::diagnostics::sink::Level::Info,
+                crate::audit::diagnostics::sink::event::EDGES_WOKEN,
+                crate::audit::diagnostics::sink::Level::Info,
                 None,
                 &format!("woken={} removed={}", wakes.woken, wakes.removed),
             );
@@ -137,8 +137,8 @@ fn wake_waiting_edges(home: &Path, diagnostics: &DiagnosticsHub) {
 /// service's own output goes nowhere, so this is the line a person reads.
 fn startup_failed(diagnostics: &DiagnosticsHub, error: &anyhow::Error) {
     diagnostics.sink().emit(
-        crate::diagnostics::sink::event::PROCESS_FAILED,
-        crate::diagnostics::sink::Level::Error,
+        crate::audit::diagnostics::sink::event::PROCESS_FAILED,
+        crate::audit::diagnostics::sink::Level::Error,
         None,
         &format!("service startup: {error:#}"),
     );
@@ -223,7 +223,7 @@ pub struct QuitLatched;
 
 /// The presence world a start makes from the installation and the question "has a quit begun".
 type PresenceWorld =
-    Box<dyn FnOnce(install::layout::Layout, presence::Ending) -> Box<dyn presence::Outside>>;
+    Box<dyn FnOnce(host::layout::Layout, presence::Ending) -> Box<dyn presence::Outside>>;
 
 /// What a start reads and acts on outside the service: whether this process's token is elevated,
 /// the world presence acts on, the clock the idle limit is judged by, and where the installed
@@ -273,7 +273,7 @@ impl World {
     #[cfg(test)]
     pub(crate) fn with_presence(
         self,
-        world: impl FnOnce(install::layout::Layout, presence::Ending) -> Box<dyn presence::Outside>
+        world: impl FnOnce(host::layout::Layout, presence::Ending) -> Box<dyn presence::Outside>
             + 'static,
     ) -> Self {
         Self {
@@ -341,8 +341,8 @@ impl ServiceHost {
             // start Quit holds back is a decision, not a fault.
             if error.is::<QuitLatched>() {
                 diagnostics.sink().emit(
-                    crate::diagnostics::sink::event::PROCESS_EXITED,
-                    crate::diagnostics::sink::Level::Info,
+                    crate::audit::diagnostics::sink::event::PROCESS_EXITED,
+                    crate::audit::diagnostics::sink::Level::Info,
                     None,
                     &format!("{}: {QUIT_HELD}", terms.reason.as_str()),
                 );
@@ -352,7 +352,7 @@ impl ServiceHost {
         })?;
         if let Some(places) = icon_places {
             let cache = IconCache::open(
-                install::layout::Layout::new(home).icons(),
+                host::layout::Layout::new(home).icons(),
                 places(),
                 Some(host.diagnostics.sink()),
             );
@@ -371,7 +371,7 @@ impl ServiceHost {
         world: PresenceWorld,
         idle_clock: Arc<dyn Clock>,
     ) -> Result<Self> {
-        let layout = install::layout::Layout::new(home);
+        let layout = host::layout::Layout::new(home);
         let lock = admit(&layout, terms, elevated)?;
         let lock_taken = Instant::now();
         if let Ok(executable) = env::current_exe() {
@@ -398,7 +398,7 @@ impl ServiceHost {
         let audit_path = env::var_os(AUDIT_FILE_VARIABLE)
             .map(PathBuf::from)
             .unwrap_or_else(|| {
-                install::layout::Layout::new(home)
+                host::layout::Layout::new(home)
                     .state()
                     .join(AUDIT_FILE_NAME)
             });
@@ -557,8 +557,8 @@ impl ServiceHost {
         wake_waiting_edges(&self.home, &self.diagnostics);
         let endpoint = Endpoint::for_home(&self.home).map(|endpoint| endpoint.to_string());
         self.diagnostics.sink().emit(
-            crate::diagnostics::sink::event::RUNTIME_PUBLISHED,
-            crate::diagnostics::sink::Level::Info,
+            crate::audit::diagnostics::sink::event::RUNTIME_PUBLISHED,
+            crate::audit::diagnostics::sink::Level::Info,
             None,
             &published_detail(
                 endpoint.as_ref().ok().map(String::as_str),
@@ -574,8 +574,8 @@ impl ServiceHost {
             Ok(pending) => pending,
             Err(error) => {
                 self.diagnostics.sink().emit(
-                    crate::diagnostics::sink::event::PROCESS_FAILED,
-                    crate::diagnostics::sink::Level::Error,
+                    crate::audit::diagnostics::sink::event::PROCESS_FAILED,
+                    crate::audit::diagnostics::sink::Level::Error,
                     None,
                     &format!("the workbench could not bind a loopback port: {error}"),
                 );
@@ -588,7 +588,7 @@ impl ServiceHost {
             .governance
             .protect_workbench_port(pending.address().port());
         let watching = Arc::new(Watching::load(
-            install::layout::Layout::new(&self.home).watch_off_marker(),
+            host::layout::Layout::new(&self.home).watch_off_marker(),
         ));
         let server =
             Arc::new(pending.serve(&self.workbench, self.context.instance.clone(), watching));
@@ -627,8 +627,8 @@ impl ServiceHost {
         self.ready
             .arm(deadline, move || {
                 diagnostics.sink().emit(
-                    crate::diagnostics::sink::event::PROCESS_FAILED,
-                    crate::diagnostics::sink::Level::Error,
+                    crate::audit::diagnostics::sink::event::PROCESS_FAILED,
+                    crate::audit::diagnostics::sink::Level::Error,
                     None,
                     "the endpoint was not bound in time; the service stopped",
                 );
@@ -725,7 +725,7 @@ fn spawn_refresher(
 /// ends; a browser or recover start that waited looks at the latch again once it holds the lock;
 /// and only then does any other start clear the latch.
 fn admit(
-    layout: &install::layout::Layout,
+    layout: &host::layout::Layout,
     terms: StartTerms,
     elevated: impl FnOnce() -> io::Result<bool>,
 ) -> Result<ServiceLock> {
@@ -792,7 +792,7 @@ fn decide_elevation(token: io::Result<bool>, waived: bool) -> Result<()> {
 /// lock is held, so no other service of this home is starting.
 fn remove_old_images_beside(executable: &Path) {
     if let Some(directory) = executable.parent() {
-        install::swap::remove_old_images(directory);
+        host::swap::remove_old_images(directory);
     }
 }
 
@@ -801,17 +801,17 @@ fn remove_old_images_beside(executable: &Path) {
 /// one on the first start; a registration that exists is the installer's to reclaim, never this
 /// start's.
 fn register_missing_browsers(home: &Path, executable: &Path) {
-    if !install::reconcile::native_hosts_allowed() {
+    if !host::reconcile::native_hosts_allowed() {
         return;
     }
-    let layout = install::layout::Layout::new(home);
-    let executable = install::entry::canonical_path(executable);
-    let serving = install::entry::same_path(
-        &install::entry::canonical_path(&layout.service_executable()),
+    let layout = host::layout::Layout::new(home);
+    let executable = host::entry::canonical_path(executable);
+    let serving = host::entry::same_path(
+        &host::entry::canonical_path(&layout.service_executable()),
         &executable,
     );
     if serving {
-        let _ = install::native_host::NativeHostRegistry::discover().register_missing();
+        let _ = host::native_host::NativeHostRegistry::discover().register_missing();
     }
 }
 

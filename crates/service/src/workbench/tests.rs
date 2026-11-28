@@ -9,9 +9,9 @@ use std::io;
 use std::sync::{Arc, Mutex};
 
 use crate::audit::{AuditRecord, AuditRecorder, AuditSink};
-use crate::browser::adapter::PresentationActivity;
+use crate::authority::{Capability, CapabilitySet, Decision, GovernanceFacade};
+use crate::chromium::PresentationActivity;
 use crate::events::{DenialPresentation, DomainEvent};
-use crate::governance::{Capability, CapabilitySet, Decision, GovernanceFacade};
 use crate::intake::session::IntakeChannel;
 use crate::language::outcome::Observed;
 use crate::provenance::ConnectionEvidence;
@@ -162,7 +162,7 @@ fn a_read_on(invocation: &str, workspace: &str, host: &str) -> AuditRecord {
 struct ControlledBrowser {
     connected: bool,
     publish_fails: bool,
-    published: Mutex<Vec<crate::browser::adapter::RuntimeControlState>>,
+    published: Mutex<Vec<crate::chromium::RuntimeControlState>>,
 }
 
 impl ControlledBrowser {
@@ -175,22 +175,22 @@ impl ControlledBrowser {
     }
 }
 
-impl crate::browser::BrowserPort for ControlledBrowser {
+impl crate::chromium::BrowserPort for ControlledBrowser {
     fn call(
         &self,
         _: &str,
-        _: crate::browser::adapter::BrowserCommand,
+        _: crate::chromium::BrowserCommand,
         _: std::time::Instant,
         _: &std::sync::atomic::AtomicBool,
-    ) -> Result<crate::browser::adapter::BrowserOutcome, crate::browser::BrowserError> {
+    ) -> Result<crate::chromium::BrowserOutcome, crate::chromium::BrowserError> {
         panic!("a workbench control must not dispatch browser work");
     }
 
-    fn browsers(&self) -> Vec<crate::browser::BrowserSummary> {
+    fn browsers(&self) -> Vec<crate::chromium::BrowserSummary> {
         if !self.connected {
             return Vec::new();
         }
-        vec![crate::browser::BrowserSummary {
+        vec![crate::chromium::BrowserSummary {
             id: "browser-1".into(),
             name: "Chrome".into(),
             adapter_version: "1.0.0".into(),
@@ -200,11 +200,11 @@ impl crate::browser::BrowserPort for ControlledBrowser {
 
     fn publish_control_state(
         &self,
-        state: crate::browser::adapter::RuntimeControlState,
-    ) -> Result<(), crate::browser::BrowserError> {
+        state: crate::chromium::RuntimeControlState,
+    ) -> Result<(), crate::chromium::BrowserError> {
         self.published.lock().unwrap().push(state);
         if self.publish_fails {
-            Err(crate::browser::BrowserError::DisconnectedAfterDispatch)
+            Err(crate::chromium::BrowserError::DisconnectedAfterDispatch)
         } else {
             Ok(())
         }
@@ -214,10 +214,10 @@ impl crate::browser::BrowserPort for ControlledBrowser {
 fn facade_over(governance: GovernanceFacade, browser: Arc<ControlledBrowser>) -> WorkbenchFacade {
     WorkbenchFacade::new(
         WorkbenchProjection::default(),
-        crate::workspace::WorkspaceStore::default(),
+        crate::session::WorkspaceStore::default(),
         governance,
         browser,
-        crate::diagnostics::DiagnosticsHub::for_tests(),
+        crate::audit::diagnostics::DiagnosticsHub::for_tests(),
     )
 }
 
@@ -300,7 +300,7 @@ fn work_in_flight_is_shown_as_it_waits_runs_and_settles() {
     use crate::language::readiness::Readiness;
 
     let evidence = Arc::new(client("test"));
-    let workspaces = crate::workspace::WorkspaceStore::default();
+    let workspaces = crate::session::WorkspaceStore::default();
     let workspace = workspaces.connect(Arc::clone(&evidence), None);
     let workspace = workspace.as_str();
     let projection = WorkbenchProjection::default();
@@ -311,7 +311,7 @@ fn work_in_flight_is_shown_as_it_waits_runs_and_settles() {
         workspaces,
         GovernanceFacade::new(None),
         ControlledBrowser::new(true, false),
-        crate::diagnostics::DiagnosticsHub::for_tests(),
+        crate::audit::diagnostics::DiagnosticsHub::for_tests(),
     );
 
     projection.react(&waiting(&evidence, "invocation_waiting", workspace));
@@ -395,18 +395,18 @@ struct BusyBrowser {
     fired: std::sync::atomic::AtomicBool,
 }
 
-impl crate::browser::BrowserPort for BusyBrowser {
+impl crate::chromium::BrowserPort for BusyBrowser {
     fn call(
         &self,
         _: &str,
-        _: crate::browser::adapter::BrowserCommand,
+        _: crate::chromium::BrowserCommand,
         _: std::time::Instant,
         _: &std::sync::atomic::AtomicBool,
-    ) -> Result<crate::browser::adapter::BrowserOutcome, crate::browser::BrowserError> {
+    ) -> Result<crate::chromium::BrowserOutcome, crate::chromium::BrowserError> {
         panic!("a snapshot must not dispatch browser work");
     }
 
-    fn browsers(&self) -> Vec<crate::browser::BrowserSummary> {
+    fn browsers(&self) -> Vec<crate::chromium::BrowserSummary> {
         if !self.fired.swap(true, std::sync::atomic::Ordering::SeqCst) {
             self.projection.audit_health_changed(failing_health(7));
         }
@@ -415,8 +415,8 @@ impl crate::browser::BrowserPort for BusyBrowser {
 
     fn publish_control_state(
         &self,
-        _: crate::browser::adapter::RuntimeControlState,
-    ) -> Result<(), crate::browser::BrowserError> {
+        _: crate::chromium::RuntimeControlState,
+    ) -> Result<(), crate::chromium::BrowserError> {
         Ok(())
     }
 }
@@ -476,13 +476,13 @@ fn the_snapshot_and_the_stream_share_one_gapless_sequence() {
     let projection = WorkbenchProjection::default();
     let facade = WorkbenchFacade::new(
         projection.clone(),
-        crate::workspace::WorkspaceStore::default(),
+        crate::session::WorkspaceStore::default(),
         GovernanceFacade::new(None),
         Arc::new(BusyBrowser {
             projection,
             fired: std::sync::atomic::AtomicBool::new(false),
         }),
-        crate::diagnostics::DiagnosticsHub::for_tests(),
+        crate::audit::diagnostics::DiagnosticsHub::for_tests(),
     );
     let events = Arc::new(Events::default());
     facade.attach_events(events.clone());
@@ -609,10 +609,10 @@ fn a_preview_replays_recorded_work_through_the_draft_as_simulate_does() {
         }
         WorkbenchFacade::new(
             projection,
-            crate::workspace::WorkspaceStore::default(),
+            crate::session::WorkspaceStore::default(),
             GovernanceFacade::new(None),
             ControlledBrowser::new(false, false),
-            crate::diagnostics::DiagnosticsHub::for_tests(),
+            crate::audit::diagnostics::DiagnosticsHub::for_tests(),
         )
     }
     let refused = |preview: &super::PolicyPreview, tool: &str| {
@@ -714,7 +714,7 @@ fn a_preview_replays_recorded_work_through_the_draft_as_simulate_does() {
 fn a_runtime_control_is_offered_and_applied_by_the_authority_with_or_without_a_browser() {
     use super::context::WebContext;
     use super::WorkbenchRuntimeIntent;
-    use crate::browser::adapter::RuntimeControlState;
+    use crate::chromium::RuntimeControlState;
     use crate::language::readiness::Readiness;
     use serde_json::json;
 
@@ -770,7 +770,7 @@ fn a_runtime_control_is_offered_and_applied_by_the_authority_with_or_without_a_b
                 RuntimeControlState::Active => Readiness::NotConnected,
             };
             assert_eq!(readiness.state, expected, "{case}: {state:?}");
-            let offered = json!(crate::governance::offers(state));
+            let offered = json!(crate::authority::offers(state));
             let window = look.controls();
             for (audience, controls) in [
                 ("window", window.clone()),
@@ -814,10 +814,10 @@ fn startup_policy(posture: &str) -> Scratch {
 #[test]
 fn the_band_and_the_status_checks_read_one_answer_for_each_situation() {
     use super::{DiagnosticId, DiagnosticSeverity};
-    use crate::browser::recovery::RecoveryCandidate;
-    use crate::governance::effective::Situation;
-    use crate::install::browser_package::BrowserPackage;
-    use crate::install::native_host::NativeHostState;
+    use crate::authority::effective::Situation;
+    use crate::chromium::recovery::RecoveryCandidate;
+    use crate::host::browser_package::BrowserPackage;
+    use crate::host::native_host::NativeHostState;
     use crate::language::channel_switch::ChannelsOff;
     use crate::language::outcome::PolicyAuthor;
     use crate::language::readiness::{starts_when_asked, Readiness};
@@ -1103,15 +1103,15 @@ fn facade_with_acts() -> (Scratch, WorkbenchFacade, Arc<RecordingActs>) {
     std::fs::create_dir_all(&state).unwrap();
     let facade = WorkbenchFacade::new(
         WorkbenchProjection::default(),
-        crate::workspace::WorkspaceStore::default(),
+        crate::session::WorkspaceStore::default(),
         GovernanceFacade::new(None),
-        Arc::new(crate::browser::RelayBrowserPort::new(
+        Arc::new(crate::chromium::RelayBrowserPort::new(
             "epoch".into(),
-            crate::browser::adapter::chromium::protocol4::assets::page_assets(),
+            crate::chromium::protocol4::assets::page_assets(),
         )),
-        crate::diagnostics::DiagnosticsHub::birth(&root),
+        crate::audit::diagnostics::DiagnosticsHub::birth(&root),
     )
-    .with_harnesses(crate::install::HarnessRegistry::isolated(
+    .with_harnesses(crate::host::HarnessRegistry::isolated(
         &root.join("clients"),
         &root.join("ghostlight"),
         &state,
@@ -1132,7 +1132,7 @@ fn facade_with_acts() -> (Scratch, WorkbenchFacade, Arc<RecordingActs>) {
 #[test]
 fn the_system_opener_is_given_only_https_addresses_the_product_chose() {
     use super::{NativeActError, WorkbenchDestination};
-    use crate::install::HarnessError;
+    use crate::host::HarnessError;
 
     let (_root, facade, acts) = facade_with_acts();
     for destination in WorkbenchDestination::all() {
@@ -1253,7 +1253,7 @@ fn the_window_the_tray_and_status_count_agents_one_way() {
     use crate::intake::session::SessionMarker;
     use crate::language::workbench::{service_line, ConnectionCounts};
 
-    let workspaces = crate::workspace::WorkspaceStore::default();
+    let workspaces = crate::session::WorkspaceStore::default();
     workspaces.admit("Claude Code".into(), IntakeChannel::Mcp);
     workspaces.admit("Claude Code".into(), IntakeChannel::Mcp);
     workspaces.admit("Cursor".into(), IntakeChannel::Mcp);
@@ -1272,7 +1272,7 @@ fn the_window_the_tray_and_status_count_agents_one_way() {
         workspaces.clone(),
         GovernanceFacade::new(None),
         ControlledBrowser::new(true, false),
-        crate::diagnostics::DiagnosticsHub::for_tests(),
+        crate::audit::diagnostics::DiagnosticsHub::for_tests(),
     );
     let shows = |counts: ConnectionCounts| {
         assert_eq!(facade.connection_counts(), counts);
@@ -1320,7 +1320,7 @@ fn the_window_the_tray_and_status_count_agents_one_way() {
 /// running work, its history item and each of the Integrations rows `hosts` carry the same one.
 fn one_agent_across_the_window(reported: &str, hosts: &[&str]) -> crate::agent::Agent {
     let root = Scratch::named("one-agent");
-    let workspaces = crate::workspace::WorkspaceStore::default();
+    let workspaces = crate::session::WorkspaceStore::default();
     let workspace = workspaces.admit(reported.into(), IntakeChannel::Mcp);
     let evidence = workspaces.single_connection(&workspace).unwrap();
     let projection = WorkbenchProjection::default();
@@ -1329,9 +1329,9 @@ fn one_agent_across_the_window(reported: &str, hosts: &[&str]) -> crate::agent::
         workspaces,
         GovernanceFacade::new(None),
         ControlledBrowser::new(false, false),
-        crate::diagnostics::DiagnosticsHub::for_tests(),
+        crate::audit::diagnostics::DiagnosticsHub::for_tests(),
     )
-    .with_harnesses(crate::install::HarnessRegistry::isolated(
+    .with_harnesses(crate::host::HarnessRegistry::isolated(
         &root.join("clients"),
         &root.join("ghostlight"),
         &root.join("state"),
@@ -1363,7 +1363,7 @@ fn one_agent_across_the_window(reported: &str, hosts: &[&str]) -> crate::agent::
 
 /// A facade over `workspaces`, with no browser and nothing else to show.
 fn facade_with(
-    workspaces: &crate::workspace::WorkspaceStore,
+    workspaces: &crate::session::WorkspaceStore,
 ) -> (WorkbenchFacade, WorkbenchProjection) {
     let projection = WorkbenchProjection::default();
     let facade = WorkbenchFacade::new(
@@ -1371,7 +1371,7 @@ fn facade_with(
         workspaces.clone(),
         GovernanceFacade::new(None),
         ControlledBrowser::new(false, false),
-        crate::diagnostics::DiagnosticsHub::for_tests(),
+        crate::audit::diagnostics::DiagnosticsHub::for_tests(),
     );
     (facade, projection)
 }
@@ -1388,7 +1388,7 @@ fn a_session_is_named_for_its_agent_and_carries_that_one_agent_everywhere() {
     use crate::intake::session::SessionMarker;
     use crate::provenance::{Attribution, Source};
 
-    let workspaces = crate::workspace::WorkspaceStore::default();
+    let workspaces = crate::session::WorkspaceStore::default();
     for unnamed in ["", "   ", "\u{200f}"] {
         workspaces.admit(unnamed.into(), IntakeChannel::Mcp);
     }
@@ -1420,7 +1420,7 @@ fn a_session_is_named_for_its_agent_and_carries_that_one_agent_everywhere() {
         },
         None,
     ));
-    let workspaces = crate::workspace::WorkspaceStore::default();
+    let workspaces = crate::session::WorkspaceStore::default();
     let workspace = workspaces.connect(Arc::clone(&evidence), None);
     let (facade, projection) = facade_with(&workspaces);
     projection.react(&reading(
@@ -1438,7 +1438,7 @@ fn a_session_is_named_for_its_agent_and_carries_that_one_agent_everywhere() {
         "ghostlight call",
         IntakeChannel::Cli,
     ));
-    let workspaces = crate::workspace::WorkspaceStore::default();
+    let workspaces = crate::session::WorkspaceStore::default();
     let workspace = workspaces.connect(
         Arc::clone(&call),
         Some(SessionMarker::Declared {
@@ -1500,23 +1500,23 @@ impl ComingAndGoing {
     }
 }
 
-impl crate::browser::BrowserPort for ComingAndGoing {
+impl crate::chromium::BrowserPort for ComingAndGoing {
     fn call(
         &self,
         _: &str,
-        _: crate::browser::adapter::BrowserCommand,
+        _: crate::chromium::BrowserCommand,
         _: std::time::Instant,
         _: &std::sync::atomic::AtomicBool,
-    ) -> Result<crate::browser::adapter::BrowserOutcome, crate::browser::BrowserError> {
+    ) -> Result<crate::chromium::BrowserOutcome, crate::chromium::BrowserError> {
         panic!("setup must not dispatch browser work");
     }
 
-    fn browsers(&self) -> Vec<crate::browser::BrowserSummary> {
+    fn browsers(&self) -> Vec<crate::chromium::BrowserSummary> {
         self.looks.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if !self.connected.load(std::sync::atomic::Ordering::SeqCst) {
             return Vec::new();
         }
-        vec![crate::browser::BrowserSummary {
+        vec![crate::chromium::BrowserSummary {
             id: "browser-1".into(),
             name: CHROME.into(),
             adapter_version: "1.0.0".into(),
@@ -1526,8 +1526,8 @@ impl crate::browser::BrowserPort for ComingAndGoing {
 
     fn publish_control_state(
         &self,
-        _: crate::browser::adapter::RuntimeControlState,
-    ) -> Result<(), crate::browser::BrowserError> {
+        _: crate::chromium::RuntimeControlState,
+    ) -> Result<(), crate::chromium::BrowserError> {
         Ok(())
     }
 }
@@ -1538,7 +1538,7 @@ impl crate::browser::BrowserPort for ComingAndGoing {
 struct SetupBench {
     facade: WorkbenchFacade,
     projection: WorkbenchProjection,
-    workspaces: crate::workspace::WorkspaceStore,
+    workspaces: crate::session::WorkspaceStore,
     browser: Arc<ComingAndGoing>,
     computer: Arc<super::setup::test_support::Computer>,
     events: Arc<Events>,
@@ -1563,7 +1563,7 @@ impl SetupBench {
 
     fn over(scratch: Scratch) -> Self {
         let projection = WorkbenchProjection::default();
-        let workspaces = crate::workspace::WorkspaceStore::default();
+        let workspaces = crate::session::WorkspaceStore::default();
         let browser = ComingAndGoing::new();
         let computer = Arc::new(super::setup::test_support::Computer::default());
         let facade = WorkbenchFacade::new(
@@ -1571,9 +1571,9 @@ impl SetupBench {
             workspaces.clone(),
             GovernanceFacade::new(None),
             browser.clone(),
-            crate::diagnostics::DiagnosticsHub::for_tests(),
+            crate::audit::diagnostics::DiagnosticsHub::for_tests(),
         )
-        .with_harnesses(crate::install::HarnessRegistry::isolated(
+        .with_harnesses(crate::host::HarnessRegistry::isolated(
             &scratch.path().join("clients"),
             &scratch.path().join("ghostlight"),
             &scratch.path().join("state"),
@@ -1644,7 +1644,7 @@ fn a_request_that_reached_a_browser(workspace: &str) -> AuditRecord {
 /// once.
 #[test]
 fn the_setup_part_is_announced_when_what_it_says_changes_and_only_then() {
-    use crate::install::HarnessAction;
+    use crate::host::HarnessAction;
     use crate::language::audit_health::Storage;
     use crate::language::setup::Stage;
 
@@ -1765,7 +1765,7 @@ fn a_navigation_to(invocation: &str, host: &str, timestamp_ms: u64) -> AuditReco
 
 /// A facade whose history holds `records`, oldest first.
 fn a_history_of(records: &[AuditRecord]) -> WorkbenchFacade {
-    let (facade, projection) = facade_with(&crate::workspace::WorkspaceStore::default());
+    let (facade, projection) = facade_with(&crate::session::WorkspaceStore::default());
     for record in records {
         projection.record(record, crate::language::audit_health::Storage::Saved);
     }
@@ -1786,7 +1786,7 @@ fn the_search_finds_each_kind_by_the_words_its_row_shows_and_never_by_an_id() {
     use crate::language::workbench as words;
 
     let root = Scratch::named("search");
-    let workspaces = crate::workspace::WorkspaceStore::default();
+    let workspaces = crate::session::WorkspaceStore::default();
     let some = workspaces.admit("Some Agent".into(), IntakeChannel::Mcp);
     for unnamed in ["", "   "] {
         workspaces.admit(unnamed.into(), IntakeChannel::Mcp);
@@ -1797,9 +1797,9 @@ fn the_search_finds_each_kind_by_the_words_its_row_shows_and_never_by_an_id() {
         workspaces,
         GovernanceFacade::new(None),
         ControlledBrowser::new(true, false),
-        crate::diagnostics::DiagnosticsHub::for_tests(),
+        crate::audit::diagnostics::DiagnosticsHub::for_tests(),
     )
-    .with_harnesses(crate::install::HarnessRegistry::isolated(
+    .with_harnesses(crate::host::HarnessRegistry::isolated(
         &root.join("clients"),
         &root.join("ghostlight"),
         &root.join("state"),
@@ -1880,7 +1880,7 @@ fn the_search_finds_each_kind_by_the_words_its_row_shows_and_never_by_an_id() {
     assert_eq!(setting.title, words::CONTROLS_RUNTIME_LABEL);
     assert_eq!(
         setting.detail,
-        crate::language::control::state_word(crate::browser::adapter::RuntimeControlState::Active)
+        crate::language::control::state_word(crate::chromium::RuntimeControlState::Active)
     );
     // The window opens the section that shows the setting, not Settings as it was left.
     assert_eq!(setting.view, PageAddress::SettingsBrowserWork);
@@ -1939,7 +1939,7 @@ fn the_search_finds_each_kind_by_the_words_its_row_shows_and_never_by_an_id() {
     let mut blocked = a_navigation_to("invocation_3", "example.com", 3_000);
     blocked.status = "blocked".into();
     blocked.allowed = false;
-    blocked.reason = crate::governance::ReasonCode::HostDenied;
+    blocked.reason = crate::authority::ReasonCode::HostDenied;
     let mut credential = a_navigation_to("invocation_4", "example.com", 4_000);
     credential.status = "blocked".into();
     credential.refusal_facts = Some(AuditRefusal::CredentialAuthorization);
@@ -1986,7 +1986,7 @@ fn the_search_finds_each_kind_by_the_words_its_row_shows_and_never_by_an_id() {
 fn a_change_reaches_the_live_parts_without_a_pull_and_only_once() {
     use super::parts::HintedPart;
     use super::{RuntimeSource, WorkbenchRuntimeIntent};
-    use crate::browser::adapter::{RuntimeControlIntent, RuntimeControlState};
+    use crate::chromium::{RuntimeControlIntent, RuntimeControlState};
     use crate::language::readiness::Readiness;
 
     let path = temporary_policy("hint");
@@ -1994,10 +1994,10 @@ fn a_change_reaches_the_live_parts_without_a_pull_and_only_once() {
     let projection = WorkbenchProjection::default();
     let facade = WorkbenchFacade::new(
         projection.clone(),
-        crate::workspace::WorkspaceStore::default(),
+        crate::session::WorkspaceStore::default(),
         governance.clone(),
         ControlledBrowser::new(true, false),
-        crate::diagnostics::DiagnosticsHub::for_tests(),
+        crate::audit::diagnostics::DiagnosticsHub::for_tests(),
     );
     let events = Arc::new(Events::default());
     facade.attach_events(events.clone());

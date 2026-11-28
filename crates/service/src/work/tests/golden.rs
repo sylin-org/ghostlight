@@ -10,7 +10,7 @@ use crate::language::self_check::golden::{
     check_golden, golden_text, rendered_result, REFUSAL_GOLDEN, REPEATED_FIND_GOLDEN,
     STALE_REFUSALS_GOLDEN, SUCCESS_GOLDEN,
 };
-use crate::workspace::StaleReason;
+use crate::session::StaleReason;
 
 /// A listed tab, and a click on a handle that followed its control through a re-render, rendered
 /// the way a client receives them.
@@ -275,8 +275,8 @@ fn a_stale_handle_matches_its_golden_for_each_word() {
 
 /// What a page finds when it looks again for a removed menu button of a song row: the take of
 /// the same title in the same row, which it proves or not, and the other take.
-fn row_lookup(proven: bool) -> crate::browser::adapter::StaleLookup {
-    use crate::browser::adapter::{StaleCandidate, StaleLookup};
+fn row_lookup(proven: bool) -> crate::chromium::StaleLookup {
+    use crate::chromium::{StaleCandidate, StaleLookup};
     let take = |locator: &str, nth: u32, same: bool| StaleCandidate {
         target: ObservedTarget {
             locator: locator.into(),

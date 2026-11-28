@@ -16,8 +16,8 @@ use ghostlight_relay::os::session;
 use ghostlight_relay::protocol::StartReason;
 
 use crate::cli::parse::{ServeStart, RELAUNCHED_OPTION};
-use crate::install::layout::Layout;
-use crate::install::record;
+use crate::host::layout::Layout;
+use crate::host::record;
 use crate::language::environment::SESSION_LISTENER_FAILED;
 use crate::service::{Quit, ServiceHost, StartTerms, World};
 

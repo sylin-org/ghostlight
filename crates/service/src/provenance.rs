@@ -6,7 +6,7 @@
 //! claimed: once per connection, after the service has answered the opening and, for a fresh
 //! session, `initialize`, the service reads the ancestors of the connection's peer process from
 //! the operating system and keeps the first that lies in a catalog agent's installed app
-//! ([`crate::install::apps`]), else the first that is not a wrapper. No field a client writes takes
+//! ([`crate::host::apps`]), else the first that is not a wrapper. No field a client writes takes
 //! part. It is provenance for display and history and never an input to governance. The channel
 //! is too, except that a policy's channel switch admits or refuses a request by it (ADR-0202
 //! Decision 22a).
@@ -29,8 +29,8 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::agent::Agent;
-use crate::install::apps::{is_wrapper, AppLocations, PATH_SEPARATORS};
-use crate::install::icons::IconPlaces;
+use crate::host::apps::{is_wrapper, AppLocations, PATH_SEPARATORS};
+use crate::host::icons::IconPlaces;
 use crate::intake::session::IntakeChannel;
 use ghostlight_relay::os::Ancestor;
 use serde::{Deserialize, Deserializer, Serialize};

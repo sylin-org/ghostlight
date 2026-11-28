@@ -2,10 +2,10 @@
 //! (ADR-0158).
 
 use super::*;
-use crate::browser::adapter::documents::{DocumentInventory, PhysicalDocument};
+use crate::chromium::documents::{DocumentInventory, PhysicalDocument};
 use crate::scratch::Scratch;
+use crate::session::WorkspaceId;
 use crate::workbench::WorkbenchFacade;
-use crate::workspace::WorkspaceId;
 
 pub(super) fn inventory(child_supported: bool) -> DocumentInventory {
     DocumentInventory {
@@ -172,11 +172,11 @@ fn content_and_effects_come_only_from_admitted_documents() {
         executor.workbench.clone(),
         executor.workspaces.clone(),
         executor.governance.clone(),
-        Arc::new(crate::browser::RelayBrowserPort::new(
+        Arc::new(crate::chromium::RelayBrowserPort::new(
             "test".into(),
-            crate::browser::adapter::chromium::protocol4::assets::page_assets(),
+            crate::chromium::protocol4::assets::page_assets(),
         )),
-        crate::diagnostics::DiagnosticsHub::for_tests(),
+        crate::audit::diagnostics::DiagnosticsHub::for_tests(),
     );
     let activity = facade.look().activity();
     let details = activity
@@ -738,7 +738,7 @@ fn content_and_effects_come_only_from_admitted_documents() {
     let view = image.facts["view"].as_str().unwrap();
     let mut policy: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     policy["config"].as_array_mut().unwrap().push(json!({
-        "key":crate::governance::manifest::PolicySetting::ScreenshotsEnabled.key(),"value":false,"level":"mandatory",
+        "key":crate::authority::manifest::PolicySetting::ScreenshotsEnabled.key(),"value":false,"level":"mandatory",
     }));
     fs::write(&path, serde_json::to_vec(&policy).unwrap()).unwrap();
     executor.governance.refresh_tick();
@@ -760,7 +760,7 @@ fn content_and_effects_come_only_from_admitted_documents() {
         assert_eq!(browser.calls().len(), prior, "no capture command is sent");
         assert_eq!(
             audit.0.lock().unwrap().last().unwrap().reason,
-            crate::governance::ReasonCode::ScreenshotDenied
+            crate::authority::ReasonCode::ScreenshotDenied
         );
     }
 }
@@ -771,7 +771,7 @@ fn script_ran() -> BrowserOutcome {
         tab: tab(7, "https://example.com/"),
         value: "2".into(),
         truncated: false,
-        form: crate::browser::adapter::ScriptForm::AsWritten,
+        form: crate::chromium::ScriptForm::AsWritten,
         committed_urls: vec![],
     }
 }

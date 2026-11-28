@@ -1,21 +1,21 @@
 //! Pointer, viewport, zoom, and window-geometry execution.
 
-use crate::browser::adapter::{BrowserCommand, BrowserOutcome, ClickShape};
+use crate::chromium::{BrowserCommand, BrowserOutcome, ClickShape};
 use serde_json::json;
 
-use crate::governance::Capability;
+use crate::authority::Capability;
 use crate::language::{
     outcome::{Outcome, TargetRole},
     Click, Drag, Hover, ScrollDistance, ScrollPage, SCROLL_AMOUNT_DEFAULT,
     SCROLL_DIRECTION_DEFAULT,
 };
-use crate::workspace::WorkspaceLease;
+use crate::session::WorkspaceLease;
 
 use super::{
     action_subject, observed_host, readiness, ApplicationExecutor, Clicked, Effect,
     InvocationContext, ResolvedLocation, Status, Terminal,
 };
-use crate::browser::adapter::{
+use crate::chromium::{
     PhysicalClick, PhysicalDrag, PhysicalPointClick, PhysicalPointDrag, PhysicalPointWheel,
     PhysicalScroll, PhysicalViewPoint,
 };

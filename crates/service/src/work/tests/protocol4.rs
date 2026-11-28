@@ -8,9 +8,9 @@
 use serde_json::Value;
 
 use super::*;
-use crate::browser::adapter::chromium::protocol4::fake::{FakeExtension, Reply};
-use crate::browser::adapter::chromium::protocol4::wire;
-use crate::browser::RelayBrowserPort;
+use crate::chromium::protocol4::fake::{FakeExtension, Reply};
+use crate::chromium::protocol4::wire;
+use crate::chromium::RelayBrowserPort;
 
 /// The browser identity the scripted extension announces.
 const BROWSER: &str = "browser_protocol4";
@@ -126,7 +126,7 @@ fn opened(
 ) -> (
     ApplicationExecutor,
     FakeExtension,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
 ) {
     opened_under(fault, GovernanceFacade::new(None))
 }
@@ -138,7 +138,7 @@ fn opened_under(
 ) -> (
     ApplicationExecutor,
     FakeExtension,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
 ) {
     let (executor, fake, workspace, _) = opened_audited(fault, governance);
     (executor, fake, workspace)
@@ -151,7 +151,7 @@ fn opened_audited(
 ) -> (
     ApplicationExecutor,
     FakeExtension,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
     Arc<MemoryAudit>,
 ) {
     opened_replying(
@@ -167,7 +167,7 @@ fn opened_replying(
 ) -> (
     ApplicationExecutor,
     FakeExtension,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
     Arc<MemoryAudit>,
 ) {
     let audit = Arc::new(MemoryAudit::default());
@@ -200,7 +200,7 @@ fn opened_replying(
             audit.clone(),
             WorkbenchProjection::default(),
         )),
-        crate::diagnostics::DiagnosticsHub::for_tests(),
+        crate::audit::diagnostics::DiagnosticsHub::for_tests(),
     );
     executor
         .recovery
@@ -225,7 +225,7 @@ fn opened_replying(
 
 fn execute(
     executor: &ApplicationExecutor,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
     tool: &str,
     arguments: Value,
 ) -> crate::work::result::InvocationResult {
@@ -233,7 +233,7 @@ fn execute(
 }
 
 /// The target handle of the page's one control, from an inspection.
-fn control(executor: &ApplicationExecutor, workspace: &crate::workspace::WorkspaceId) -> Value {
+fn control(executor: &ApplicationExecutor, workspace: &crate::session::WorkspaceId) -> Value {
     let inspected = execute(executor, workspace, "browser_inspect", json!({}));
     assert_eq!(inspected.status, Status::Succeeded, "{}", inspected.summary);
     inspected.facts["items"][0]["target"].clone()
@@ -964,7 +964,7 @@ fn verifying_form(verify: Value) -> Fault {
 /// The handles of the form's two controls, from an inspection.
 fn form_handles(
     executor: &ApplicationExecutor,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
 ) -> (String, String) {
     let inspected = execute(executor, workspace, "browser_inspect", json!({}));
     assert_eq!(inspected.status, Status::Succeeded, "{}", inspected.summary);

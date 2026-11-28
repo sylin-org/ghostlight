@@ -6,7 +6,7 @@ use super::*;
 fn open_page(
     executor: &ApplicationExecutor,
     browser: &FakeBrowser,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
 ) {
     browser.push(Ok(BrowserOutcome::TabOpened {
         tab: tab(7, "https://example.com/"),

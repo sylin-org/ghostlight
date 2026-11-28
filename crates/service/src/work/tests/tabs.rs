@@ -18,7 +18,7 @@ use std::sync::Arc;
 fn open_at(
     executor: &ApplicationExecutor,
     browser: &FakeBrowser,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
     tab_id: u64,
     url: &str,
 ) -> String {
@@ -39,8 +39,8 @@ fn open_at(
 /// Release a workspace and answer each release close as the person's preserve-tabs setting
 /// would, keeping the tab open. Returns the released physical ids.
 fn release_kept_open(
-    workspaces: &crate::workspace::WorkspaceStore,
-    workspace: &crate::workspace::WorkspaceId,
+    workspaces: &crate::session::WorkspaceStore,
+    workspace: &crate::session::WorkspaceId,
 ) -> Vec<u64> {
     let released = workspaces.release(workspace);
     for &physical_id in &released.physical_ids {
@@ -52,9 +52,9 @@ fn release_kept_open(
 /// Admit a later session of the client that `earlier` belongs to, the way a restarted agent or
 /// the next run of a script returns. Call it before `earlier` is released.
 fn later_session_of(
-    workspaces: &crate::workspace::WorkspaceStore,
-    earlier: &crate::workspace::WorkspaceId,
-) -> crate::workspace::WorkspaceId {
+    workspaces: &crate::session::WorkspaceStore,
+    earlier: &crate::session::WorkspaceId,
+) -> crate::session::WorkspaceId {
     let opener = workspaces.single_connection(earlier).unwrap();
     workspaces.connect(
         Arc::new(ConnectionEvidence::new(
@@ -68,11 +68,11 @@ fn later_session_of(
 /// Admit a session on `channel` whose client claimed `claim`, started by the app of the catalog
 /// agent `source`, or by a program that is no agent's app when `source` is none.
 fn session_of(
-    workspaces: &crate::workspace::WorkspaceStore,
+    workspaces: &crate::session::WorkspaceStore,
     channel: IntakeChannel,
     claim: Option<&str>,
     source: Option<&str>,
-) -> crate::workspace::WorkspaceId {
+) -> crate::session::WorkspaceId {
     let source = Source {
         agent: source.map(str::to_owned),
         image: "program.exe".into(),
@@ -108,7 +108,7 @@ fn opened_group(calls: &[BrowserCommand]) -> String {
 fn open_fresh(
     executor: &ApplicationExecutor,
     browser: &FakeBrowser,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
     tab_id: u64,
     url: &str,
 ) -> Vec<BrowserCommand> {
@@ -125,7 +125,7 @@ fn open_fresh(
 
 fn navigate(
     executor: &ApplicationExecutor,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
     url: &str,
 ) -> crate::work::result::InvocationResult {
     executor.execute(
@@ -855,7 +855,7 @@ fn a_held_tab_refuses_with_its_landings_decision() {
         let held = record_of(refused.invocation.to_string());
         assert!(!held.allowed);
         assert_eq!(held.reason, landing.reason);
-        assert_ne!(held.reason, crate::governance::ReasonCode::RuntimeHold);
+        assert_ne!(held.reason, crate::authority::ReasonCode::RuntimeHold);
         assert_eq!(held.policy_rule, landing.policy_rule);
         assert!(held.denial_id.is_some());
         assert_eq!(held.denial_id, landing.denial_id);
@@ -928,7 +928,7 @@ fn a_held_tab_refuses_with_its_landings_decision() {
         let (held, refused) = read_held();
         let current = facade.snapshot();
         let denial = current.authorize_landing(
-            crate::governance::Capability::Read,
+            crate::authority::Capability::Read,
             "https://elsewhere.test/",
         );
         assert_ne!(held.authority, landing.authority);
@@ -1077,7 +1077,7 @@ fn a_held_tab_refuses_with_its_landings_decision() {
                     .collect();
                 assert!(
                     checks.iter().any(|check| check.requirements
-                        == crate::governance::CapabilitySet::ACTION
+                        == crate::authority::CapabilitySet::ACTION
                         && check.allowed),
                     "{label}: acknowledged action landing is admitted"
                 );
@@ -1146,7 +1146,7 @@ fn a_same_document_route_keeps_handles_and_a_commit_or_new_origin_expires_them()
             tab: tab(7, "https://example.com/#settings"),
             value: "null".into(),
             truncated: false,
-            form: crate::browser::adapter::ScriptForm::AsWritten,
+            form: crate::chromium::ScriptForm::AsWritten,
             committed_urls: vec![],
         }));
         let anchored = executor.execute(
@@ -1202,7 +1202,7 @@ fn a_same_document_route_keeps_handles_and_a_commit_or_new_origin_expires_them()
             tab: tab(7, "https://example.org/"),
             value: "null".into(),
             truncated: false,
-            form: crate::browser::adapter::ScriptForm::AsWritten,
+            form: crate::chromium::ScriptForm::AsWritten,
             committed_urls: vec![],
         }));
         let moved = executor.execute(
@@ -1280,7 +1280,7 @@ fn a_same_document_route_keeps_handles_and_a_commit_or_new_origin_expires_them()
 fn open_titled(
     executor: &ApplicationExecutor,
     browser: &FakeBrowser,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
     tab_id: u64,
     url: &str,
     title: &str,
@@ -1307,14 +1307,14 @@ fn push_script(browser: &FakeBrowser, tab_id: u64, url: &str) {
         tab: tab(tab_id, url),
         value: "1".into(),
         truncated: false,
-        form: crate::browser::adapter::ScriptForm::AsWritten,
+        form: crate::chromium::ScriptForm::AsWritten,
         committed_urls: vec![],
     }));
 }
 
 fn script_without_tab(
     executor: &ApplicationExecutor,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
 ) -> crate::work::result::InvocationResult {
     executor.execute(
         workspace,
@@ -1660,7 +1660,7 @@ fn a_call_means_the_tab_it_names_or_the_sessions_only_tab() {
 fn held_tab(
     executor: &ApplicationExecutor,
     browser: &FakeBrowser,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
 ) -> (String, crate::work::result::InvocationResult) {
     let handle = open_at(executor, browser, workspace, 7, "https://example.com/");
     browser.push(Ok(BrowserOutcome::Navigated {
@@ -1797,7 +1797,7 @@ fn a_close_is_authorized_on_its_own() {
                 "https://elsewhere.test/".into(),
             ],
         }));
-        browser.push(Err(crate::browser::BrowserError::LocalInterlock(
+        browser.push(Err(crate::chromium::BrowserError::LocalInterlock(
             "preserved".into(),
         )));
         let landed = navigate(&executor, &workspace, "https://example.com/");
@@ -1896,7 +1896,7 @@ fn keep_out_policy(order: [&str; 2], admit: bool) -> serde_json::Value {
 fn find_save(
     executor: &ApplicationExecutor,
     browser: &FakeBrowser,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
     tab_id: u64,
     tab_handle: &str,
 ) -> String {
@@ -1930,7 +1930,7 @@ fn find_save(
 /// never as a missing tab, and the tab stays listed.
 #[test]
 fn a_page_that_changes_during_a_capture_is_captured_again_not_lost() {
-    use crate::browser::{BrowserDispatch, BrowserPort, BrowserSummary};
+    use crate::chromium::{BrowserDispatch, BrowserPort, BrowserSummary};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::time::Instant;
 
@@ -1938,7 +1938,7 @@ fn a_page_that_changes_during_a_capture_is_captured_again_not_lost() {
     /// sign-in redirect does.
     struct Committing {
         inner: Arc<FakeBrowser>,
-        workspaces: crate::workspace::WorkspaceStore,
+        workspaces: crate::session::WorkspaceStore,
         commits: AtomicUsize,
     }
     impl BrowserPort for Committing {

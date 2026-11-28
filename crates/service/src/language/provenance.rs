@@ -117,7 +117,7 @@ pub fn claimed_agent(reported: Option<&str>, channel: IntakeChannel) -> Option<S
         IntakeChannel::Cli => None,
         IntakeChannel::Mcp => reported
             .and_then(claimed_name)
-            .and_then(crate::install::agent_called)
+            .and_then(crate::host::agent_called)
             .map(|agent| agent.id),
     }
 }
@@ -128,7 +128,7 @@ enum Relation {
     Unseen,
     /// The source is the agent's own app.
     Own,
-    /// The catalog knows the agent runs inside the source's app ([`crate::install::runs_inside`]).
+    /// The catalog knows the agent runs inside the source's app ([`crate::host::runs_inside`]).
     Inside,
     /// The agent and the source stand apart, or the catalog does not say how they relate.
     Apart,
@@ -142,7 +142,7 @@ impl Relation {
         };
         match source.agent.as_deref() {
             Some(host) if host == agent.id => Self::Own,
-            Some(host) if crate::install::runs_inside(&agent.id, host) => Self::Inside,
+            Some(host) if crate::host::runs_inside(&agent.id, host) => Self::Inside,
             _ => Self::Apart,
         }
     }
@@ -176,7 +176,7 @@ pub fn details(attribution: &Attribution, known: Claimed<'_>) -> ConnectionDetai
     let source = attribution.source.as_ref();
     let source_agent = source
         .and_then(|source| source.agent.as_deref())
-        .and_then(crate::install::catalog_agent);
+        .and_then(crate::host::catalog_agent);
     let (agent, explanation) = match attribution.channel {
         // A command-line session is named for the agent whose app runs it, so its tabs sit in that
         // agent's group, and is "Command line" for a person's terminal (ADR-0106, amendment of
@@ -241,7 +241,7 @@ fn claimed(attribution: &Attribution, reported: Option<&str>) -> Option<Agent> {
         None => attribution
             .claimed_agent
             .as_deref()
-            .and_then(crate::install::catalog_agent),
+            .and_then(crate::host::catalog_agent),
     }
 }
 
@@ -289,7 +289,7 @@ fn source_name(source: &Source) -> String {
     source
         .agent
         .as_deref()
-        .and_then(crate::install::catalog_agent)
+        .and_then(crate::host::catalog_agent)
         .map_or_else(|| source.image.clone(), |agent| agent.name)
 }
 

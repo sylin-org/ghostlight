@@ -10,8 +10,8 @@
 //! permission explanations name a refusal's reason in words rather than as a code.
 
 use crate::audit::AuditRecord;
-use crate::governance::evidence::PermissionCheck;
-use crate::governance::{ReasonCode, MANAGED_TIER};
+use crate::authority::evidence::PermissionCheck;
+use crate::authority::{ReasonCode, MANAGED_TIER};
 use crate::intake::session::IntakeChannel;
 use crate::language::audit::AuditRefusal;
 use crate::language::channel_switch;
@@ -341,7 +341,7 @@ pub fn permission(check: &PermissionCheck, channel: IntakeChannel, tier: Option<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::governance::CapabilitySet;
+    use crate::authority::CapabilitySet;
     use crate::language::composition::CompositionProgress;
     use crate::language::field_problem::ControlRef;
     use crate::language::outcome::{ExtensionAdvice, Refusal, TargetRole};
@@ -481,7 +481,7 @@ mod tests {
     /// A durable record of one settled call, as the audit file keeps it.
     fn record(
         status: Status,
-        decision: crate::governance::Decision,
+        decision: crate::authority::Decision,
         audit: &crate::language::audit::AuditProjection,
     ) -> AuditRecord {
         AuditRecord::now(
@@ -514,9 +514,9 @@ mod tests {
             ..CompositionProgress::default()
         };
         let decision = if allowed {
-            crate::governance::Decision::permitted()
+            crate::authority::Decision::permitted()
         } else {
-            crate::governance::Decision::refused(ReasonCode::CapabilityDenied)
+            crate::authority::Decision::refused(ReasonCode::CapabilityDenied)
         };
         record(
             Status::Blocked,
@@ -531,7 +531,7 @@ mod tests {
     /// closed word (`tests/workbench-settings.test.mjs` reads "kept" and "needs_you").
     #[test]
     fn every_record_has_one_outcome_class_that_crosses_to_the_window_as_one_word() {
-        let permitted = crate::governance::Decision::permitted();
+        let permitted = crate::authority::Decision::permitted();
         let quiet = crate::language::outcome::Outcome::TabsListed { count: 0 }.audit();
         for (status, class, word) in [
             (Status::Succeeded, OutcomeClass::Succeeded, "succeeded"),
@@ -563,7 +563,7 @@ mod tests {
             (&kept, permitted, OutcomeClass::Kept, "kept"),
             (
                 &policy,
-                crate::governance::Decision::refused(ReasonCode::CapabilityDenied),
+                crate::authority::Decision::refused(ReasonCode::CapabilityDenied),
                 OutcomeClass::Refused,
                 "refused",
             ),
@@ -590,7 +590,7 @@ mod tests {
             "invocation_x",
             "workspace_x",
             "browser_read",
-            &crate::governance::GovernanceFacade::new(None).snapshot(),
+            &crate::authority::GovernanceFacade::new(None).snapshot(),
             &crate::provenance::Attribution::accepted(IntakeChannel::Mcp),
             StepReceipt {
                 parent: CompositionKind::Flow,

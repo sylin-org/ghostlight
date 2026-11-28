@@ -5,16 +5,16 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::browser::adapter::{
+use crate::chromium::{
     BrowserCommand, BrowserOutcome, PresentationActivity, PresentationKind, PresentationSignal,
 };
 use thiserror::Error;
 
-use crate::browser::{addressed_tab, BrowserError, BrowserPort};
+use crate::chromium::{addressed_tab, BrowserError, BrowserPort};
 use crate::events::DomainEvent;
 use crate::language::presentation as presentation_words;
+use crate::session::WorkspaceStore;
 use crate::sync::lock;
-use crate::workspace::WorkspaceStore;
 
 /// How long one presentation may take, including the tab lookup a protocol-4 notice needs.
 const PRESENTATION_BUDGET: Duration = Duration::from_millis(500);
@@ -330,10 +330,10 @@ pub enum PresentationError {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use crate::browser::adapter::{PresentationActivity, PresentationKind, PresentationSignal};
+    use crate::chromium::{PresentationActivity, PresentationKind, PresentationSignal};
 
+    use crate::authority::Capability;
     use crate::events::DomainEvent;
-    use crate::governance::Capability;
 
     use super::{PresentationError, PresentationPort, PresentationReactor};
 
@@ -358,7 +358,7 @@ mod tests {
     /// other's progress.
     #[test]
     fn overlapping_reads_keep_their_page_destination_and_completion_independent() {
-        use crate::browser::adapter::BrowserCommand;
+        use crate::chromium::BrowserCommand;
 
         let port = Arc::new(RecordingPort::default());
         let reactor = PresentationReactor::new(port.clone());

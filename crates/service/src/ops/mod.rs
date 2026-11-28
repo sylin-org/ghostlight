@@ -7,8 +7,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::browser::adapter::ObservedTarget;
-use crate::workspace::{bounded, TargetHandle};
+use crate::chromium::ObservedTarget;
+use crate::session::{bounded, TargetHandle};
 
 /// Maximum number of primary controls included in an arrival digest.
 pub const ARRIVAL_DIGEST_LIMIT: usize = 15;

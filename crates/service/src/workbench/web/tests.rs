@@ -20,9 +20,9 @@ use super::routes::{
     POLICY_BODY, SAME_ORIGIN_ONLY, SMALL_BODY,
 };
 use super::*;
-use crate::browser::adapter::RuntimeControlState;
-use crate::governance::GovernanceFacade;
-use crate::install::HarnessRegistry;
+use crate::authority::GovernanceFacade;
+use crate::chromium::RuntimeControlState;
+use crate::host::HarnessRegistry;
 use crate::language::coverage::{Coverage, HumanCoverage};
 use crate::language::workbench as words;
 use crate::scratch::Scratch;
@@ -290,13 +290,13 @@ impl Fixture {
         }
         let facade = WorkbenchFacade::new(
             WorkbenchProjection::default(),
-            crate::workspace::WorkspaceStore::default(),
+            crate::session::WorkspaceStore::default(),
             GovernanceFacade::owning_user_policy(policy_path),
-            Arc::new(crate::browser::RelayBrowserPort::new(
+            Arc::new(crate::chromium::RelayBrowserPort::new(
                 "epoch".into(),
-                crate::browser::adapter::chromium::protocol4::assets::page_assets(),
+                crate::chromium::protocol4::assets::page_assets(),
             )),
-            crate::diagnostics::DiagnosticsHub::birth(&root),
+            crate::audit::diagnostics::DiagnosticsHub::birth(&root),
         )
         .with_harnesses(HarnessRegistry::isolated(
             &root.join("clients"),
@@ -465,8 +465,8 @@ fn act_call(act: WebAct) -> Call {
 const UNREADABLE_PNG: &[u8] = b"\x89PNG\r\n\x1a\nzed";
 
 /// A cache under `fixture` that has found Zed's icon, `bytes`, on a Linux computer.
-fn zed_icon_cache(fixture: &Fixture, bytes: &[u8]) -> crate::install::icons::IconCache {
-    use crate::install::icons::{IconCache, IconPlaces};
+fn zed_icon_cache(fixture: &Fixture, bytes: &[u8]) -> crate::host::icons::IconCache {
+    use crate::host::icons::{IconCache, IconPlaces};
 
     let share = fixture.root.join("share");
     let entry = share.join("applications").join("dev.zed.Zed.desktop");

@@ -4,8 +4,8 @@ use serde::Serialize;
 use thiserror::Error;
 
 use super::{history, parts, WorkbenchFacade, WorkbenchIntentResult};
-use crate::governance::effective::EffectiveAuthority;
-use crate::governance::AuthoringError;
+use crate::authority::effective::EffectiveAuthority;
+use crate::authority::AuthoringError;
 use crate::sync::lock;
 
 const PREVIEW_DETAIL_LIMIT: usize = 8;
@@ -57,7 +57,7 @@ impl WorkbenchFacade {
     /// Recorded work only. This states what would have happened to actions this machine already
     /// took; it is deliberately worded as history rather than as a promise about work that has not
     /// happened yet (ADR-0122 Decision 7). Each action is replayed the way `ghostlight policy
-    /// simulate` replays an audit line ([`crate::governance::AuthoritySnapshot::replay_operation`]):
+    /// simulate` replays an audit line ([`crate::authority::AuthoritySnapshot::replay_operation`]):
     /// the channel it arrived on first, tool-specific screenshot/tab-close settings, then what it
     /// needed on the host it observed.
     pub fn preview_user_policy(&self, document: &str) -> Result<PolicyPreview, String> {

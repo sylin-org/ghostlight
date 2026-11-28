@@ -55,7 +55,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::browser::adapter::{PresentationActivity, RuntimeControlState};
+use crate::chromium::{PresentationActivity, RuntimeControlState};
 use crate::intake::desktop::TrayModel;
 use crate::intake::session::IntakeChannel;
 use serde::{Deserialize, Serialize};
@@ -63,20 +63,20 @@ use thiserror::Error;
 
 use crate::agent::image::ServedImage;
 use crate::audit::AuditRecord;
-use crate::browser::BrowserPort;
+use crate::authority::{CapabilitySet, GovernanceFacade};
+use crate::chromium::BrowserPort;
 use crate::events::DomainEvent;
-use crate::governance::{CapabilitySet, GovernanceFacade};
-use crate::install::icons::IconCache;
-use crate::install::{
+use crate::host::icons::IconCache;
+use crate::host::{
     HarnessAction, HarnessActionResult, HarnessError, HarnessRegistry, HarnessSetupResult,
     HarnessSummary,
 };
 use crate::language::outcome::Observed;
 use crate::language::readiness;
 use crate::language::workbench::{self as words, ConnectionCounts};
+use crate::session::approvals::{ApprovalBroker, ApprovalChoice, PendingApproval};
+use crate::session::WorkspaceStore;
 use crate::sync::lock;
-use crate::workspace::approvals::{ApprovalBroker, ApprovalChoice, PendingApproval};
-use crate::workspace::WorkspaceStore;
 
 const HISTORY_LIMIT: usize = 500;
 
@@ -442,7 +442,7 @@ impl WorkbenchProjection {
 pub struct WorkbenchFacade {
     projection: WorkbenchProjection,
     governance: GovernanceFacade,
-    diagnostics: Arc<crate::diagnostics::DiagnosticsHub>,
+    diagnostics: Arc<crate::audit::diagnostics::DiagnosticsHub>,
     harnesses: HarnessRegistry,
     /// The agents' own icons, once the service attaches its cache.
     icons: Arc<OnceLock<IconCache>>,
@@ -488,7 +488,7 @@ impl WorkbenchFacade {
         workspaces: WorkspaceStore,
         governance: GovernanceFacade,
         browser: Arc<dyn BrowserPort>,
-        diagnostics: Arc<crate::diagnostics::DiagnosticsHub>,
+        diagnostics: Arc<crate::audit::diagnostics::DiagnosticsHub>,
     ) -> Self {
         let web: Arc<OnceLock<WebFacts>> = Arc::default();
         let harnesses = HarnessRegistry::discover();
@@ -532,7 +532,7 @@ impl WorkbenchFacade {
     #[cfg(test)]
     pub(crate) fn with_installed_browsers(
         self,
-        candidates: Vec<crate::browser::recovery::RecoveryCandidate>,
+        candidates: Vec<crate::chromium::recovery::RecoveryCandidate>,
     ) -> Self {
         self.live.use_installed_browsers(candidates);
         self
@@ -1139,7 +1139,7 @@ pub struct HistoryItem {
     /// One bounded level of step detail; missing records stay explicit.
     pub steps: Vec<HistoryStep>,
     /// Actual authority evidence, never reconstructed using current policy.
-    pub permissions: crate::governance::evidence::PermissionTrace,
+    pub permissions: crate::authority::evidence::PermissionTrace,
     /// Language-owned explanations for the captured checks.
     pub permission_explanations: Vec<String>,
 }

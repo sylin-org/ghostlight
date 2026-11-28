@@ -10,7 +10,7 @@
 
 use ghostlight_service::cli::sign_out::listen_unless_serving;
 use ghostlight_service::cli::start::{start, ProcessLauncher, Start};
-use ghostlight_service::install::layout::Layout;
+use ghostlight_service::host::layout::Layout;
 
 fn main() -> anyhow::Result<()> {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();

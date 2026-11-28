@@ -2,8 +2,8 @@
 //! presentation failure changes nothing an agent or the audit sees.
 
 use super::*;
-use crate::browser::adapter::{PhysicalFill, PhysicalScroll};
-use crate::browser::adapter::{PresentationActivity, PresentationKind, PresentationSignal};
+use crate::chromium::{PhysicalFill, PhysicalScroll};
+use crate::chromium::{PresentationActivity, PresentationKind, PresentationSignal};
 
 #[derive(Default)]
 struct PageSignals(Mutex<Vec<PresentationSignal>>);
@@ -21,7 +21,7 @@ fn drawn_session(
 ) -> (
     ApplicationExecutor,
     Arc<FakeBrowser>,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
     Arc<PageSignals>,
     serde_json::Value,
 ) {

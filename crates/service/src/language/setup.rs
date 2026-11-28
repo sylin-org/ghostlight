@@ -44,7 +44,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::environment::{run_by_full_path, Environment, OPEN_NEW_TERMINAL};
-use crate::install::native_host::{supported_browsers, BrowserIdentity, STORE_EXTENSION_ID};
+use crate::host::native_host::{supported_browsers, BrowserIdentity, STORE_EXTENSION_ID};
 
 /// Where the Chrome Web Store lists an extension, before its id.
 const STORE_DETAIL_PAGE: &str = "https://chromewebstore.google.com/detail/ghostlight-in-browser/";

@@ -112,8 +112,8 @@ fn idling_host(name: &str, fake: &Arc<Fake>) -> Idling {
 /// nothing to another end, so the next browser start is served.
 #[test]
 fn the_idle_exit_waits_for_every_stream_and_work_and_leaves_quietly() {
-    use crate::browser::adapter::chromium::protocol4::fake::FakeExtension;
-    use crate::browser::adapter::chromium::protocol4::fake::{Reply as FakeReply, Script};
+    use crate::chromium::protocol4::fake::FakeExtension;
+    use crate::chromium::protocol4::fake::{Reply as FakeReply, Script};
 
     // A browser that answers every request with an empty tab list.
     let listing = || -> Script {

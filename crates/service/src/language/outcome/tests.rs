@@ -9,7 +9,7 @@ use super::{
     TargetNoun, TargetRole, WorkspaceReason, HUMAN_PAUSE_DIRECTIVE, HUMAN_STOP_DIRECTIVE,
     REPEAT_IN_A_MOMENT, SCRIPT_EXCEPTION_MAX_CHARS, SCRIPT_THREW_CODE, TARGET_LABEL_MAX_CHARS,
 };
-use crate::governance::ReasonCode;
+use crate::authority::ReasonCode;
 use crate::intake::session::IntakeChannel;
 use crate::language::area::{LeftOut, LeftOutKey};
 use crate::language::audit::AuditRefusal;
@@ -18,7 +18,7 @@ use crate::language::field_problem::ControlRef;
 use crate::language::page_refusal::{PageGesture, PageRefusal};
 use crate::language::wait::Finding;
 use crate::language::WaitCondition;
-use crate::workspace::StaleReason;
+use crate::session::StaleReason;
 
 /// Contract with the collectors that read the audit file: every field an audit line's
 /// `observed` can carry is documented in docs/guides/siem-integration.md, the guide a person

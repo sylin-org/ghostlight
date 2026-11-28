@@ -5,9 +5,9 @@
 //! the next launch will install again. Every sentence is in [`crate::language::deployment`]; this
 //! module chooses which to print and where.
 
-use crate::install::deployment::{self, InstallOutcome, Mode, Request, ServiceDidNotStart};
-use crate::install::layout::Layout;
-use crate::install::reconcile::ReconcileReport;
+use crate::host::deployment::{self, InstallOutcome, Mode, Request, ServiceDidNotStart};
+use crate::host::layout::Layout;
+use crate::host::reconcile::ReconcileReport;
 use crate::language::deployment::{self as words, Placed};
 use crate::language::environment;
 use crate::language::workbench as workbench_words;
@@ -161,7 +161,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::install::deployment::{InstallPlan, Swap};
+    use crate::host::deployment::{InstallPlan, Swap};
 
     fn plan(mode: Mode, layout: &Layout) -> InstallPlan {
         InstallPlan {
@@ -229,7 +229,7 @@ mod tests {
             }
         }
         {
-            use crate::install::deployment::{StrayKind, StrayProcess};
+            use crate::host::deployment::{StrayKind, StrayProcess};
 
             let layout = Layout::new("home");
             let image = layout.bin().join("ghostlight-mcp-connector");
@@ -256,7 +256,7 @@ mod tests {
             assert!(lines.iter().all(|line| !line.text.contains("serves")));
         }
         {
-            use crate::install::deployment::EdgeReplacement;
+            use crate::host::deployment::EdgeReplacement;
 
             let layout = Layout::new("home");
             let outcome = |edge_replaced: Option<EdgeReplacement>| InstallOutcome {
@@ -286,8 +286,8 @@ mod tests {
             );
         }
         {
-            use crate::install::container::AppContainer;
-            use crate::install::reconcile::UnchangedEntry;
+            use crate::host::container::AppContainer;
+            use crate::host::reconcile::UnchangedEntry;
 
             let layout = Layout::new("home");
             let report = ReconcileReport {

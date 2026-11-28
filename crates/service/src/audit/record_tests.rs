@@ -80,7 +80,7 @@ fn permitted(
     requirements: CapabilitySet,
     url: &str,
 ) -> (AuthoritySnapshot, Decision, evidence::PermissionTrace) {
-    let snapshot = crate::governance::GovernanceFacade::new(None)
+    let snapshot = crate::authority::GovernanceFacade::new(None)
         .snapshot()
         .as_ref()
         .clone();
@@ -128,7 +128,7 @@ fn click_refused_by_policy() -> AuditRecord {
         r#"{"schema":4,"name":"research","version":"1","grants":[{"id":"reading","hosts":{"allow":["example.com"]},"allowed":["read"]}]}"#,
     )
     .unwrap();
-    let snapshot = crate::governance::GovernanceFacade::new(Some(policy.to_path_buf())).snapshot();
+    let snapshot = crate::authority::GovernanceFacade::new(Some(policy.to_path_buf())).snapshot();
     drop(policy);
     let (decision, check) =
         snapshot.authorize_with_evidence(CapabilitySet::ACTION, Some("https://example.com/"));
@@ -144,7 +144,7 @@ fn click_refused_by_policy() -> AuditRecord {
         "blocked",
         "none",
         &crate::language::outcome::Refusal::AuthorityBlocked {
-            code: crate::governance::ReasonCode::CapabilityDenied,
+            code: crate::authority::ReasonCode::CapabilityDenied,
             host: Some("example.com".into()),
             origin: None,
         }
@@ -243,11 +243,11 @@ fn flow_ran() -> Vec<AuditRecord> {
 /// The line of a flow step that never started, written under an organization's signed policy, so
 /// it carries the policy's publish sequence.
 fn step_not_started() -> AuditRecord {
-    use crate::governance::managed::ManagedPaths;
+    use crate::authority::managed::ManagedPaths;
     use crate::language::history::{CompositionKind, StepReceipt};
 
     let root = crate::scratch::Scratch::named("audit-golden-managed");
-    let snapshot = crate::governance::GovernanceFacade::with_managed_paths(
+    let snapshot = crate::authority::GovernanceFacade::with_managed_paths(
         None,
         ManagedPaths::signed(
             &root,
@@ -340,13 +340,13 @@ fn a_line_an_earlier_build_wrote_still_reads_without_writing_back_what_it_retire
     assert_eq!(projection.audit_health().unreadable_entries, 0);
     let history = crate::workbench::WorkbenchFacade::new(
         projection,
-        crate::workspace::WorkspaceStore::default(),
-        crate::governance::GovernanceFacade::new(None),
-        std::sync::Arc::new(crate::browser::RelayBrowserPort::new(
+        crate::session::WorkspaceStore::default(),
+        crate::authority::GovernanceFacade::new(None),
+        std::sync::Arc::new(crate::chromium::RelayBrowserPort::new(
             "audit-record-test".into(),
-            crate::browser::adapter::chromium::protocol4::assets::page_assets(),
+            crate::chromium::protocol4::assets::page_assets(),
         )),
-        crate::diagnostics::DiagnosticsHub::for_tests(),
+        crate::audit::diagnostics::DiagnosticsHub::for_tests(),
     )
     .look()
     .activity()

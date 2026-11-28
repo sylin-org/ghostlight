@@ -11,19 +11,19 @@ use ghostlight_relay::endpoint::{Connection, Listener};
 use ghostlight_relay::protocol::{Control, Reply, Role, StartReason};
 use serde_json::Value;
 
-use crate::browser::{BrowserPort, RelayBrowserPort};
-use crate::diagnostics::DiagnosticsHub;
-use crate::governance::GovernanceFacade;
-use crate::install;
+use crate::audit::diagnostics::DiagnosticsHub;
+use crate::authority::GovernanceFacade;
+use crate::chromium::{BrowserPort, RelayBrowserPort};
+use crate::host;
 use crate::intake::desktop::ShellView;
 use crate::intake::listener::{self, control, Judgement};
 use crate::intake::mcp::failure_templates;
 use crate::language::intake::OpeningRefusal;
 use crate::provenance::SourceReader;
+use crate::session::WorkspaceStore;
 use crate::work::ApplicationExecutor;
 use crate::workbench::web::WorkbenchServer;
 use crate::workbench::WorkbenchFacade;
-use crate::workspace::WorkspaceStore;
 
 use super::admission::{self, Capacity, QueueBudget};
 use super::idle::Streams;
@@ -62,7 +62,7 @@ pub(super) struct ServiceContext {
     /// The open streams of every role, which the idle exit counts.
     pub(super) streams: Arc<Streams>,
     /// Where the installation keeps its files.
-    pub(super) layout: install::layout::Layout,
+    pub(super) layout: host::layout::Layout,
     /// How each accepted `mcp` stream's source is read from its peer process.
     pub(super) sources: SourceReader,
     /// Every live MCP connection, and which offers each agent the tools.
@@ -162,8 +162,8 @@ fn serve_connection(connection: Connection, judgement: Judgement, context: &Arc<
                     };
                     if let Err(error) = serve_mcp(connection, context, &opening) {
                         context.diagnostics.sink().emit(
-                        crate::diagnostics::sink::event::HARNESS_DETACHED,
-                        crate::diagnostics::sink::Level::Warn,
+                        crate::audit::diagnostics::sink::event::HARNESS_DETACHED,
+                        crate::audit::diagnostics::sink::Level::Warn,
                         None,
                         &format!("the session ended after an invalid or interrupted exchange: {error}"),
                     );

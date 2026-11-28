@@ -21,19 +21,19 @@ use super::{
     BrowserInstanceSummary, DiagnosticItem, HistoryItem, Look, OperationSummary, ReadinessSummary,
     ServiceSummary, SessionSummary, WorkbenchChange, WorkbenchEvent,
 };
-use crate::browser::adapter::{RuntimeControlIntent, RuntimeControlState};
-use crate::diagnostics::DiagnosticsReport;
-use crate::governance::effective::{
+use crate::audit::diagnostics::DiagnosticsReport;
+use crate::authority::effective::{
     EffectiveAuthority, LayerKind, OrganizationIdentity, PolicyChip,
 };
-use crate::governance::manifest::PolicySetting;
-use crate::governance::{offers, ManagedPolicyPassport};
-use crate::install::{HarnessActionResult, HarnessState, HarnessSummary};
+use crate::authority::manifest::PolicySetting;
+use crate::authority::{offers, ManagedPolicyPassport};
+use crate::chromium::{RuntimeControlIntent, RuntimeControlState};
+use crate::host::{HarnessActionResult, HarnessState, HarnessSummary};
 use crate::language::audit_health::AuditHealth;
 use crate::language::coverage::HumanCoverage;
 use crate::language::policy as policy_words;
 use crate::language::workbench::{self as words, ConnectionCounts};
-use crate::workspace::approvals::PendingApproval;
+use crate::session::approvals::PendingApproval;
 
 /// The environment variable that names the user's home directory.
 #[cfg(windows)]
@@ -246,8 +246,8 @@ pub(crate) fn in_use(harness: &HarnessSummary, sessions: &[SessionSummary]) -> b
 
 /// Whether `session` may run on the host the roster row `harness` sets up. A connection
 /// Ghostlight saw start inside an app its agent is known to run inside
-/// ([`crate::install::runs_inside`]), such as Cline in Visual Studio Code, runs on the hosts
-/// inside that app only ([`crate::install::host_runs_inside`]). A session none of whose
+/// ([`crate::host::runs_inside`]), such as Cline in Visual Studio Code, runs on the hosts
+/// inside that app only ([`crate::host::host_runs_inside`]). A session none of whose
 /// connections says so, one seen from the agent's own app or from no app at all, may run on any
 /// host of its agent (ADR-0203 Decision 9).
 fn runs_on(session: &SessionSummary, harness: &HarnessSummary) -> bool {
@@ -256,9 +256,9 @@ fn runs_on(session: &SessionSummary, harness: &HarnessSummary) -> bool {
         .iter()
         .filter_map(|connection| connection.source_agent.as_ref())
         .map(|app| app.id.as_str())
-        .filter(|app| crate::install::runs_inside(&session.agent.id, app))
+        .filter(|app| crate::host::runs_inside(&session.agent.id, app))
         .peekable();
-    apps.peek().is_none() || apps.any(|app| crate::install::host_runs_inside(&harness.id, app))
+    apps.peek().is_none() || apps.any(|app| crate::host::host_runs_inside(&harness.id, app))
 }
 
 /// Whether `session` is a session of the agent `harness` sets up: both carry the same catalog id.
@@ -831,7 +831,10 @@ impl Projection {
 
     /// The process-diagnostics state, with its folder shown relative to the user's home.
     #[must_use]
-    pub fn diagnostics_report(&self, report: &crate::diagnostics::DiagnosticsReport) -> Value {
+    pub fn diagnostics_report(
+        &self,
+        report: &crate::audit::diagnostics::DiagnosticsReport,
+    ) -> Value {
         let mut value = to_value(report);
         if let Some(directory) = value.get_mut("directory") {
             self.rewrite_path(directory);

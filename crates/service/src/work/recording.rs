@@ -1,6 +1,6 @@
 //! Governed recording lifecycle, export, and delivery execution.
 
-use crate::browser::adapter::{
+use crate::chromium::{
     BrowserCommand, BrowserOutcome, EncodedRecording, PhysicalRecordingSummary, RecordingDelivery,
     RecordingDestination, RecordingState, RecordingStopReason, RECORDING_LOCAL_MAX_BYTES,
     RECORDING_TRANSFER_MAX_BYTES,
@@ -8,14 +8,14 @@ use crate::browser::adapter::{
 use crate::intake::session::ServiceContent;
 use serde_json::{json, Value};
 
-use crate::browser::BrowserError;
-use crate::governance::{Capability, CapabilitySet, Decision};
+use crate::authority::{Capability, CapabilitySet, Decision};
+use crate::chromium::BrowserError;
 use crate::language::document_refusal::DocumentCause;
 use crate::language::{
     outcome::{Outcome, Refusal, SavedTo},
     Record, RecordAction,
 };
-use crate::workspace::{HeldRecording, WorkspaceLease};
+use crate::session::{HeldRecording, WorkspaceLease};
 
 use super::{
     bounded, observed_host, readiness, ApplicationExecutor, Effect, InvocationContext, Readiness,
@@ -148,7 +148,7 @@ impl ApplicationExecutor {
         &self,
         context: &InvocationContext<'_>,
         decision: Decision,
-        selected: &crate::workspace::SelectedTab,
+        selected: &crate::session::SelectedTab,
     ) -> Option<Terminal> {
         let held = self.workspaces.recording(context.workspace)?;
         let status = self.dispatch(
@@ -207,7 +207,7 @@ impl ApplicationExecutor {
         &self,
         context: &InvocationContext<'_>,
         decision: Decision,
-        selected: &crate::workspace::SelectedTab,
+        selected: &crate::session::SelectedTab,
         summary: &PhysicalRecordingSummary,
         existing: bool,
     ) -> Terminal {

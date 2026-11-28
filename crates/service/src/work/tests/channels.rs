@@ -4,7 +4,7 @@
 use std::fs;
 
 use super::*;
-use crate::governance::ReasonCode;
+use crate::authority::ReasonCode;
 use crate::intake::session::SessionMarker;
 use crate::language::audit::AuditRefusal;
 use crate::language::outcome::{PolicyAuthor, Refusal};
@@ -21,7 +21,7 @@ fn mcp_off() -> (Scratch, GovernanceFacade) {
         &path,
         all_open_policy_with(&format!(
             r#"[{{"key":"{}","value":false,"level":"mandatory"}}]"#,
-            crate::governance::manifest::PolicySetting::McpChannelEnabled.key()
+            crate::authority::manifest::PolicySetting::McpChannelEnabled.key()
         )),
     )
     .unwrap();

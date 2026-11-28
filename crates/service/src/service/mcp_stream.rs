@@ -13,9 +13,9 @@ use ghostlight_relay::endpoint::Connection;
 use ghostlight_relay::protocol::{self, GoodbyeReason, McpFrame};
 use serde_json::Value;
 
-use crate::browser::transport::{SocketReader, SocketWriter};
-use crate::browser::BrowserPort;
-use crate::governance::AuthoritySnapshot;
+use crate::authority::AuthoritySnapshot;
+use crate::chromium::transport::{SocketReader, SocketWriter};
+use crate::chromium::BrowserPort;
 use crate::intake::listener;
 use crate::intake::mcp::{McpSession, OwnedTab, ResumeState, Seating, Step, OLDEST_REVISION};
 use crate::intake::session::{
@@ -25,9 +25,9 @@ use crate::language::catalog_for;
 use crate::language::intake::OpeningRefusal;
 use crate::language::outcome::CancelCause;
 use crate::provenance::{Attribution, ConnectionEvidence};
+use crate::session::{UrlDigest, WorkspaceId, WorkspaceStore};
 use crate::sync::lock;
 use crate::work::{Admission, PreparedInvocation};
-use crate::workspace::{UrlDigest, WorkspaceId, WorkspaceStore};
 
 use super::admission::{Refused, SessionQueue};
 use super::connections::ServiceContext;
@@ -74,8 +74,8 @@ pub(super) fn serve_mcp(
     let resumed = requested.resume.as_deref().map(|token| {
         ResumeState::decode(token).unwrap_or_else(|error| {
             context.diagnostics.sink().emit(
-                crate::diagnostics::sink::event::HARNESS_ATTACHED,
-                crate::diagnostics::sink::Level::Warn,
+                crate::audit::diagnostics::sink::event::HARNESS_ATTACHED,
+                crate::audit::diagnostics::sink::Level::Warn,
                 None,
                 &format!(
                     "{error}; the session resumes at MCP revision {OLDEST_REVISION} with no tab"
@@ -527,8 +527,8 @@ impl LiveSession {
             .workspaces
             .connect(connection.clone(), accepted.marker.clone());
         context.diagnostics.sink().emit(
-            crate::diagnostics::sink::event::HARNESS_ATTACHED,
-            crate::diagnostics::sink::Level::Info,
+            crate::audit::diagnostics::sink::event::HARNESS_ATTACHED,
+            crate::audit::diagnostics::sink::Level::Info,
             None,
             &attached(connection.attribution()),
         );
@@ -716,8 +716,8 @@ impl LiveSession {
             context.quit.release_on_close(&self.workspace);
         }
         context.diagnostics.sink().emit(
-            crate::diagnostics::sink::event::HARNESS_DETACHED,
-            crate::diagnostics::sink::Level::Info,
+            crate::audit::diagnostics::sink::event::HARNESS_DETACHED,
+            crate::audit::diagnostics::sink::Level::Info,
             None,
             self.connection
                 .attribution()

@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::browser::adapter::{
+use crate::chromium::{
     BrowserCommand, BrowserOutcome, BrowserReadiness, CaptureScope, EncodedRecording,
     ObservedTarget, PhysicalActionSubject, PhysicalRecordingSummary, PhysicalTab,
     RecordingDelivery, RecordingDestination, RecordingState, RecordingStopReason,
@@ -35,20 +35,20 @@ use crate::browser::adapter::{
 use crate::intake::session::ServiceContent;
 use serde_json::json;
 
-use crate::browser::recovery::RecoveryCandidate;
-use crate::browser::testing::{summary, FakeBrowser, FAKE_BROWSER};
+use crate::chromium::recovery::RecoveryCandidate;
+use crate::chromium::testing::{summary, FakeBrowser, FAKE_BROWSER};
 use crate::intake::session::IntakeChannel;
 use crate::scratch::Scratch;
 
 use crate::audit::AuditRecord;
 use crate::audit::AuditSink;
-use crate::governance::GovernanceFacade;
-use crate::install::browser_package::BrowserPackage;
-use crate::install::native_host::NativeHostState;
+use crate::authority::GovernanceFacade;
+use crate::host::browser_package::BrowserPackage;
+use crate::host::native_host::NativeHostState;
 use crate::language::outcome::ExtensionAdvice;
 use crate::presentation::{PresentationError, PresentationPort, PresentationReactor};
+use crate::session::{StaleReason, WorkspaceStore};
 use crate::workbench::WorkbenchProjection;
-use crate::workspace::{StaleReason, WorkspaceStore};
 
 use super::{
     routing_refusal, ApplicationExecutor, BrowserError, BrowserPort, CancellationToken, Effect,
@@ -69,7 +69,7 @@ impl PresentationPort for NoPresentation {
     fn present(
         &self,
         _workspace: &str,
-        _signal: crate::browser::adapter::PresentationSignal,
+        _signal: crate::chromium::PresentationSignal,
     ) -> Result<(), PresentationError> {
         Ok(())
     }
@@ -106,7 +106,7 @@ fn fixture_with_governance(
     ApplicationExecutor,
     Arc<FakeBrowser>,
     WorkspaceStore,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
     Arc<MemoryAudit>,
 ) {
     let browser = Arc::new(FakeBrowser::default());
@@ -122,7 +122,7 @@ fn executor_on(
     browser: Arc<dyn BrowserPort>,
 ) -> (
     ApplicationExecutor,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
     Arc<MemoryAudit>,
 ) {
     let workspace = workspaces.admit("test".into(), IntakeChannel::Mcp);
@@ -137,7 +137,7 @@ fn executor_on(
             audit.clone(),
             WorkbenchProjection::default(),
         )),
-        crate::diagnostics::DiagnosticsHub::for_tests(),
+        crate::audit::diagnostics::DiagnosticsHub::for_tests(),
     );
     executor
         .recovery
@@ -157,7 +157,7 @@ fn fixture() -> (
     ApplicationExecutor,
     Arc<FakeBrowser>,
     WorkspaceStore,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
     Arc<MemoryAudit>,
 ) {
     fixture_with_governance(GovernanceFacade::new(None))
@@ -165,10 +165,10 @@ fn fixture() -> (
 
 /// Let `workspace` hold the recording the fake browser's recording replies describe, as a
 /// start would have left it.
-fn holding_recording(executor: &ApplicationExecutor, workspace: &crate::workspace::WorkspaceId) {
+fn holding_recording(executor: &ApplicationExecutor, workspace: &crate::session::WorkspaceId) {
     executor.workspaces.hold_recording(
         workspace,
-        crate::browser::testing::FAKE_BROWSER,
+        crate::chromium::testing::FAKE_BROWSER,
         "recording_1",
     );
 }

@@ -267,7 +267,7 @@ mod tests {
     use super::*;
     use crate::intake::session::IntakeChannel;
     use crate::provenance::ConnectionEvidence;
-    use crate::workspace::WorkspaceStore;
+    use crate::session::WorkspaceStore;
     use serde_json::json;
 
     /// A call to an ordinary tool, or to an independent one, under a fresh id, from its own

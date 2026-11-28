@@ -1,7 +1,7 @@
 //! The words that say where an agent's icon came from: the Integrations pane's line under an
 //! agent's own icon, and what `ghostlight doctor` reports for every agent.
 
-use crate::install::icons::{AgentIcon, IconSourceKind};
+use crate::host::icons::{AgentIcon, IconSourceKind};
 
 /// The doctor's line when no agent's own icon was found.
 pub const NO_ICON_LINE: &str = "Agent icons: none found -- every agent shows its monogram";
@@ -59,7 +59,7 @@ pub fn doctor_lines(agents: &[AgentIcon]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::install::icons::FoundIcon;
+    use crate::host::icons::FoundIcon;
 
     fn agent(agent_id: &'static str, name: &'static str, found: Option<FoundIcon>) -> AgentIcon {
         AgentIcon {

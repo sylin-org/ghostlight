@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use serde_json::{json, Value};
 
-use crate::governance::Decision;
+use crate::authority::Decision;
 use crate::language::composition::{CompositionProgress, StepCause, StepCounts, StepIssue};
 use crate::language::coverage::{qualify, Coverage, COVERAGE_FACT};
 use crate::language::history::OutcomeClass;

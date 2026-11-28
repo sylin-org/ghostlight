@@ -43,14 +43,14 @@ use super::{
     ReadinessSummary, RuntimeSource, ServiceSummary, SessionSummary, WebFacts, WorkbenchChange,
     WorkbenchError, WorkbenchProjection, WorkbenchTrayPort,
 };
-use crate::browser::adapter::RuntimeControlState;
-use crate::browser::recovery::BrowserRecovery;
-use crate::browser::BrowserPort;
-use crate::diagnostics::{DiagnosticsHub, DiagnosticsReport};
-use crate::governance::effective::PolicyChip;
-use crate::governance::manifest::BrowserStartup;
-use crate::governance::{AuthoritySnapshot, GovernanceDiagnostics, GovernanceFacade};
-use crate::install::{HarnessRegistry, HarnessSummary};
+use crate::audit::diagnostics::{DiagnosticsHub, DiagnosticsReport};
+use crate::authority::effective::PolicyChip;
+use crate::authority::manifest::BrowserStartup;
+use crate::authority::{AuthoritySnapshot, GovernanceDiagnostics, GovernanceFacade};
+use crate::chromium::recovery::BrowserRecovery;
+use crate::chromium::BrowserPort;
+use crate::chromium::RuntimeControlState;
+use crate::host::{HarnessRegistry, HarnessSummary};
 use crate::intake::desktop::TrayModel;
 use crate::intake::session::IntakeChannel;
 use crate::language::audit_health::AuditHealth;
@@ -58,9 +58,9 @@ use crate::language::readiness;
 use crate::language::setup::{SetupAction, SetupView};
 use crate::language::workbench::{self as words, ConnectionCounts};
 use crate::provenance::ConnectionDetails;
+use crate::session::approvals::{ApprovalBroker, PendingApproval};
+use crate::session::WorkspaceStore;
 use crate::sync::lock;
-use crate::workspace::approvals::{ApprovalBroker, PendingApproval};
-use crate::workspace::WorkspaceStore;
 
 /// What one look at the service says, gathered once so every part built from it agrees.
 pub(super) struct Gathered {
@@ -810,7 +810,7 @@ impl Live {
     #[cfg(test)]
     pub fn use_installed_browsers(
         &self,
-        candidates: Vec<crate::browser::recovery::RecoveryCandidate>,
+        candidates: Vec<crate::chromium::recovery::RecoveryCandidate>,
     ) {
         let mut starts = lock(&self.starts);
         starts.recovery.set_test_candidates(candidates);

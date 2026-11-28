@@ -1,15 +1,15 @@
 //! Reading, inspection, discovery, and screenshot execution.
 
-use crate::browser::adapter::{BrowserCommand, BrowserOutcome, TreeNode};
+use crate::chromium::{BrowserCommand, BrowserOutcome, TreeNode};
 use crate::intake::session::ServiceContent;
 use serde_json::{json, Value};
 
-use crate::governance::Capability;
+use crate::authority::Capability;
 use crate::language::outcome::{CaptureKind, Outcome, Refusal, TargetNoun};
 use crate::language::{
     Find, InspectPage, InspectScope, ReadMode, ReadPage, DEFAULT_DOCUMENT_DEPTH,
 };
-use crate::workspace::{SnapshotScope, WorkspaceLease};
+use crate::session::{SnapshotScope, WorkspaceLease};
 
 use super::item::control_item;
 use super::{
@@ -69,7 +69,7 @@ impl ApplicationExecutor {
                         let mut facts = json!({
                             "tab": selected.handle.as_str(),
                             "url": url,
-                            "title": bounded(&title, crate::workspace::TAB_TITLE_CHARS),
+                            "title": bounded(&title, crate::session::TAB_TITLE_CHARS),
                             "text": bounded(&text, max_chars),
                             "truncated": is_truncated,
                             "document_generation": selected.generation,
@@ -431,9 +431,7 @@ impl ApplicationExecutor {
                 height,
                 viewport,
             }) if tab_id == selected.physical_id => {
-                if data.len()
-                    > crate::browser::adapter::chromium::protocol4::geometry::MAX_BASE64_CHARS
-                {
+                if data.len() > crate::chromium::protocol4::geometry::MAX_BASE64_CHARS {
                     return self.failed(
                         context,
                         decision,

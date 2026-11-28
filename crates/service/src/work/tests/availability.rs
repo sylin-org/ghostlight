@@ -10,12 +10,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::Instant;
 
-use crate::browser::adapter::chromium::protocol4::assets::page_assets;
-use crate::browser::adapter::chromium::protocol4::fake::{FakeExtension, Reply};
+use crate::chromium::protocol4::assets::page_assets;
+use crate::chromium::protocol4::fake::{FakeExtension, Reply};
 
 use super::protocol4::ordinary;
 use super::*;
-use crate::browser::{
+use crate::chromium::{
     BrowserPort, BrowserSummary, HeartbeatSettings, RelayBrowserPort, RELAY_RETURN_WINDOW,
     RETURN_GRACE,
 };
@@ -85,7 +85,7 @@ impl BrowserPort for ArrivesWhenAwaited {
         &self,
         browser: &str,
         command: BrowserCommand,
-        dispatch: crate::browser::BrowserDispatch<'_>,
+        dispatch: crate::chromium::BrowserDispatch<'_>,
     ) -> Result<BrowserOutcome, BrowserError> {
         self.inner.call_guarded(browser, command, dispatch)
     }
@@ -109,7 +109,7 @@ impl BrowserPort for ArrivesWhenAwaited {
         browser: &str,
         until: Instant,
         cancelled: &std::sync::atomic::AtomicBool,
-    ) -> crate::browser::Availability {
+    ) -> crate::chromium::Availability {
         self.arrive();
         self.inner.await_available(browser, until, cancelled)
     }
@@ -118,7 +118,7 @@ impl BrowserPort for ArrivesWhenAwaited {
         browser: &str,
         until: Instant,
         cancelled: &std::sync::atomic::AtomicBool,
-    ) -> crate::browser::Availability {
+    ) -> crate::chromium::Availability {
         self.arrive();
         self.inner.await_returning(browser, until, cancelled)
     }
@@ -138,7 +138,7 @@ impl BrowserPort for ArrivesWhenAwaited {
     }
     fn publish_control_state(
         &self,
-        state: crate::browser::adapter::RuntimeControlState,
+        state: crate::chromium::RuntimeControlState,
     ) -> Result<(), BrowserError> {
         self.inner.publish_control_state(state)
     }
@@ -155,7 +155,7 @@ fn relay_fixture(
 ) -> (
     ApplicationExecutor,
     WorkspaceStore,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
 ) {
     let workspaces = WorkspaceStore::default();
     let workspace = workspaces.admit("test".into(), IntakeChannel::Mcp);
@@ -170,7 +170,7 @@ fn relay_fixture(
             audit,
             WorkbenchProjection::default(),
         )),
-        crate::diagnostics::DiagnosticsHub::for_tests(),
+        crate::audit::diagnostics::DiagnosticsHub::for_tests(),
     );
     executor
         .recovery
@@ -200,7 +200,7 @@ fn manual_startup() -> (GovernanceFacade, Scratch) {
 
 fn list_tabs(
     executor: &ApplicationExecutor,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
 ) -> crate::work::result::InvocationResult {
     executor.execute(
         workspace,
@@ -213,7 +213,7 @@ fn list_tabs(
 /// A navigation with the default deadline, from a session that works in no browser yet.
 fn navigate(
     executor: &ApplicationExecutor,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
 ) -> crate::work::result::InvocationResult {
     executor.execute(
         workspace,
@@ -226,7 +226,7 @@ fn navigate(
 /// A navigation bounded by `timeout_ms`, from a session that works in no browser yet.
 fn navigate_for(
     executor: &ApplicationExecutor,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
     timeout_ms: u64,
 ) -> crate::work::result::InvocationResult {
     executor.execute(
@@ -239,7 +239,7 @@ fn navigate_for(
 
 /// Bind one tab of `browser` to the session, as its first open would, so the session works in
 /// that browser and its calls cross to it.
-fn bind_tab(workspaces: &WorkspaceStore, workspace: &crate::workspace::WorkspaceId, browser: &str) {
+fn bind_tab(workspaces: &WorkspaceStore, workspace: &crate::session::WorkspaceId, browser: &str) {
     workspaces
         .acquire(workspace)
         .unwrap()
@@ -308,7 +308,7 @@ fn closed_session_browser(
 ) -> (
     ApplicationExecutor,
     Arc<FakeBrowser>,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
     Arc<AtomicUsize>,
 ) {
     let (mut executor, browser, workspaces, workspace, _) = fixture_with_governance(governance);
@@ -328,7 +328,7 @@ fn closed_session_browser(
 
 fn navigate_within_a_second(
     executor: &ApplicationExecutor,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
 ) -> crate::work::result::InvocationResult {
     navigate_for(executor, workspace, 1000)
 }
@@ -484,7 +484,7 @@ fn a_session_browser_that_left_is_waited_for_or_started_again_only_when_known() 
             browser.connect(vec![summary("browser_other_profile", true)]);
         });
     let log = Scratch::new();
-    executor.diagnostics = crate::diagnostics::DiagnosticsHub::for_tests_in(log.path());
+    executor.diagnostics = crate::audit::diagnostics::DiagnosticsHub::for_tests_in(log.path());
     browser.push(opened_tab(7, "https://example.com/"));
     let moved = navigate_within_a_second(&executor, &workspace);
     assert_eq!(moved.status, Status::Succeeded, "{}", moved.summary);
@@ -504,7 +504,7 @@ fn a_session_browser_that_left_is_waited_for_or_started_again_only_when_known() 
         .collect();
     let line = logged
         .lines()
-        .find(|line| line.contains(crate::diagnostics::SESSION_BROWSER_MOVED))
+        .find(|line| line.contains(crate::audit::diagnostics::SESSION_BROWSER_MOVED))
         .expect("the process log records the move");
     assert!(
         line.contains("left browser_chrome, not connected, for browser_other_profile"),
@@ -774,9 +774,9 @@ fn manual_refusal(
     let scratch = crate::scratch::Scratch::new();
     let record = scratch.path().join("setup.json");
     if setup_complete {
-        crate::install::setup_state::record_if_absent(
+        crate::host::setup_state::record_if_absent(
             &record,
-            &crate::install::setup_state::SetupRecord {
+            &crate::host::setup_state::SetupRecord {
                 first_request_ms: 1,
             },
         )
@@ -805,9 +805,9 @@ fn launch_without_adapter(
     let scratch = crate::scratch::Scratch::new();
     let record = scratch.path().join("setup.json");
     if setup_complete {
-        crate::install::setup_state::record_if_absent(
+        crate::host::setup_state::record_if_absent(
             &record,
-            &crate::install::setup_state::SetupRecord {
+            &crate::host::setup_state::SetupRecord {
                 first_request_ms: 1,
             },
         )

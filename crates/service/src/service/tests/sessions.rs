@@ -346,7 +346,7 @@ fn a_resumed_session_keeps_the_toolset_role_its_client_saw_and_a_holder_lists_ag
 
 /// The digest a resume token carries for a tab last known at `url`.
 fn digest_of(url: &str) -> Option<String> {
-    Some(crate::workspace::UrlDigest::of(url).as_str().to_owned())
+    Some(crate::session::UrlDigest::of(url).as_str().to_owned())
 }
 
 /// The resume token that restores exactly `owned`: the first of `earlier`, the tokens read on
@@ -698,7 +698,7 @@ fn a_client_that_goes_away_badly_still_releases_its_session() {
 /// a policy change changes the catalog it was given, including one an earlier service gave.
 #[test]
 fn the_session_watch_tells_the_client_only_when_a_policy_change_changes_the_catalog() {
-    use crate::governance::GovernanceFacade;
+    use crate::authority::GovernanceFacade;
 
     use crate::service::mcp_stream::AdvertisedCatalog;
 

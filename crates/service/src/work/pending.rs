@@ -11,11 +11,11 @@
 
 use serde_json::json;
 
-use crate::browser::adapter::{BrowserCommand, BrowserOutcome};
-use crate::browser::BrowserError;
-use crate::governance::Decision;
+use crate::authority::Decision;
+use crate::chromium::BrowserError;
+use crate::chromium::{BrowserCommand, BrowserOutcome};
 use crate::language::Operation;
-use crate::workspace::{BindingState, TabHandle, TabRequest, WorkspaceLease};
+use crate::session::{BindingState, TabHandle, TabRequest, WorkspaceLease};
 
 use super::{operation_tab, operation_target, ApplicationExecutor, InvocationContext, Terminal};
 

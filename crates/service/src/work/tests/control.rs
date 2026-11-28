@@ -3,9 +3,9 @@
 
 use super::*;
 
-use crate::browser::adapter::{PhysicalTypeFocused, PhysicalWait};
-use crate::browser::{BrowserDispatch, BrowserPort, BrowserSummary};
-use crate::governance::{CapabilitySet, ReasonCode};
+use crate::authority::{CapabilitySet, ReasonCode};
+use crate::chromium::{BrowserDispatch, BrowserPort, BrowserSummary};
+use crate::chromium::{PhysicalTypeFocused, PhysicalWait};
 use crate::workbench::{
     PageAddress, WorkbenchNotification, WorkbenchPresentationError, WorkbenchPresentationPort,
 };
@@ -92,7 +92,7 @@ fn session_with_a_tab(
 ) -> (
     ApplicationExecutor,
     Arc<FakeBrowser>,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
     Arc<MemoryAudit>,
 ) {
     let (mut executor, browser, _, workspace, audit) = fixture();
@@ -312,7 +312,7 @@ fn a_persons_control_stops_the_next_effect_and_never_rewrites_a_sent_one() {
                 tab: tab(7, "https://example.com/"),
                 value: "1".into(),
                 truncated: false,
-                form: crate::browser::adapter::ScriptForm::AsWritten,
+                form: crate::chromium::ScriptForm::AsWritten,
                 committed_urls: vec![],
             })
         });

@@ -10,7 +10,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use crate::install::record;
+use crate::host::record;
 
 /// Whether the latch at `path` is set.
 #[must_use]

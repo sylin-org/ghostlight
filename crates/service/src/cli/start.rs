@@ -1,6 +1,6 @@
 //! The entry rule performed: what `main` does before it dispatches a command.
 //!
-//! [`start`] gathers the facts [`crate::install::entry::decide`] needs from the Ghostlight home,
+//! [`start`] gathers the facts [`crate::host::entry::decide`] needs from the Ghostlight home,
 //! asks it, and carries the answer out through a [`Launcher`]: run here, forward to the installed
 //! service, hand the edge's own verbs to the installed edge, install from a carrier package
 //! first, name the way back when a development build's executable is gone, or refuse to serve
@@ -16,10 +16,10 @@ use anyhow::Result;
 use ghostlight_relay::os::session;
 
 use crate::cli::parse::{self, LaunchMode};
-use crate::install::deployment::DevelopmentExecutableMissing;
-use crate::install::entry::{self, canonical_path, Entry, Facts, Role};
-use crate::install::layout::Layout;
-use crate::install::record::{self, Channel, InstallRecord, Standing};
+use crate::host::deployment::DevelopmentExecutableMissing;
+use crate::host::entry::{self, canonical_path, Entry, Facts, Role};
+use crate::host::layout::Layout;
+use crate::host::record::{self, Channel, InstallRecord, Standing};
 
 /// Exit code of a forwarded process that ended without one (killed by a signal).
 const EXIT_WITHOUT_CODE: i32 = 1;
@@ -56,7 +56,7 @@ impl Launcher for ProcessLauncher {
     }
 
     fn install(&self, layout: &Layout) -> Result<()> {
-        crate::install::deployment::install_carrier(layout)
+        crate::host::deployment::install_carrier(layout)
     }
 }
 

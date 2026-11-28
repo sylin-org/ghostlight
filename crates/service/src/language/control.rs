@@ -12,7 +12,7 @@
 //! every adapter that connects later, so a confirmation neither claims nor denies that a browser
 //! received it (ADR-0187 Decision 4, ADR-0196).
 
-use crate::browser::adapter::RuntimeControlState;
+use crate::chromium::RuntimeControlState;
 
 /// The act that pauses agents' browser work.
 pub const PAUSE: &str = "Pause agents";

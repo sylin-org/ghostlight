@@ -2,7 +2,7 @@
 //!
 //! Every catalog agent has one address, [`ICON_DIRECTORY`]`/<agent id>`, and the service decides
 //! what it answers there, in the owner's order: the installed app's own icon when the cache
-//! ([`crate::install::icons`]) holds one, else the agent's packaged monogram tile. A curated vendor
+//! ([`crate::host::icons`]) holds one, else the agent's packaged monogram tile. A curated vendor
 //! mark, once one is packaged, takes its place between the two; none is packaged today.
 //!
 //! An app's icon is served as a finished tile ([`tile`]): the icon on the ground the service chose
@@ -26,7 +26,7 @@ mod tile;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use crate::install::icons::{sha256_hex, version_of, CachedIcon, FoundIcon, IconCache, IconKind};
+use crate::host::icons::{sha256_hex, version_of, CachedIcon, FoundIcon, IconCache, IconKind};
 use crate::language::agent_icon::icon_from;
 
 /// The media type of a packaged monogram tile.
@@ -195,7 +195,7 @@ impl ServedImage {
 /// tile was served before, until the next look drops it.
 #[must_use]
 pub fn served(agent_id: &str, cache: Option<&IconCache>) -> Option<ServedImage> {
-    let monogram = crate::install::monogram_of(agent_id)?;
+    let monogram = crate::host::monogram_of(agent_id)?;
     Some(match AgentImage::best(agent_id, monogram, cache) {
         AgentImage::AppIcon { image, .. } => ServedImage::clone(&image),
         AgentImage::Monogram(monogram) => ServedImage::monogram(monogram),
@@ -205,7 +205,7 @@ pub fn served(agent_id: &str, cache: Option<&IconCache>) -> Option<ServedImage> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::install::icons::IconPlaces;
+    use crate::host::icons::IconPlaces;
     use crate::scratch::Scratch;
 
     /// The bytes of a cached icon that starts like a PNG and cannot be decoded.
@@ -381,7 +381,7 @@ mod tests {
                 }
                 let bytes = std::fs::read(&path).unwrap();
                 assert!(
-                    crate::install::monograms()
+                    crate::host::monograms()
                         .iter()
                         .any(|monogram| monogram.bytes() == bytes.as_slice()),
                     "no agent wears {}",

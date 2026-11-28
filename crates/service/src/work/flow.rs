@@ -7,7 +7,7 @@ use serde_json::{json, Map, Value};
 use crate::language::composition::StepCause;
 use crate::language::history::{CompositionKind, StepReceipt};
 use crate::language::{decode_flow_step, DecodedCall, OnError, Operation, RunFlow, PREV_STEP_REF};
-use crate::workspace::{TabHandle, WorkspaceLease};
+use crate::session::{TabHandle, WorkspaceLease};
 
 use super::result::{Readiness, UnexecutedStatus};
 use super::{ApplicationExecutor, Effect, InvocationContext, Status, Terminal};

@@ -37,7 +37,7 @@ use super::connections::ServiceContext;
 use super::hint;
 use super::lifetime::QUIT_GRACE;
 use super::presence::{Presence, Shown};
-use crate::browser::transport::{SocketReader, SocketWriter};
+use crate::chromium::transport::{SocketReader, SocketWriter};
 use crate::intake::desktop::{
     ActOutcome, DesktopFrame, NativeAct, ShellView, TrayItemId, TrayModel, UnavailableReason,
 };
@@ -650,8 +650,8 @@ fn explain_close(context: &ServiceContext, shell: &Attached) {
         Ok(true) => shell.notice(TRAY_HINT_TITLE, TRAY_HINT_BODY),
         Ok(false) => {}
         Err(error) => context.diagnostics.sink().emit(
-            crate::diagnostics::sink::event::PROCESS_FAILED,
-            crate::diagnostics::sink::Level::Warn,
+            crate::audit::diagnostics::sink::event::PROCESS_FAILED,
+            crate::audit::diagnostics::sink::Level::Warn,
             None,
             &format!("the tray hint marker could not be written: {error}"),
         ),

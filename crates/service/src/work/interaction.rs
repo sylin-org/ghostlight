@@ -2,18 +2,18 @@
 
 use serde_json::json;
 
-use crate::browser::adapter::{
+use crate::chromium::{
     BrowserCommand, BrowserOutcome, DiagnosticDetail, DiagnosticEntry, DiagnosticSource,
 };
 
-use crate::governance::Capability;
+use crate::authority::Capability;
 use crate::language::outcome::{DialogKind, Outcome, PromptField, Refusal};
 use crate::language::{self, Diagnose, DialogAction, HandleDialog};
-use crate::workspace::WorkspaceLease;
+use crate::session::WorkspaceLease;
 
 use super::result::Effect;
 use super::{observed_host, readiness, ApplicationExecutor, InvocationContext, Terminal};
-use crate::browser::adapter::PhysicalDiagnosticsRead;
+use crate::chromium::PhysicalDiagnosticsRead;
 
 impl ApplicationExecutor {
     /// Keep the workspace's record of a tab's dialog in line with what the browser just said,

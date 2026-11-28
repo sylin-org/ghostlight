@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use ghostlight_relay::protocol::StartReason;
 
-use crate::install::layout::Layout;
+use crate::host::layout::Layout;
 use crate::language::workbench::WindowReason;
 use crate::service::presence::{self, LaunchRefusal};
 
@@ -238,9 +238,9 @@ pub fn reach_service(starter: &dyn Starter) -> anyhow::Result<()> {
 }
 
 /// Run local policy governance inspection commands.
-pub fn run_policy(command: &crate::governance::inspection::Command) -> anyhow::Result<()> {
+pub fn run_policy(command: &crate::authority::inspection::Command) -> anyhow::Result<()> {
     let mut out = std::io::stdout().lock();
-    crate::governance::inspection::run(command, &mut out)
+    crate::authority::inspection::run(command, &mut out)
 }
 
 /// Wait until a service answers a readiness control opening.

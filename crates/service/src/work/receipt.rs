@@ -75,14 +75,14 @@ impl ApplicationExecutor {
         let effect = terminal.result.effect.stored_name();
         self.diagnostics.sink().emit(
             if terminal.result.status == Status::Failed {
-                crate::diagnostics::sink::event::OPERATION_FAILED
+                crate::audit::diagnostics::sink::event::OPERATION_FAILED
             } else {
-                crate::diagnostics::sink::event::OPERATION_COMPLETED
+                crate::audit::diagnostics::sink::event::OPERATION_COMPLETED
             },
             if terminal.result.status == Status::Failed {
-                crate::diagnostics::sink::Level::Warn
+                crate::audit::diagnostics::sink::Level::Warn
             } else {
-                crate::diagnostics::sink::Level::Info
+                crate::audit::diagnostics::sink::Level::Info
             },
             Some(terminal.result.invocation.as_str()),
             &operation_line(

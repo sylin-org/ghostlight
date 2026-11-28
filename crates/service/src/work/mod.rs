@@ -38,7 +38,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use crate::browser::adapter::{
+use crate::chromium::{
     BrowserCommand, BrowserOutcome, BrowserReadiness, ObservedTarget, PhysicalActionSubject,
     PhysicalFile, PhysicalPoint, PhysicalTab, PresentationActivity, StaleLookup,
 };
@@ -47,19 +47,19 @@ use base64::Engine;
 use serde_json::{json, Value};
 use url::Url;
 
-use crate::browser::recovery::{BrowserRecovery, RecoveryDecision, RecoveryFailure};
-use crate::browser::{
+use crate::chromium::recovery::{BrowserRecovery, RecoveryDecision, RecoveryFailure};
+use crate::chromium::{
     addressed_tab, choose_browser, Availability, BrowserError, BrowserPort, RETURN_GRACE,
 };
 use crate::events::{DenialPresentation, DomainEvent};
 
 use crate::audit::AuditRecord;
-use crate::browser::adapter::{PhysicalSemantic, PhysicalWait};
-use crate::governance::manifest::BrowserStartup;
-use crate::governance::{
+use crate::authority::manifest::BrowserStartup;
+use crate::authority::{
     AuthoritySnapshot, Capability, CapabilitySet, Decision, GovernanceFacade, Publication,
     ReasonCode,
 };
+use crate::chromium::{PhysicalSemantic, PhysicalWait};
 use crate::language::{
     self,
     audit::AuditProjection,
@@ -77,11 +77,11 @@ use crate::language::{
 };
 use crate::presentation::PresentationReactor;
 use crate::provenance::ConnectionEvidence;
-use crate::workbench::WorkbenchProjection;
-use crate::workspace::{
+use crate::session::{
     bounded, ApprovalBroker, SelectedTab, SelectedTarget, SelectedView, StaleReason,
     StaleTargetContext, TabHold, WorkspaceError, WorkspaceId, WorkspaceLease, WorkspaceStore,
 };
+use crate::workbench::WorkbenchProjection;
 use findings::{Findings, Frame, FrameFindings, StaleOffer};
 use item::candidate_item;
 use result::{Effect, InvocationResult, Readiness, Status};
@@ -244,7 +244,7 @@ pub struct ApplicationExecutor {
     presentation: PresentationReactor,
     workbench: WorkbenchProjection,
     audit: Arc<crate::audit::AuditRecorder>,
-    diagnostics: Arc<crate::diagnostics::DiagnosticsHub>,
+    diagnostics: Arc<crate::audit::diagnostics::DiagnosticsHub>,
     approvals: Arc<ApprovalBroker>,
     /// Whether any browser profile on this computer holds the Ghostlight extension. It is asked
     /// only while setup is incomplete and a refusal is about to send the person to a browser.
@@ -257,11 +257,9 @@ type ExtensionProbe = Arc<dyn Fn() -> bool + Send + Sync>;
 /// Whether any installed browser has the Ghostlight extension in some profile (a local,
 /// read-only scan that writes and sends nothing).
 fn extension_in_a_browser_profile() -> bool {
-    crate::install::browser_profiles::scan(
-        &crate::install::native_host::NativeHostRegistry::discover(),
-    )
-    .iter()
-    .any(|browser| !browser.scan.with_extension.is_empty())
+    crate::host::browser_profiles::scan(&crate::host::native_host::NativeHostRegistry::discover())
+        .iter()
+        .any(|browser| !browser.scan.with_extension.is_empty())
 }
 
 impl ApplicationExecutor {
@@ -274,7 +272,7 @@ impl ApplicationExecutor {
         presentation: PresentationReactor,
         workbench: WorkbenchProjection,
         audit: Arc<crate::audit::AuditRecorder>,
-        diagnostics: Arc<crate::diagnostics::DiagnosticsHub>,
+        diagnostics: Arc<crate::audit::diagnostics::DiagnosticsHub>,
     ) -> Self {
         let recovery = BrowserRecovery::discover(governance.clone(), Arc::clone(&browser));
         Self {
@@ -1258,7 +1256,7 @@ impl ApplicationExecutor {
         let outcome = self.browser.call_guarded(
             browser,
             command,
-            crate::browser::BrowserDispatch {
+            crate::chromium::BrowserDispatch {
                 deadline,
                 cancelled,
                 admit: &|| {
@@ -1442,7 +1440,7 @@ impl ApplicationExecutor {
         context: &InvocationContext<'_>,
         physical_id: u64,
         locator: &str,
-        click: Option<crate::browser::adapter::ClickShape>,
+        click: Option<crate::chromium::ClickShape>,
     ) {
         self.emit(DomainEvent::TargetIndicated {
             invocation: context.invocation.into(),
@@ -2085,7 +2083,7 @@ fn landed(tab: &PhysicalTab) -> Observed {
 
 /// The host of a landed URL, as policy matches it, and never anything after it.
 fn observed_host(url: &str) -> Option<String> {
-    crate::governance::host_pattern::url_host(&Url::parse(url).ok()?)
+    crate::authority::host_pattern::url_host(&Url::parse(url).ok()?)
 }
 
 /// The scheme, host and port of a URL as the caller wrote them, and never anything after.

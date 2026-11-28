@@ -12,12 +12,12 @@ use std::time::{Duration, Instant};
 
 use ghostlight_relay::protocol::{GoodbyeReason, QuitReason};
 
-use crate::browser::{BrowserPort, RelayBrowserPort};
-use crate::diagnostics::DiagnosticsHub;
+use crate::audit::diagnostics::DiagnosticsHub;
+use crate::chromium::{BrowserPort, RelayBrowserPort};
 use crate::language::outcome::{CancelCause, QuitCause};
+use crate::session::{ReleasedTabs, WorkspaceId, WorkspaceStore};
 use crate::sync::lock;
 use crate::workbench::WorkbenchQuitPort;
-use crate::workspace::{ReleasedTabs, WorkspaceId, WorkspaceStore};
 
 use super::lifetime::{Drain, END_LIMIT, QUIT_GRACE};
 use super::mcp_stream::McpWire;
@@ -79,8 +79,8 @@ impl Quit {
         if reason == QuitReason::Quit {
             if let Err(error) = latch::set(&self.latch) {
                 self.diagnostics.sink().emit(
-                    crate::diagnostics::sink::event::PROCESS_FAILED,
-                    crate::diagnostics::sink::Level::Error,
+                    crate::audit::diagnostics::sink::event::PROCESS_FAILED,
+                    crate::audit::diagnostics::sink::Level::Error,
                     None,
                     &format!("the quit latch could not be written: {error}"),
                 );
@@ -92,8 +92,8 @@ impl Quit {
         self.end_on_thread("ghostlight-quit-drain", "the quit drain", move || {
             let drained = drain.wait_idle(grace);
             diagnostics.sink().emit(
-                crate::diagnostics::sink::event::PROCESS_EXITED,
-                crate::diagnostics::sink::Level::Info,
+                crate::audit::diagnostics::sink::event::PROCESS_EXITED,
+                crate::audit::diagnostics::sink::Level::Info,
                 None,
                 &format!(
                     "quit: reason={} drained={drained} in_flight={}",
@@ -132,8 +132,8 @@ impl Quit {
         });
         if spawned.is_err() {
             self.diagnostics.sink().emit(
-                crate::diagnostics::sink::event::PROCESS_FAILED,
-                crate::diagnostics::sink::Level::Error,
+                crate::audit::diagnostics::sink::event::PROCESS_FAILED,
+                crate::audit::diagnostics::sink::Level::Error,
                 None,
                 &format!("{what} could not start"),
             );
@@ -152,8 +152,8 @@ impl Quit {
         self.farewell.shells.close();
         self.farewell.forget_every_session();
         self.diagnostics.sink().emit(
-            crate::diagnostics::sink::event::IDLE_EXIT,
-            crate::diagnostics::sink::Level::Info,
+            crate::audit::diagnostics::sink::event::IDLE_EXIT,
+            crate::audit::diagnostics::sink::Level::Info,
             None,
             &format!("no stream of any role for {} s", idle.as_secs()),
         );

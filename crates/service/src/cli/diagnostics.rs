@@ -4,7 +4,7 @@
 //! Everything here reads local files or actuates the marker; nothing demand-starts the
 //! service, following the doctor rule.
 
-use crate::diagnostics::sink::{
+use crate::audit::diagnostics::sink::{
     marker_path, prune_directory, resolve, set_marker, Activation, Component, Record, EDGE_LOGS,
     ENV_DIR,
 };
@@ -181,7 +181,7 @@ fn target_directory(home: &std::path::Path, activation: &Activation) -> PathBuf 
     activation
         .directory()
         .map(Path::to_path_buf)
-        .unwrap_or_else(|| crate::diagnostics::sink::default_directory(home))
+        .unwrap_or_else(|| crate::audit::diagnostics::sink::default_directory(home))
 }
 
 fn report(activation: &Activation, marker: &std::path::Path) {
@@ -257,7 +257,7 @@ fn run_show(
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         // Only diagnostics logs, never audit.jsonl or anything else sharing the folder.
-        if crate::diagnostics::sink::parse_log_name(&name).is_none() {
+        if crate::audit::diagnostics::sink::parse_log_name(&name).is_none() {
             continue;
         }
         let content = match std::fs::read_to_string(entry.path()) {

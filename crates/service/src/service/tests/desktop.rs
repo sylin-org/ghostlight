@@ -184,9 +184,9 @@ fn in_background<T: Send + 'static>(
 /// attached starts one that shows the window at the address asked.
 #[test]
 fn a_persons_request_for_the_window_shows_it_at_setup_until_setup_is_complete() {
-    use crate::browser::adapter::BrowserEvent;
-    use crate::browser::BrowserEventSink;
-    use crate::install::setup_state::{self, SetupRecord};
+    use crate::chromium::BrowserEvent;
+    use crate::chromium::BrowserEventSink;
+    use crate::host::setup_state::{self, SetupRecord};
     use crate::workbench::setup::SetupProgress;
 
     {
@@ -303,7 +303,7 @@ fn a_persons_request_for_the_window_shows_it_at_setup_until_setup_is_complete() 
 /// tooltip that says so until the window is asked for again (ADR-0203 Decision 12.7).
 #[test]
 fn the_status_names_the_window_by_what_the_shell_last_reported() {
-    use crate::install::setup_state::{self, SetupRecord};
+    use crate::host::setup_state::{self, SetupRecord};
     use crate::intake::desktop::UnavailableReason;
     use crate::language::workbench::{self as words, WindowReason};
     use crate::workbench::setup::SetupProgress;

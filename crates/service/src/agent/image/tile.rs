@@ -24,7 +24,7 @@
 
 use std::io::Cursor;
 
-use crate::install::icons::IconKind;
+use crate::host::icons::IconKind;
 
 /// The dark ground: a dark gray, which reads as a tile on the window's near-black.
 const DARK_GROUND: [u8; 3] = [0x3a, 0x3a, 0x41];

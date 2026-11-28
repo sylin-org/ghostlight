@@ -7,7 +7,7 @@
 use std::io;
 use std::path::Path;
 
-use crate::install::record;
+use crate::host::record;
 
 /// Record the first close at `marker`, and say whether this is the first.
 ///

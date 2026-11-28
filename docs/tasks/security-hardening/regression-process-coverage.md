@@ -77,7 +77,7 @@ These executor tests live in
 | Corrupt/oversized lines do not hide valid neighboring receipts; writing again does not imply historical gaps were recovered. | `audit::tests::actual_file_repair_keeps_good_history_and_reports_torn_and_missing_entries`; `oversized_history_does_not_hide_the_following_receipt`; bundled UI recovery-gap and unreadable-entry notices. |
 | Concurrent failures share bounded, content-free recovery state. | `audit::tests::cold_failure_and_concurrent_receipts_share_one_recovery_state`; `recovery_markers_and_health_round_trip_without_payloads`; process gap records exclude host content. |
 
-Storage tests live in [`audit.rs`](../../../crates/service/src/audit.rs) and
+Storage tests live in [`audit/mod.rs`](../../../crates/service/src/audit/mod.rs) and
 [`work/tests/audit_health.rs`](../../../crates/service/src/work/tests/audit_health.rs).
 
 ## H8: continuity under bounded pressure
@@ -103,7 +103,7 @@ The deterministic admission tests `duplicates_keep_the_original_token_and_queued
 `bursts_are_fifo_and_full_work_preserves_controls_and_another_session`, and
 `memory_and_connection_reservations_release_on_every_exit` live in
 [`service/admission.rs`](../../../crates/service/src/service/admission.rs).
-[`bridge/transport.rs`](../../../crates/service/src/browser/transport.rs) covers fixed incomplete-frame
+[`chromium/transport.rs`](../../../crates/service/src/chromium/transport.rs) covers fixed incomplete-frame
 clocks, buffered partial frames, writer deadline/close independence, stalled delivery, and idle
 shutdown. The bundled workbench browser journey proves waiting stays beneath running work and the
 same invocation promotes without a duplicate row; it does not simulate operating-system load.

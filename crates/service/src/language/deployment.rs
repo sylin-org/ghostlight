@@ -12,18 +12,16 @@
 use std::io;
 use std::path::Path;
 
-use crate::install::browser_package::BrowserPackage;
-use crate::install::command_path::{CommandPathReport, CommandPathState, OwnedEntry};
-use crate::install::container::{
-    checking_command, finishing_command, removing_command, AppContainer,
-};
-use crate::install::deployment::{EdgeReplacement, RESTORE_OPTION};
-use crate::install::desktop_entry::{DesktopIntegrationReport, DesktopIntegrationState};
-use crate::install::layout::Layout;
-use crate::install::native_host::{supported_browsers, BrowserRegistration, NativeHostState};
-use crate::install::record::InstallRecord;
-use crate::install::user_assets::UserAssetState;
-use crate::install::{
+use crate::host::browser_package::BrowserPackage;
+use crate::host::command_path::{CommandPathReport, CommandPathState, OwnedEntry};
+use crate::host::container::{checking_command, finishing_command, removing_command, AppContainer};
+use crate::host::deployment::{EdgeReplacement, RESTORE_OPTION};
+use crate::host::desktop_entry::{DesktopIntegrationReport, DesktopIntegrationState};
+use crate::host::layout::Layout;
+use crate::host::native_host::{supported_browsers, BrowserRegistration, NativeHostState};
+use crate::host::record::InstallRecord;
+use crate::host::user_assets::UserAssetState;
+use crate::host::{
     Attention, HarnessState, LauncherPin, NpmLauncher, ALL_CLIENTS_OPTION, FIRST_LAUNCHER_MAJOR,
 };
 

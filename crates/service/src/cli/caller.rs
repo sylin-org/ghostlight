@@ -6,8 +6,8 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
-use crate::install::apps::AppLocations;
-use crate::install::icons::IconPlaces;
+use crate::host::apps::AppLocations;
+use crate::host::icons::IconPlaces;
 use crate::intake::session::SessionMarker;
 use ghostlight_relay::home::{EDGE_EXECUTABLE_NAME, SERVICE_EXECUTABLE_NAME};
 use sysinfo::{get_current_pid, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};

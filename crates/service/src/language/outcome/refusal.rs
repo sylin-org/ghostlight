@@ -10,14 +10,14 @@ use super::{
     Outcome, HUMAN_PAUSE_DIRECTIVE, HUMAN_STOP_DIRECTIVE, OPEN_FIRST_TAB, READ_DIALOG_FIRST,
     SUMMARY_MAX_CHARS,
 };
-use crate::governance::ReasonCode;
+use crate::authority::ReasonCode;
 use crate::intake::session::IntakeChannel;
 use crate::language::document_refusal::{self, DocumentCause};
 use crate::language::field_problem::{self, ControlRef, RejectedField};
 use crate::language::page_refusal::{self, PageGesture, PageRefusal};
 use crate::language::phrase::one_line_bounded;
 use crate::language::{adapter, channel_switch, deployment, setup};
-use crate::workspace::WorkspaceError;
+use crate::session::WorkspaceError;
 
 /// Why Ghostlight's own control page is refused, after the address that was asked for.
 ///

@@ -2,22 +2,22 @@
 
 use std::time::{Duration, Instant};
 
-use crate::browser::adapter::{
+use crate::authority::Decision;
+use crate::chromium::BrowserError;
+use crate::chromium::{
     BrowserCommand, BrowserOutcome, FieldNow, ObservedTarget, PhysicalActionSubject, PhysicalField,
     PhysicalValue, ScriptForm,
 };
-use crate::browser::BrowserError;
-use crate::governance::Decision;
 use serde_json::{json, Value};
 
-use crate::governance::Capability;
+use crate::authority::Capability;
 use crate::language::{
     field_echo::{self, HeldField},
     field_problem::{self, ControlRef, FieldProblem, RejectedControl, RejectedField},
     outcome::{EmptyObject, FileProblem, Outcome, Refusal, TargetRole},
     FillForm, PageCondition, PressKey, RunScript, TypeText, UploadFiles, Wait, WaitCondition,
 };
-use crate::workspace::{SelectedTab, WorkspaceError, WorkspaceLease};
+use crate::session::{SelectedTab, WorkspaceError, WorkspaceLease};
 
 use super::result::Readiness;
 use super::{
@@ -25,8 +25,8 @@ use super::{
     observed_host, readiness, ApplicationExecutor, Effect, InvocationContext, ResolvedLocation,
     Shape, Status, Terminal, SELECTOR_MATCH_MAX,
 };
-use crate::browser::adapter::PhysicalFile;
-use crate::browser::adapter::{
+use crate::chromium::PhysicalFile;
+use crate::chromium::{
     PhysicalFill, PhysicalPointDrop, PhysicalPressKey, PhysicalSemantic, PhysicalTypeFocused,
     PhysicalTypeText, PhysicalViewPoint, PhysicalWait,
 };
@@ -42,7 +42,7 @@ struct Measured {
     satisfied: bool,
     elapsed_ms: u64,
     /// The page's readiness when the wait ended.
-    readiness: crate::browser::adapter::BrowserReadiness,
+    readiness: crate::chromium::BrowserReadiness,
     /// Matched target handle for a satisfied selector wait.
     target: Option<String>,
 }
@@ -691,9 +691,9 @@ impl ApplicationExecutor {
                     for stroke in &strokes {
                         if context.cancellation.is_cancelled() {
                             let error = if completed == 0 {
-                                crate::browser::BrowserError::CancelledBeforeDispatch
+                                crate::chromium::BrowserError::CancelledBeforeDispatch
                             } else {
-                                crate::browser::BrowserError::CancelledAfterDispatch
+                                crate::chromium::BrowserError::CancelledAfterDispatch
                             };
                             return self.browser_failure(
                                 context,
@@ -862,7 +862,7 @@ impl ApplicationExecutor {
                             return self.browser_failure(
                                 context,
                                 decision,
-                                crate::browser::BrowserError::CancelledBeforeDispatch,
+                                crate::chromium::BrowserError::CancelledBeforeDispatch,
                                 Some(selected.physical_id),
                             );
                         }
@@ -1062,7 +1062,7 @@ impl ApplicationExecutor {
         selected: &SelectedTab,
         locator: Option<String>,
         budget_ms: u64,
-    ) -> Result<Option<(bool, u64)>, crate::browser::BrowserError> {
+    ) -> Result<Option<(bool, u64)>, crate::chromium::BrowserError> {
         let budget = budget_ms.min(crate::language::settlement::MAX_WAIT_MS);
         let timeout_ms = adapter_budget_ms(
             budget,
@@ -1090,7 +1090,7 @@ impl ApplicationExecutor {
                 let _ = lease.update_readiness(&selected.handle, readiness);
                 Ok(Some((satisfied, elapsed_ms)))
             }
-            _ => Err(crate::browser::BrowserError::Protocol(
+            _ => Err(crate::chromium::BrowserError::Protocol(
                 "expected visual settlement observation".into(),
             )),
         }

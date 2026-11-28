@@ -96,7 +96,7 @@ Current source matters to the candidate ranking:
   unable to start the connector. Bluefin's Flatpak-first desktop is therefore an important
   compatibility investigation, not automatic RPM coverage. This describes Ghostlight's
   present contract, not a universal claim about every browser portal or future sandbox.
-  [Browser package detection](../../crates/service/src/install/browser_package.rs),
+  [Browser package detection](../../crates/service/src/host/browser_package.rs),
   [Bluefin application model](https://docs.projectbluefin.io/)
 - System-package runtime discovery has an exact `/usr/bin` rule. Nix store paths, Homebrew
   prefixes, and other read-only layouts require deliberate lifecycle design and testing.

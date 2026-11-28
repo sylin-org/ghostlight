@@ -14,12 +14,12 @@ use crate::cli::setup::{
 use crate::cli::status::{
     observe_runtime, render_runtime_status, runtime_document, RuntimeObservation,
 };
-use crate::install::container;
-use crate::install::deployment::{stray_processes, StrayProcess};
-use crate::install::icons::{AgentIcon, IconCache, IconPlaces};
-use crate::install::layout::Layout;
-use crate::install::native_host::NativeHostReport;
-use crate::install::record::{Channel, InstallRecord};
+use crate::host::container;
+use crate::host::deployment::{stray_processes, StrayProcess};
+use crate::host::icons::{AgentIcon, IconCache, IconPlaces};
+use crate::host::layout::Layout;
+use crate::host::native_host::NativeHostReport;
+use crate::host::record::{Channel, InstallRecord};
 use crate::language::agent_icon;
 use crate::language::deployment as deployment_words;
 use crate::language::workbench as workbench_words;
@@ -42,18 +42,18 @@ pub struct DoctorObservation {
     /// Whether the service and the edge are both there. A missing window program leaves every
     /// command working, so it does not count.
     sibling_set_ready: bool,
-    native_host: crate::install::native_host::NativeHostReport,
-    command_path: crate::install::command_path::CommandPathReport,
-    user_assets: crate::install::user_assets::UserAssetReport,
-    desktop: crate::install::desktop_entry::DesktopIntegrationReport,
-    harnesses: Vec<crate::install::HarnessSummary>,
+    native_host: crate::host::native_host::NativeHostReport,
+    command_path: crate::host::command_path::CommandPathReport,
+    user_assets: crate::host::user_assets::UserAssetReport,
+    desktop: crate::host::desktop_entry::DesktopIntegrationReport,
+    harnesses: Vec<crate::host::HarnessSummary>,
     /// Every catalog agent and the icon the service's cache holds for it. Doctor reads the cache
     /// and looks at no app.
     icons: Vec<AgentIcon>,
     runtime: RuntimeObservation,
     strays: Vec<StrayProcess>,
     readiness: Option<crate::workbench::ReadinessSummary>,
-    diagnostics: crate::diagnostics::DiagnosticsReport,
+    diagnostics: crate::audit::diagnostics::DiagnosticsReport,
 }
 
 impl DoctorObservation {
@@ -94,9 +94,9 @@ fn installed_binaries(layout: &Layout) -> Vec<(PathBuf, bool)> {
 
 /// Observe complete local system state for diagnostic reporting.
 pub fn observe_doctor() -> anyhow::Result<DoctorObservation> {
-    use crate::install::desktop_entry::DesktopIntegration;
-    use crate::install::native_host::NativeHostRegistry;
-    use crate::install::HarnessRegistry;
+    use crate::host::desktop_entry::DesktopIntegration;
+    use crate::host::native_host::NativeHostRegistry;
+    use crate::host::HarnessRegistry;
 
     let layout = Layout::current()?;
     let binaries = installed_binaries(&layout);
@@ -110,7 +110,7 @@ pub fn observe_doctor() -> anyhow::Result<DoctorObservation> {
     } else {
         None
     };
-    let diagnostics = crate::diagnostics::observe(layout.home());
+    let diagnostics = crate::audit::diagnostics::observe(layout.home());
     let strays = stray_processes(&layout, runtime.status.as_ref().map(|status| status.pid));
     Ok(DoctorObservation {
         installed: InstallRecord::read(&layout.install_record())?,
@@ -121,8 +121,8 @@ pub fn observe_doctor() -> anyhow::Result<DoctorObservation> {
         binaries,
         sibling_set_ready,
         native_host: NativeHostRegistry::discover().check()?,
-        command_path: crate::install::command_path::CommandPath::discover().check()?,
-        user_assets: crate::install::user_assets::UserAssets::discover().check()?,
+        command_path: crate::host::command_path::CommandPath::discover().check()?,
+        user_assets: crate::host::user_assets::UserAssets::discover().check()?,
         desktop: DesktopIntegration::discover().check()?,
         harnesses: HarnessRegistry::discover().summaries(),
         icons: IconCache::open(layout.icons(), IconPlaces::system(), None).agents(),
@@ -192,7 +192,7 @@ pub fn run_doctor(fix: bool, json: bool) -> anyhow::Result<()> {
     }
     print_native_host_report(&observation.native_host);
     print_command_path_report(&observation.command_path);
-    if observation.user_assets.state != crate::install::user_assets::UserAssetState::NotApplicable {
+    if observation.user_assets.state != crate::host::user_assets::UserAssetState::NotApplicable {
         println!(
             "{}",
             deployment_words::documentation_line(
@@ -343,12 +343,12 @@ mod tests {
     use super::{doctor_document, installed_binaries, readiness_line, DoctorObservation};
 
     /// An observation of a machine where the service answers and one retired connector runs.
-    fn observation(strays: Vec<crate::install::deployment::StrayProcess>) -> DoctorObservation {
-        use crate::install::browser_package::BrowserPackage;
-        use crate::install::command_path::{CommandPathReport, CommandPathState};
-        use crate::install::desktop_entry::{DesktopIntegrationReport, DesktopIntegrationState};
-        use crate::install::native_host::{BrowserRegistration, NativeHostReport, NativeHostState};
-        use crate::install::user_assets::{UserAssetReport, UserAssetState};
+    fn observation(strays: Vec<crate::host::deployment::StrayProcess>) -> DoctorObservation {
+        use crate::host::browser_package::BrowserPackage;
+        use crate::host::command_path::{CommandPathReport, CommandPathState};
+        use crate::host::desktop_entry::{DesktopIntegrationReport, DesktopIntegrationState};
+        use crate::host::native_host::{BrowserRegistration, NativeHostReport, NativeHostState};
+        use crate::host::user_assets::{UserAssetReport, UserAssetState};
 
         DoctorObservation {
             home: PathBuf::from("home"),
@@ -410,7 +410,7 @@ mod tests {
             },
             strays,
             readiness: None,
-            diagnostics: crate::diagnostics::DiagnosticsReport {
+            diagnostics: crate::audit::diagnostics::DiagnosticsReport {
                 layer: "off",
                 directory: None,
                 used_bytes: 0,
@@ -426,7 +426,7 @@ mod tests {
     #[test]
     fn doctor_names_every_state_a_person_must_act_on_in_text_and_json() {
         {
-            use crate::install::layout::{Layout, DESKTOP_EXECUTABLE_NAME};
+            use crate::host::layout::{Layout, DESKTOP_EXECUTABLE_NAME};
             use crate::scratch::Scratch;
 
             let root = Scratch::named("doctor-binaries");
@@ -447,7 +447,7 @@ mod tests {
             assert!(binaries[2].0.ends_with(DESKTOP_EXECUTABLE_NAME));
         }
         {
-            use crate::install::record::{Channel, InstallRecord};
+            use crate::host::record::{Channel, InstallRecord};
 
             let mut observed = observation(Vec::new());
             observed.binaries = vec![
@@ -503,7 +503,7 @@ mod tests {
                 .is_none());
         }
         {
-            use crate::install::container::AppContainer;
+            use crate::host::container::AppContainer;
 
             let mut observed = observation(Vec::new());
             let open = doctor_document(&observed);
@@ -535,7 +535,7 @@ mod tests {
             assert!(!lines[0].contains("Malformed"));
         }
         {
-            use crate::install::deployment::{StrayKind, StrayProcess};
+            use crate::host::deployment::{StrayKind, StrayProcess};
 
             let document = doctor_document(&observation(vec![StrayProcess {
                 pid: 99,
@@ -565,7 +565,7 @@ mod tests {
             );
         }
         {
-            use crate::install::icons::{AgentIcon, FoundIcon, IconSourceKind};
+            use crate::host::icons::{AgentIcon, FoundIcon, IconSourceKind};
 
             let mut observed = observation(Vec::new());
             observed.icons = vec![

@@ -1,7 +1,7 @@
 //! Core executor dispatch, invocation lifecycle, and error mapping tests.
 
 use super::*;
-use crate::browser::adapter::{
+use crate::chromium::{
     PhysicalClick, PhysicalFill, PhysicalPointClick, PhysicalPointDrop, PhysicalSemantic,
     PhysicalTypeFocused, PhysicalViewPoint, PhysicalWait,
 };
@@ -80,7 +80,7 @@ fn a_browser_failure_renders_its_typed_refusal_with_the_true_effect() {
 
     // error reasons stay truthful about disconnection and unknown effects.
     {
-        use crate::browser::recovery::RecoveryFailure;
+        use crate::chromium::recovery::RecoveryFailure;
         let cases: Vec<(&str, BrowserError)> = vec![
             ("before_dispatch", BrowserError::DisconnectedBeforeDispatch),
             ("not_answering", BrowserError::NotAnsweringBeforeDispatch),
@@ -155,7 +155,7 @@ fn a_browser_failure_renders_its_typed_refusal_with_the_true_effect() {
             gesture: crate::language::page_refusal::PageGesture::Other,
             snapshot: publication.snapshot(),
             publication: &publication,
-            requirements: crate::governance::CapabilitySet::READ,
+            requirements: crate::authority::CapabilitySet::READ,
             tool: "browser_read",
             deadline: std::time::Instant::now() + std::time::Duration::from_secs(1),
             deadline_adjustable: false,
@@ -165,7 +165,7 @@ fn a_browser_failure_renders_its_typed_refusal_with_the_true_effect() {
         for (name, error) in &cases {
             let refused = executor.browser_failure(
                 &context,
-                crate::governance::Decision::permitted(),
+                crate::authority::Decision::permitted(),
                 error.clone(),
                 None,
             );
@@ -292,7 +292,9 @@ fn a_browser_failure_renders_its_typed_refusal_with_the_true_effect() {
     // uncertain effect guides recovery without replay.
     {
         let (executor, browser, _, workspace, _) = fixture();
-        browser.push(Err(crate::browser::BrowserError::DisconnectedAfterDispatch));
+        browser.push(Err(
+            crate::chromium::BrowserError::DisconnectedAfterDispatch,
+        ));
         let result = executor.execute(
             &workspace,
             "browser_navigate",
@@ -580,7 +582,7 @@ fn a_capture_states_its_size_and_a_wait_how_long_it_waited() {
 fn an_empty_object_result_says_what_else_reads_as_empty() {
     // an empty object result says what else reads as empty.
     {
-        use crate::browser::adapter::ScriptForm;
+        use crate::chromium::ScriptForm;
 
         let awaited = "DOM node, a Map or a class instance";
         let unawaited = "unawaited promise, a DOM node or a Map";
@@ -2354,7 +2356,7 @@ fn the_audit_holds_no_page_caller_or_browser_text() {
             tab: tab(7, "https://example.com/"),
             value: json!({"PRIVATE_RESULT_KEY":"PRIVATE_RESULT_VALUE"}).to_string(),
             truncated: false,
-            form: crate::browser::adapter::ScriptForm::AsWritten,
+            form: crate::chromium::ScriptForm::AsWritten,
             committed_urls: vec![],
         }));
         let result = executor.execute(
@@ -2599,7 +2601,7 @@ fn a_refused_call_or_landing_changes_nothing_it_may_not() {
             &CancellationToken::default(),
         );
         let handle = opened.facts["tab"].as_str().unwrap();
-        browser.push(Err(crate::browser::BrowserError::LocalInterlock(
+        browser.push(Err(crate::chromium::BrowserError::LocalInterlock(
             "preserved".into(),
         )));
         let closed = executor.execute(
@@ -2885,7 +2887,7 @@ fn a_refused_call_or_landing_changes_nothing_it_may_not() {
                 "http://127.0.0.1/private".into(),
             ],
         }));
-        browser.push(Err(crate::browser::BrowserError::LocalInterlock(
+        browser.push(Err(crate::chromium::BrowserError::LocalInterlock(
             "preserved".into(),
         )));
         let result = executor.execute(
@@ -2959,7 +2961,7 @@ fn a_flow_follows_on_error_and_human_directives() {
 
     // a not started step carries policy seq under managed policy.
     {
-        use crate::governance::managed::ManagedPaths;
+        use crate::authority::managed::ManagedPaths;
         use crate::work::result::UnexecutedStatus;
 
         let root = Scratch::named("not-started-managed");
@@ -2994,7 +2996,7 @@ fn a_flow_follows_on_error_and_human_directives() {
         assert!(step.step.is_some_and(|step| step.preparation_failed));
         assert_eq!(step.status, UnexecutedStatus::NotStarted.stored_name());
         assert_eq!(step.effect, Effect::None.stored_name());
-        assert_eq!(step.reason, crate::governance::ReasonCode::InvalidRequest);
+        assert_eq!(step.reason, crate::authority::ReasonCode::InvalidRequest);
         assert_eq!(step.policy_seq, sequence);
         assert_eq!(records[1].tool, "browser_flow");
         assert_eq!(records[1].policy_seq, sequence);
@@ -3115,7 +3117,7 @@ fn a_flow_follows_on_error_and_human_directives() {
             tab: tab(7, "https://example.com/"),
             value: json!({"PRIVATE_PAYLOAD":"x".repeat(110_000),"limit":500}).to_string(),
             truncated: false,
-            form: crate::browser::adapter::ScriptForm::AsWritten,
+            form: crate::chromium::ScriptForm::AsWritten,
             committed_urls: vec![],
         }));
         browser.push(Ok(BrowserOutcome::Text {
@@ -3411,7 +3413,7 @@ fn one_executor_and_one_receipt_serve_every_call_and_step() {
                 .all(|record| record.authority == records[0].authority));
             assert!(records[..2]
                 .iter()
-                .all(|record| record.capabilities == crate::governance::CapabilitySet::READ));
+                .all(|record| record.capabilities == crate::authority::CapabilitySet::READ));
             assert!(!serde_json::to_string(&*records)
                 .unwrap()
                 .contains("PRIVATE_"));
@@ -4100,7 +4102,7 @@ fn a_session_holds_one_recording_and_saves_it_as_authorized() {
 fn one_open_tab() -> (
     ApplicationExecutor,
     Arc<FakeBrowser>,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
     String,
 ) {
     let (executor, browser, _, workspace, _) = fixture();
@@ -4794,7 +4796,7 @@ pub(super) fn workspace_with_a_target() -> (
     ApplicationExecutor,
     Arc<FakeBrowser>,
     WorkspaceStore,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
     String,
     String,
 ) {
@@ -4838,7 +4840,7 @@ pub(super) fn workspace_with_a_target() -> (
 fn delete_click(
     executor: &ApplicationExecutor,
     browser: &FakeBrowser,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
     tab_handle: &str,
     target: &str,
 ) -> crate::work::result::InvocationResult {
@@ -4898,7 +4900,7 @@ fn a_dialog_is_named_where_it_blocks_and_answered_as_it_asks() {
 
     // a fill whose submit raises a confirm writes no field value.
     {
-        use crate::browser::adapter::FieldNow;
+        use crate::chromium::FieldNow;
         use crate::language::outcome::DialogKind;
         let (executor, browser, workspaces, workspace, audit) = fixture();
         browser.connect(vec![summary(FAKE_BROWSER, true)]);
@@ -5214,10 +5216,9 @@ fn verdict_ask_blocks_unattended_and_succeeds_when_approved() {
             if let Some(item) = approvals.pending().into_iter().next() {
                 assert_eq!(item.host, "bank.example");
                 assert_eq!(item.tool, "browser_click");
-                assert!(approvals.resolve(
-                    item.id.as_str(),
-                    crate::workspace::ApprovalChoice::AllowOnce
-                ));
+                assert!(
+                    approvals.resolve(item.id.as_str(), crate::session::ApprovalChoice::AllowOnce)
+                );
                 break;
             }
             assert!(

@@ -421,9 +421,9 @@ enum PageWork {
 fn attach_ending_browser(
     served: &Served,
     work: PageWork,
-) -> crate::browser::adapter::chromium::protocol4::fake::FakeExtension {
-    use crate::browser::adapter::chromium::protocol4::fake::{FakeExtension, Reply as FakeReply};
-    use crate::browser::adapter::chromium::protocol4::wire::{Failure, Primitive};
+) -> crate::chromium::protocol4::fake::FakeExtension {
+    use crate::chromium::protocol4::fake::{FakeExtension, Reply as FakeReply};
+    use crate::chromium::protocol4::wire::{Failure, Primitive};
 
     /// What the returning browser answers to one primitive it is asked to run.
     fn answer(primitive: &Primitive) -> Value {
@@ -463,7 +463,7 @@ fn attach_ending_browser(
 
 /// Open an MCP session and wait until it is open, with its workspace, and return the stream
 /// and that workspace.
-fn open_session(served: &Served) -> (Connection, crate::workspace::WorkspaceId) {
+fn open_session(served: &Served) -> (Connection, crate::session::WorkspaceId) {
     let before = served.context.workspaces.ids();
     let mut socket = open_mcp(None);
     initialize(&mut socket);
@@ -486,11 +486,11 @@ fn open_session(served: &Served) -> (Connection, crate::workspace::WorkspaceId) 
 /// Bind the returning browser's tab `tab_id` at its address to `workspace` as a confirmed
 /// tab, and return its handle.
 fn bind_tab(
-    workspaces: &crate::workspace::WorkspaceStore,
-    workspace: &crate::workspace::WorkspaceId,
+    workspaces: &crate::session::WorkspaceStore,
+    workspace: &crate::session::WorkspaceId,
     tab_id: u64,
 ) -> String {
-    use crate::browser::adapter::{BrowserReadiness, PhysicalTab};
+    use crate::chromium::{BrowserReadiness, PhysicalTab};
 
     let lease = workspaces.acquire(workspace).unwrap();
     let tab = PhysicalTab {
@@ -531,16 +531,14 @@ fn handles_in(token: &ResumeState) -> Vec<String> {
 }
 
 /// Where in what an extension saw the service's goodbye came, if it came.
-fn goodbye_at(seen: &crate::browser::adapter::chromium::protocol4::fake::Seen) -> Option<usize> {
+fn goodbye_at(seen: &crate::chromium::protocol4::fake::Seen) -> Option<usize> {
     seen.frames
         .iter()
         .position(|frame| frame.get("goodbye").is_some())
 }
 
 /// The tabs a release closed, each before the browser goodbye, which has come.
-fn closed_before_goodbye(
-    browser: &crate::browser::adapter::chromium::protocol4::fake::FakeExtension,
-) -> Vec<u64> {
+fn closed_before_goodbye(browser: &crate::chromium::protocol4::fake::FakeExtension) -> Vec<u64> {
     let seen = browser.wait(|seen| goodbye_at(seen).is_some());
     let goodbye = goodbye_at(&seen).unwrap();
     let closes = requests_at(&seen, "close_tab");

@@ -13,10 +13,10 @@ use super::documents::{inventory, open, policy_file};
 use super::execution::workspace_with_a_target;
 use super::replacement::{one_same, removed};
 use super::*;
-use crate::browser::adapter::BrowserCommand;
-use crate::browser::adapter::PhysicalSemantic;
-use crate::browser::{BrowserPort, BrowserSummary};
-use crate::governance::CapabilitySet;
+use crate::authority::CapabilitySet;
+use crate::chromium::BrowserCommand;
+use crate::chromium::PhysicalSemantic;
+use crate::chromium::{BrowserPort, BrowserSummary};
 
 /// A fake browser that holds the first scoped read until the test lets it go, so a second call
 /// can run in the same workspace while the read is in flight.

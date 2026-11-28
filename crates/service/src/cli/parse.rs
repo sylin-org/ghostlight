@@ -10,8 +10,8 @@ use ghostlight_relay::route::{BROWSER_ORIGIN_PREFIX, MCP_ARGUMENT};
 use ghostlight_relay::spawn::{REASON_OPTION, SERVE_ARGUMENT};
 
 use super::{EXIT_BLOCKED, EXIT_CANCELLED, EXIT_FAILED, EXIT_SUCCEEDED, EXIT_UNKNOWN, EXIT_USAGE};
-use crate::install::deployment::{DEVELOPMENT_OPTION, PLAN_OPTION, RESTORE_OPTION};
-use crate::install::ALL_CLIENTS_OPTION;
+use crate::host::deployment::{DEVELOPMENT_OPTION, PLAN_OPTION, RESTORE_OPTION};
+use crate::host::ALL_CLIENTS_OPTION;
 
 /// Every subcommand a person is offered, in help order.
 ///
@@ -40,7 +40,7 @@ pub const VERB_SUBCOMMANDS: &[&str] = &[
 pub enum LaunchMode {
     /// Install a payload into the Ghostlight home as a release or as the development channel, or
     /// restore a release over a development installation.
-    DeploymentInstall(crate::install::deployment::Request),
+    DeploymentInstall(crate::host::deployment::Request),
     /// Start or activate the desktop workbench.
     Desktop,
     /// Start the service and its backgrounded desktop for the stated reason. It never reveals a
@@ -57,7 +57,7 @@ pub enum LaunchMode {
     /// Process diagnostics: read the shared log and actuate the marker (ADR-0145).
     Diagnostics(crate::cli::diagnostics::Command),
     /// Local policy validation, explanation, and audit-free simulation.
-    Policy(crate::governance::inspection::Command),
+    Policy(crate::authority::inspection::Command),
     /// The narrow package-facing Chromium registration seam (ADR-0115).
     NativeHost(NativeHostCommand),
     /// Install the browser and selected MCP-client integrations.
@@ -170,8 +170,8 @@ fn deployment_usage() -> String {
 /// Read the options of `deployment install`: at most one payload directory, at most one of
 /// [`DEVELOPMENT_OPTION`] and [`RESTORE_OPTION`], and [`PLAN_OPTION`]. A restore installs a
 /// payload like any other install, so it takes the same optional payload directory.
-fn deployment_request(arguments: &[OsString]) -> Option<crate::install::deployment::Request> {
-    use crate::install::deployment::{Mode, Request};
+fn deployment_request(arguments: &[OsString]) -> Option<crate::host::deployment::Request> {
+    use crate::host::deployment::{Mode, Request};
 
     let mut request = Request {
         payload: None,
@@ -389,7 +389,7 @@ pub fn launch_mode(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Res
                     .ok_or_else(|| anyhow::anyhow!("policy paths must be valid UTF-8"))
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
-        Ok(LaunchMode::Policy(crate::governance::inspection::parse(
+        Ok(LaunchMode::Policy(crate::authority::inspection::parse(
             &values,
         )?))
     } else if arguments
@@ -481,7 +481,7 @@ const HELP_WIDTH: usize = 96;
 /// The help text's list of `--client` values, read from the agent catalog: the agent ids, each
 /// of which selects the agent's detected hosts, then the host ids, each of which selects one.
 fn client_id_lines() -> String {
-    let ids = crate::install::harness_ids();
+    let ids = crate::host::harness_ids();
     format!(
         "Client ids (an agent id selects its detected hosts, or every host with {ALL_CLIENTS_OPTION}):\n{}\n{}",
         id_list("  Agents: ", &ids.agents),
@@ -677,7 +677,7 @@ mod tests {
             assert_eq!(launch_mode(["call".into()]).unwrap(), LaunchMode::Call);
             assert_eq!(
                 launch_mode(["policy".into(), "validate".into(), "policy.json".into()]).unwrap(),
-                LaunchMode::Policy(crate::governance::inspection::Command::Validate(
+                LaunchMode::Policy(crate::authority::inspection::Command::Validate(
                     "policy.json".into()
                 ))
             );
@@ -877,7 +877,7 @@ mod tests {
                 .join("../../packaging/linux/completions")
                 .canonicalize()
                 .expect("completion directory exists");
-            let expected = crate::governance::inspection::SUBCOMMANDS.join(" ");
+            let expected = crate::authority::inspection::SUBCOMMANDS.join(" ");
             for (file, prefix, suffix) in [
                 ("ghostlight.bash", "local policy_commands=\"", "\""),
                 ("_ghostlight", "local -a ghostlight_policy_commands=(", ")"),
@@ -901,7 +901,7 @@ mod tests {
                 .join("../../packaging/linux/completions")
                 .canonicalize()
                 .expect("completion directory exists");
-            let expected = crate::install::harness_ids()
+            let expected = crate::host::harness_ids()
                 .all()
                 .collect::<Vec<_>>()
                 .join(" ");
@@ -923,7 +923,7 @@ mod tests {
             let page = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("../../packaging/linux/man/ghostlight.1");
             let source = std::fs::read_to_string(page).expect("the manual page is readable");
-            let ids = crate::install::harness_ids();
+            let ids = crate::host::harness_ids();
             for (prefix, expected) in [
                 ("\nAgent ids: ", &ids.agents),
                 ("\nHost ids: ", &ids.harnesses),
@@ -971,7 +971,7 @@ mod tests {
                     );
                 }
             }
-            for subcommand in crate::governance::inspection::SUBCOMMANDS {
+            for subcommand in crate::authority::inspection::SUBCOMMANDS {
                 assert!(
                     help.contains(&format!("ghostlight policy {subcommand}")),
                     "help does not document policy {subcommand}"
@@ -1010,7 +1010,7 @@ mod tests {
                 ],
             ];
             let named: Vec<&str> = samples.iter().map(|sample| sample[0]).collect();
-            assert_eq!(named, crate::governance::inspection::SUBCOMMANDS);
+            assert_eq!(named, crate::authority::inspection::SUBCOMMANDS);
             for sample in samples {
                 let arguments = std::iter::once("policy")
                     .chain(sample.iter().copied())
@@ -1029,7 +1029,7 @@ mod tests {
     #[test]
     fn deployment_install_takes_the_forms_its_carriers_and_the_development_loop_run() {
         {
-            use crate::install::deployment::{Mode, Request};
+            use crate::host::deployment::{Mode, Request};
 
             let parse = |arguments: &[&str]| {
                 launch_mode(

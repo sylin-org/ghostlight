@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use crate::intake::session::{ToolAnnotations, ToolDefinition};
 use serde_json::{json, Map, Value};
 
-use crate::governance::AuthoritySnapshot;
+use crate::authority::AuthoritySnapshot;
 
 use super::bounds::{
     Range, CLICK_COUNT, COORDINATE_MAX, DEFAULT_BUTTON, DEFAULT_CLICK_COUNT,
@@ -1683,7 +1683,7 @@ mod tests {
     use serde_json::Value;
 
     use super::{catalog, catalog_for};
-    use crate::governance::GovernanceFacade;
+    use crate::authority::GovernanceFacade;
     use crate::language::Tool;
 
     /// The objects a schema leaves open: a flow step's arguments (which the child tool's own

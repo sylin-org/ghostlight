@@ -357,7 +357,7 @@ fn write_stream(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::browser::adapter::RuntimeControlState;
+    use crate::chromium::RuntimeControlState;
     use crate::scratch::Scratch;
     use crate::workbench::{WorkbenchChange, WorkbenchEvent};
 

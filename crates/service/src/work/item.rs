@@ -12,7 +12,7 @@
 
 use serde_json::{json, Map, Value};
 
-use crate::browser::adapter::ObservedTarget;
+use crate::chromium::ObservedTarget;
 use crate::language::area::PageArea;
 
 use super::bounded;

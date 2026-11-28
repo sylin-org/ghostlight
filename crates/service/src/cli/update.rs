@@ -6,9 +6,9 @@
 //! another major.minor block, which needs a newer extension, is installed from the window, which
 //! knows the extension each browser runs.
 
-use crate::governance::GovernanceFacade;
-use crate::install::layout::Layout;
-use crate::install::update::{self, Finding, Https, Version};
+use crate::authority::GovernanceFacade;
+use crate::host::layout::Layout;
+use crate::host::update::{self, Finding, Https, Version};
 use crate::language::update as words;
 
 /// Check for a newer release, and install it when `install` is set.

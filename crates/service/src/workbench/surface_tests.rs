@@ -164,10 +164,10 @@ fn every_closed_name_the_page_and_the_service_exchange_is_one_both_know() {
         HistoryItem, OperationPhase, OperationSummary, PageAddress, WorkbenchChange,
         WorkbenchDestination, WorkbenchRuntimeIntent,
     };
-    use crate::browser::adapter::RuntimeControlState;
-    use crate::governance::manifest::PolicySetting;
-    use crate::governance::{Capability, Decision, GovernanceFacade};
-    use crate::install::{HarnessAction, HarnessState};
+    use crate::authority::manifest::PolicySetting;
+    use crate::authority::{Capability, Decision, GovernanceFacade};
+    use crate::chromium::RuntimeControlState;
+    use crate::host::{HarnessAction, HarnessState};
     use crate::language::history::OutcomeClass;
     use crate::language::workbench::search_outcome;
     use crate::workbench::context::WebContext;
@@ -260,13 +260,13 @@ fn every_closed_name_the_page_and_the_service_exchange_is_one_both_know() {
     };
     let facade = super::WorkbenchFacade::new(
         super::WorkbenchProjection::default(),
-        crate::workspace::WorkspaceStore::default(),
+        crate::session::WorkspaceStore::default(),
         GovernanceFacade::new(None),
-        std::sync::Arc::new(crate::browser::RelayBrowserPort::new(
+        std::sync::Arc::new(crate::chromium::RelayBrowserPort::new(
             "epoch".into(),
-            crate::browser::adapter::chromium::protocol4::assets::page_assets(),
+            crate::chromium::protocol4::assets::page_assets(),
         )),
-        crate::diagnostics::DiagnosticsHub::for_tests(),
+        crate::audit::diagnostics::DiagnosticsHub::for_tests(),
     );
     let look = facade.look();
     let operation = |phase| OperationSummary {
@@ -274,7 +274,7 @@ fn every_closed_name_the_page_and_the_service_exchange_is_one_both_know() {
         workspace: "workspace_1".into(),
         tool: "browser_read".into(),
         activity: "reading".into(),
-        activity_code: crate::browser::adapter::PresentationActivity::Read,
+        activity_code: crate::chromium::PresentationActivity::Read,
         capability: "read".into(),
         started_at_ms: Some(1),
         phase,
@@ -323,7 +323,7 @@ fn every_closed_name_the_page_and_the_service_exchange_is_one_both_know() {
         WorkbenchChange::OperationSettled { record: record() },
         WorkbenchChange::CompositionChanged { record: record() },
         WorkbenchChange::RuntimeChanged {
-            runtime_state: crate::browser::adapter::RuntimeControlState::Held,
+            runtime_state: crate::chromium::RuntimeControlState::Held,
         },
         WorkbenchChange::StatusChanged {
             status: look.status(),
@@ -423,7 +423,7 @@ fn every_closed_name_the_page_and_the_service_exchange_is_one_both_know() {
 
     // The medallions the page keys on the activity code: one for each activity the service sends
     // (SURF-4), so no activity falls through to its tool's glyph.
-    use crate::browser::adapter::PresentationActivity as Activity;
+    use crate::chromium::PresentationActivity as Activity;
     let activities = [
         Activity::Quiet,
         Activity::Navigate,

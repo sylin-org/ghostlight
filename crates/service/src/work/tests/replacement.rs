@@ -4,8 +4,8 @@
 
 use super::execution::workspace_with_a_target;
 use super::*;
-use crate::browser::adapter::PhysicalSemantic;
-use crate::browser::adapter::{StaleCandidate, StaleLookup};
+use crate::chromium::PhysicalSemantic;
+use crate::chromium::{StaleCandidate, StaleLookup};
 use crate::language::outcome::{StaleHelp, WorkspaceReason};
 
 /// One control a page found again, with its row context.
@@ -47,7 +47,7 @@ pub(super) fn removed(lookup: StaleLookup) -> BrowserError {
 
 fn click(
     executor: &ApplicationExecutor,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
     tab_handle: &str,
     target: &str,
 ) -> crate::work::result::InvocationResult {
@@ -71,7 +71,7 @@ fn queried(browser: &FakeBrowser) -> usize {
 fn delete_click_with(
     executor: &ApplicationExecutor,
     browser: &FakeBrowser,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
     tab_handle: &str,
     target: &str,
 ) -> crate::work::result::InvocationResult {
@@ -94,7 +94,7 @@ fn workspace_without_target_names(
 ) -> (
     ApplicationExecutor,
     Arc<FakeBrowser>,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
     String,
     String,
     Scratch,

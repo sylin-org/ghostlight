@@ -473,13 +473,13 @@ pub fn tool_name(requested: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::governance::ReasonCode;
+    use crate::authority::ReasonCode;
     use crate::language::field_echo::HeldField;
     use crate::language::field_problem::ControlRef;
     use crate::language::outcome::{
         model_text, ActionSubject, DialogKind, PrimitiveCause, StaleHelp, TargetRole,
     };
-    use crate::workspace::StaleReason;
+    use crate::session::StaleReason;
 
     /// A fill whose page read back a choice and a reformatted text, with names preserved, so the
     /// agent's sentence carries both readings.

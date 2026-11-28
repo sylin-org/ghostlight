@@ -34,7 +34,7 @@ Three read-only pieces, all in the Status page or the band above it:
 
 The data behind them is `ConfigurationSummary`
 ([workbench/mod.rs:958-978](../../crates/service/src/workbench/mod.rs#L958-L978)), built from
-`GovernanceDiagnostics` ([governance/mod.rs:1100-1120](../../crates/service/src/governance/mod.rs#L1100-L1120)).
+`GovernanceDiagnostics` ([authority/mod.rs:1100-1120](../../crates/service/src/authority/mod.rs#L1100-L1120)).
 Every field there is deliberately content-free: booleans and provenance, never a rule.
 
 Consequences of that baseline, stated plainly:
@@ -44,7 +44,7 @@ Consequences of that baseline, stated plainly:
    their agent, and cannot connect a denial to the contacts the passport already displays.
 3. A user with no organization policy has no way to create one from the window. The only path is to
    hand-write schema-3 JSON, set `GHOSTLIGHT_POLICY_FILE`
-   ([governance/mod.rs:1230](../../crates/service/src/governance/mod.rs#L1230)), restart
+   ([authority/mod.rs:1230](../../crates/service/src/authority/mod.rs#L1230)), restart
    Ghostlight, and inspect the result from a terminal with `ghostlight policy explain`.
 
 ## Prior art
@@ -96,7 +96,7 @@ Two lessons. First, silence for defaults: a page that lists everything teaches n
 raw export always exists, so a power user is never trapped in the rendering.
 
 Worth noting that Ghostlight's schema already carries the same mandatory/recommended vocabulary in
-`SettingLevel` ([manifest.rs:96-115](../../crates/service/src/governance/manifest.rs#L96-L115)),
+`SettingLevel` ([manifest.rs:96-115](../../crates/service/src/authority/manifest.rs#L96-L115)),
 and the GUI currently shows none of it.
 
 ### 4. chrome://management and Apple supervision: organization identity, plainly worded
@@ -113,7 +113,7 @@ feels trustworthy from one that feels hostile. Neither Chrome nor Apple makes th
 **Take:** organization identity belongs at the top of the policy destination, as a sentence, in the
 organization's own words. Ghostlight already carries `org_name`, `rationale`, and typed contacts in
 the signed managed presentation
-([governance/mod.rs:1160-1175](../../crates/service/src/governance/mod.rs#L1160-L1175)); the
+([authority/mod.rs:1160-1175](../../crates/service/src/authority/mod.rs#L1160-L1175)); the
 manifest itself carries none, so a plain organization policy file is anonymous.
 
 ### 5. AWS IAM Access Analyzer and the Policy Simulator: consequences before commitment
@@ -131,7 +131,7 @@ as a **starting draft**, not as an answer.
 draft to trim rather than a finished policy. Then run the candidate against real recorded history
 before applying it. Ghostlight has both halves already:
 `ghostlight policy simulate` replays audit through the production decision engine
-([inspection.rs:146-187](../../crates/service/src/governance/inspection.rs#L146-L187)), and the
+([inspection.rs:146-187](../../crates/service/src/authority/inspection.rs#L146-L187)), and the
 workbench holds a bounded history of up to 500 records.
 
 ### 6. VS Code settings scopes: the cautionary tale

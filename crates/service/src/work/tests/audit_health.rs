@@ -17,7 +17,7 @@ fn unsaved_history(
 ) -> (
     ApplicationExecutor,
     Arc<FakeBrowser>,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
     Option<Scratch>,
 ) {
     let policy = require_audit.then(|| {
@@ -123,10 +123,10 @@ fn an_audit_failure_keeps_the_outcome_and_require_audit_refuses_later_work() {
     assert_eq!(explain.facts["audit"]["mode"], "require_audit");
     executor
         .governance
-        .apply_runtime_intent(crate::browser::adapter::RuntimeControlIntent::Hold);
+        .apply_runtime_intent(crate::chromium::RuntimeControlIntent::Hold);
     assert_eq!(
         executor.governance.runtime_state(),
-        crate::browser::adapter::RuntimeControlState::Held
+        crate::chromium::RuntimeControlState::Held
     );
     let explain = executor.execute(
         &workspace,
@@ -144,7 +144,7 @@ fn an_audit_failure_keeps_the_outcome_and_require_audit_refuses_later_work() {
     assert_eq!(browser.calls().len(), commands);
     assert_eq!(
         executor.governance.runtime_state(),
-        crate::browser::adapter::RuntimeControlState::Held
+        crate::chromium::RuntimeControlState::Held
     );
 
     // Admitted earlier, refused at the last moment: storage that fails between admission and

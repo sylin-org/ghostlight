@@ -19,7 +19,7 @@ const AGENT_TAB: u64 = 7;
 fn open_agent_tab(
     executor: &ApplicationExecutor,
     browser: &FakeBrowser,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
 ) -> String {
     browser.push(Ok(BrowserOutcome::TabOpened {
         tab: tab(AGENT_TAB, AGENT_URL),
@@ -37,7 +37,7 @@ fn open_agent_tab(
 
 /// The browser's stream ends and it comes back listing `live`.
 fn restart_listing(
-    workspaces: &crate::workspace::WorkspaceStore,
+    workspaces: &crate::session::WorkspaceStore,
     browser: &FakeBrowser,
     live: Vec<PhysicalTab>,
 ) {
@@ -65,7 +65,7 @@ const ROUTED_URL: &str = "https://example.com/agent/inbox";
 /// The browser's connection, which named `ended` in its hello, ends, and a connection that names
 /// `now` comes back listing `live`.
 fn reconnect_listing(
-    workspaces: &crate::workspace::WorkspaceStore,
+    workspaces: &crate::session::WorkspaceStore,
     browser: &FakeBrowser,
     ended: Option<&str>,
     now: Option<&str>,
@@ -80,7 +80,7 @@ fn reconnect_listing(
 fn read_routed(
     executor: &ApplicationExecutor,
     browser: &FakeBrowser,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
     handle: &str,
     url: &str,
 ) -> crate::work::result::InvocationResult {
@@ -104,8 +104,8 @@ fn read_routed(
 fn agent_documents(browser: &FakeBrowser) {
     browser.set_documents(
         AGENT_TAB,
-        crate::browser::adapter::documents::DocumentInventory {
-            documents: vec![crate::browser::adapter::documents::PhysicalDocument {
+        crate::chromium::documents::DocumentInventory {
+            documents: vec![crate::chromium::documents::PhysicalDocument {
                 id: "top".into(),
                 url: AGENT_URL.into(),
                 parent: None,
@@ -123,7 +123,7 @@ fn resumed_session(
     ApplicationExecutor,
     Arc<FakeBrowser>,
     WorkspaceStore,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
 ) {
     let (executor, browser, workspaces, workspace, _) = fixture();
     workspaces.remember_tab(
@@ -131,7 +131,7 @@ fn resumed_session(
         "tab_kept",
         FAKE_BROWSER,
         AGENT_TAB,
-        crate::workspace::UrlDigest::of(url),
+        crate::session::UrlDigest::of(url),
         None,
     );
     (executor, browser, workspaces, workspace)
@@ -194,7 +194,7 @@ impl BrowserPort for Restarting {
         &self,
         browser: &str,
         command: BrowserCommand,
-        dispatch: crate::browser::BrowserDispatch<'_>,
+        dispatch: crate::chromium::BrowserDispatch<'_>,
     ) -> Result<BrowserOutcome, BrowserError> {
         let outcome = self.browser.call_guarded(browser, command, dispatch);
         let mut armed = self.armed.lock().unwrap();
@@ -207,7 +207,7 @@ impl BrowserPort for Restarting {
     }
 
     /// Absent once after it went away, then back.
-    fn browsers(&self) -> Vec<crate::browser::BrowserSummary> {
+    fn browsers(&self) -> Vec<crate::chromium::BrowserSummary> {
         let mut away = self.away.lock().unwrap();
         if *away {
             *away = false;
@@ -220,7 +220,7 @@ impl BrowserPort for Restarting {
 
     fn publish_control_state(
         &self,
-        state: crate::browser::adapter::RuntimeControlState,
+        state: crate::chromium::RuntimeControlState,
     ) -> Result<(), BrowserError> {
         self.browser.publish_control_state(state)
     }
@@ -232,7 +232,7 @@ fn restartable() -> (
     Arc<FakeBrowser>,
     Arc<Restarting>,
     WorkspaceStore,
-    crate::workspace::WorkspaceId,
+    crate::session::WorkspaceId,
 ) {
     let browser = Arc::new(FakeBrowser::default());
     let workspaces = WorkspaceStore::default();
@@ -256,7 +256,7 @@ fn forgotten() -> String {
 /// Read through `handle` in `workspace`.
 fn read(
     executor: &ApplicationExecutor,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
     handle: &str,
 ) -> crate::work::result::InvocationResult {
     executor.execute(
@@ -393,7 +393,7 @@ fn a_tab_binding_across_a_gap_is_confirmed_before_any_command_reaches_it() {
             assert!(!bindings[0].pending, "{label}");
             assert_eq!(
                 bindings[0].url,
-                crate::workspace::UrlDigest::of(listed),
+                crate::session::UrlDigest::of(listed),
                 "{label}: the binding takes the live address"
             );
         } else {
@@ -472,7 +472,7 @@ fn a_tab_binding_across_a_gap_is_confirmed_before_any_command_reaches_it() {
         "tab_away",
         "browser_away",
         AGENT_TAB,
-        crate::workspace::UrlDigest::of(AGENT_URL),
+        crate::session::UrlDigest::of(AGENT_URL),
         None,
     );
     browser.push(Ok(BrowserOutcome::TabOpened {
@@ -541,7 +541,7 @@ fn a_tab_binding_across_a_gap_is_confirmed_before_any_command_reaches_it() {
                 "tab_kept",
                 FAKE_BROWSER,
                 AGENT_TAB,
-                crate::workspace::UrlDigest::of(AGENT_URL),
+                crate::session::UrlDigest::of(AGENT_URL),
                 None,
             );
             agent_documents(&browser);

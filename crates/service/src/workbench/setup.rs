@@ -1,7 +1,7 @@
 //! Setup progress: whether a model client has yet had a request answered through a browser.
 //!
 //! The projection sees every audit record. The first one that shows an agent doing real work in
-//! a browser completes setup: it writes the setup record once ([`crate::install::setup_state`]),
+//! a browser completes setup: it writes the setup record once ([`crate::host::setup_state`]),
 //! remembers in memory which workspace did it, and calls the callback a surface attached so it
 //! can tell the person. The browser, the policy and the page played no part in the decision, and
 //! the record carries nothing about them.
@@ -14,7 +14,7 @@
 //! It also carries out the two setup steps that start a browser ([`perform`]): add Ghostlight in
 //! it, or open it in the profile that holds the extension. The window asks, and the step is
 //! checked against what the computer shows now before anything starts. The start is recovery's
-//! own ([`crate::browser::recovery::start_browser`]), noted first in the port's launch guard
+//! own ([`crate::chromium::recovery::start_browser`]), noted first in the port's launch guard
 //! ([`BrowserPort::note_start`]), so recovery never opens a second window of a browser setup
 //! started (ADR-0203 Decision 12.5).
 
@@ -29,14 +29,14 @@ use ghostlight_relay::os;
 
 use super::{parts, BrowserInstanceSummary, SessionSummary, WorkbenchError};
 use crate::audit::AuditRecord;
-use crate::browser::{recovery, BrowserPort};
-use crate::install::browser_package::BrowserPackage;
-use crate::install::browser_profiles::{self, BrowserProfiles};
-use crate::install::native_host::{
+use crate::chromium::{recovery, BrowserPort};
+use crate::host::browser_package::BrowserPackage;
+use crate::host::browser_profiles::{self, BrowserProfiles};
+use crate::host::native_host::{
     browser_id_named, BrowserIdentity, NativeHostRegistry, NativeHostReport,
 };
-use crate::install::setup_state::{self, SetupRecord};
-use crate::install::{HarnessState, HarnessSummary};
+use crate::host::setup_state::{self, SetupRecord};
+use crate::host::{HarnessState, HarnessSummary};
 use crate::intake::session::IntakeChannel;
 use crate::language::setup as words;
 use crate::language::setup::{
@@ -507,9 +507,9 @@ pub(super) mod test_support {
         BrowserIdentity, BrowserInstanceSummary, BrowserProfiles, NativeHostReport, SessionSummary,
         SetupMachine,
     };
-    use crate::install::container::AppContainer;
-    use crate::install::native_host::supported_browsers;
-    use crate::install::{HarnessState, HarnessSummary};
+    use crate::host::container::AppContainer;
+    use crate::host::native_host::supported_browsers;
+    use crate::host::{HarnessState, HarnessSummary};
     use crate::intake::session::IntakeChannel;
     use crate::provenance::ConnectionDetails;
     use crate::sync::lock;
@@ -666,7 +666,7 @@ pub(super) mod test_support {
             channel: IntakeChannel::Mcp,
             explanation: String::new(),
             agent: session.agent.clone(),
-            source_agent: Some(crate::install::catalog_agent(app).expect("a catalog app")),
+            source_agent: Some(crate::host::catalog_agent(app).expect("a catalog app")),
         });
         session
     }
@@ -690,9 +690,9 @@ mod tests {
 
     use super::test_support::{connected, harness, session, session_from, Computer, Started};
     use super::*;
-    use crate::browser::testing::FakeBrowser;
-    use crate::governance::{CapabilitySet, Decision};
-    use crate::install::browser_profiles::{ExtensionProfile, ProfileScan};
+    use crate::authority::{CapabilitySet, Decision};
+    use crate::chromium::testing::FakeBrowser;
+    use crate::host::browser_profiles::{ExtensionProfile, ProfileScan};
     use crate::language::history::{CompositionKind, StepReceipt};
     use crate::language::outcome::Outcome;
     use crate::language::setup::{Stage, WORD_CONNECTED};
@@ -886,7 +886,7 @@ mod tests {
         }
 
         // an_unnamed_adapter_reads_as_chromium_the_way_the_port_maps_it
-        let unnamed = crate::browser::UNBRANDED_BROWSER_NAME;
+        let unnamed = crate::chromium::UNBRANDED_BROWSER_NAME;
         let here = browsers_here(&computer, &[connected(unnamed)]);
         assert_eq!(
             here.facts
@@ -945,7 +945,7 @@ mod tests {
     /// app marks its rows as before. With no agent found, the roster's command is the action.
     #[test]
     fn an_agent_row_reads_connected_only_while_that_agent_is_in_use() {
-        use crate::install::HarnessState::{
+        use crate::host::HarnessState::{
             Available, Installed, NeedsAttention, NotDetected, Updatable,
         };
 

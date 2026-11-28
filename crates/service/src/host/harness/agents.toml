@@ -1,0 +1,593 @@
+# Declarative catalog of every agent harness Ghostlight sets up (ADR-0209 Decision 8).
+# Single source of truth for the harness catalog loaded by harness/roster.rs.
+
+[[harness]]
+id = "codex"
+agent_id = "codex"
+product_id = "codex"
+name = "Codex"
+aliases = ["codex-mcp-client"]
+target = "User"
+download_url = "https://developers.openai.com/codex/cli/"
+dialect = "codex_toml"
+candidates = []
+executables = ["codex"]
+runs_inside = []
+
+[harness.monogram]
+letters = "CX"
+palette = "slate"
+tile = "codex.svg"
+
+[harness.config_path]
+kind = "env_dir_file"
+env = "CODEX_HOME"
+default_root = "home"
+relative = ".codex/config.toml"
+file = "config.toml"
+
+[[harness.app_places]]
+kind = "windows_package"
+package = "OpenAI.Codex"
+
+[[harness]]
+id = "claude-code"
+agent_id = "claude-code"
+product_id = "claude-code"
+name = "Claude Code"
+aliases = []
+target = "User"
+download_url = "https://claude.com/product/claude-code"
+dialect = "mcp_servers"
+candidates = []
+executables = ["claude"]
+icon_family = "claude-desktop"
+runs_inside = ["claude-desktop"]
+
+[harness.monogram]
+letters = "CC"
+palette = "amber"
+tile = "claude-code.svg"
+
+[harness.config_path]
+kind = "env_dir_file"
+env = "CLAUDE_CONFIG_DIR"
+default_root = "home"
+relative = ".claude.json"
+file = ".claude.json"
+
+[[harness]]
+id = "claude-desktop"
+agent_id = "claude-desktop"
+product_id = "claude-desktop"
+name = "Claude Desktop"
+aliases = ["claude-ai"]
+target = "User"
+dialect = "mcp_servers"
+candidates = []
+executables = []
+own_package = "Claude"
+runs_inside = []
+
+[harness.monogram]
+letters = "CD"
+palette = "amber"
+tile = "claude-desktop.svg"
+
+[harness.config_path]
+kind = "config_root"
+relative = "Claude/claude_desktop_config.json"
+
+[[harness.app_places]]
+kind = "windows_package"
+package = "Claude"
+
+[[harness.app_places]]
+kind = "windows_exe"
+programs = [{ kind = "below", folder = "local_app_data", path = "AnthropicClaude/claude.exe" }]
+
+[[harness]]
+id = "cursor"
+agent_id = "cursor"
+product_id = "cursor"
+name = "Cursor"
+aliases = ["cursor-vscode"]
+target = "User"
+download_url = "https://cursor.com/downloads"
+dialect = "mcp_servers"
+candidates = []
+executables = ["cursor", "cursor-agent"]
+runs_inside = []
+
+[harness.monogram]
+letters = "CR"
+palette = "indigo"
+tile = "cursor.svg"
+
+[harness.config_path]
+kind = "home"
+relative = ".cursor/mcp.json"
+
+[[harness.app_places]]
+kind = "windows_exe"
+programs = [
+    { kind = "below", folder = "local_app_data", path = "Programs/cursor/Cursor.exe" },
+    { kind = "on_path", name = "cursor" },
+]
+
+[[harness.app_places]]
+kind = "linux_desktop"
+names = ["cursor"]
+
+[[harness]]
+id = "vscode"
+agent_id = "vscode"
+product_id = "vscode"
+name = "Visual Studio Code"
+aliases = []
+target = "User"
+download_url = "https://code.visualstudio.com/download"
+dialect = "servers"
+candidates = []
+executables = ["code"]
+runs_inside = []
+
+[harness.monogram]
+letters = "VS"
+palette = "blue"
+tile = "vscode.svg"
+
+[harness.config_path]
+kind = "config_root"
+relative = "Code/User/mcp.json"
+
+[[harness.app_places]]
+kind = "windows_exe"
+programs = [
+    { kind = "on_path", name = "code" },
+    { kind = "below", folder = "local_app_data", path = "Programs/Microsoft VS Code/Code.exe" },
+    { kind = "below", folder = "program_files", path = "Microsoft VS Code/Code.exe" },
+]
+
+[[harness.app_places]]
+kind = "linux_desktop"
+names = ["code", "code_code", "com.visualstudio.code"]
+
+[[harness]]
+id = "windsurf"
+agent_id = "windsurf"
+product_id = "windsurf"
+name = "Windsurf"
+aliases = []
+target = "User"
+download_url = "https://windsurf.com/editor/download"
+dialect = "mcp_servers"
+candidates = []
+executables = ["windsurf"]
+runs_inside = []
+
+[harness.monogram]
+letters = "WS"
+palette = "teal"
+tile = "windsurf.svg"
+
+[harness.config_path]
+kind = "home"
+relative = ".codeium/windsurf/mcp_config.json"
+
+[[harness.app_places]]
+kind = "windows_exe"
+programs = [
+    { kind = "below", folder = "local_app_data", path = "Programs/Windsurf/Windsurf.exe" },
+    { kind = "on_path", name = "windsurf" },
+]
+
+[[harness.app_places]]
+kind = "linux_desktop"
+names = ["windsurf"]
+
+[[harness]]
+id = "devin"
+agent_id = "devin"
+product_id = "windsurf"
+name = "Devin"
+aliases = []
+target = "Devin user"
+download_url = "https://windsurf.com/editor/download"
+dialect = "mcp_servers"
+candidates = []
+executables = ["devin", "devin-desktop", "surf"]
+runs_inside = []
+
+[harness.monogram]
+letters = "DV"
+palette = "teal"
+tile = "windsurf.svg"
+
+[harness.config_path]
+kind = "config_root"
+relative = "devin/mcp_config.json"
+
+[[harness]]
+id = "zed"
+agent_id = "zed"
+product_id = "zed"
+name = "Zed"
+aliases = []
+target = "User"
+download_url = "https://zed.dev/download"
+dialect = "zed_context_servers"
+candidates = []
+executables = ["zed", "zeditor"]
+runs_inside = []
+
+[harness.monogram]
+letters = "ZD"
+palette = "cyan"
+tile = "zed.svg"
+
+[harness.config_path]
+kind = "config_root_os"
+windows = "Zed/settings.json"
+unix = "zed/settings.json"
+
+[[harness.app_places]]
+kind = "windows_exe"
+programs = [
+    { kind = "below", folder = "local_app_data", path = "Programs/Zed/Zed.exe" },
+    { kind = "on_path", name = "zed" },
+]
+
+[[harness.app_places]]
+kind = "linux_desktop"
+names = ["dev.zed.Zed", "zed"]
+
+[[harness]]
+id = "zcode"
+agent_id = "zcode"
+product_id = "zcode"
+name = "ZCode"
+aliases = []
+target = "User"
+dialect = "zcode"
+candidates = []
+executables = ["zcode"]
+runs_inside = []
+
+[harness.monogram]
+letters = "ZC"
+palette = "emerald"
+tile = "zcode.svg"
+
+[harness.config_path]
+kind = "home"
+relative = ".zcode/cli/config.json"
+
+[[harness]]
+id = "opencode"
+agent_id = "opencode"
+product_id = "opencode"
+name = "OpenCode"
+aliases = []
+target = "User"
+download_url = "https://opencode.ai/docs"
+dialect = "opencode_mcp"
+candidates = ["opencode.jsonc", "opencode.json"]
+executables = ["opencode", "opencode2"]
+runs_inside = []
+
+[harness.monogram]
+letters = "OC"
+palette = "violet"
+tile = "opencode.svg"
+
+[harness.config_path]
+kind = "home"
+relative = ".config/opencode/opencode.json"
+
+[[harness]]
+id = "crush"
+agent_id = "crush"
+product_id = "crush"
+name = "Crush"
+aliases = []
+target = "User"
+download_url = "https://github.com/charmbracelet/crush"
+dialect = "crush"
+candidates = []
+executables = ["crush"]
+runs_inside = []
+
+[harness.monogram]
+letters = "CR"
+palette = "pink"
+tile = "crush.svg"
+
+[harness.config_path]
+kind = "env_file"
+env = "CRUSH_GLOBAL_CONFIG"
+default_root = "home"
+relative = ".config/crush/crush.json"
+
+[[harness]]
+id = "copilot-cli"
+agent_id = "copilot-cli"
+product_id = "copilot-cli"
+name = "GitHub Copilot CLI"
+aliases = []
+target = "CLI"
+download_url = "https://github.com/github/copilot-cli"
+dialect = "copilot"
+candidates = []
+executables = ["copilot"]
+runs_inside = []
+
+[harness.monogram]
+letters = "CP"
+palette = "sky"
+tile = "copilot-cli.svg"
+
+[harness.config_path]
+kind = "home"
+relative = ".copilot/mcp-config.json"
+
+[[harness]]
+id = "cline-cli"
+agent_id = "cline"
+product_id = "cline"
+name = "Cline"
+aliases = []
+target = "CLI"
+download_url = "https://docs.cline.bot/cline-cli/overview"
+dialect = "mcp_servers"
+candidates = []
+executables = ["cline"]
+runs_inside = []
+
+[harness.monogram]
+letters = "CL"
+palette = "emerald"
+tile = "cline.svg"
+
+[harness.config_path]
+kind = "home"
+relative = ".cline/data/settings/cline_mcp_settings.json"
+
+[[harness]]
+id = "cline-vscode"
+agent_id = "cline"
+product_id = "cline"
+name = "Cline"
+aliases = []
+target = "Visual Studio Code"
+download_url = "https://marketplace.visualstudio.com/items?itemName=saoudrizwan.claude-dev"
+dialect = "mcp_servers"
+candidates = []
+executables = []
+runs_inside = ["vscode"]
+
+[harness.monogram]
+letters = "CL"
+palette = "emerald"
+tile = "cline.svg"
+
+[harness.config_path]
+kind = "config_root"
+relative = "Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json"
+
+[[harness]]
+id = "cline-cursor"
+agent_id = "cline"
+product_id = "cline"
+name = "Cline"
+aliases = []
+target = "Cursor"
+download_url = "https://docs.cline.bot/getting-started/installing-cline"
+dialect = "mcp_servers"
+candidates = []
+executables = []
+runs_inside = ["cursor"]
+
+[harness.monogram]
+letters = "CL"
+palette = "emerald"
+tile = "cline.svg"
+
+[harness.config_path]
+kind = "config_root"
+relative = "Cursor/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json"
+
+[[harness]]
+id = "cline-windsurf"
+agent_id = "cline"
+product_id = "cline"
+name = "Cline"
+aliases = []
+target = "Windsurf"
+download_url = "https://docs.cline.bot/getting-started/installing-cline"
+dialect = "mcp_servers"
+candidates = []
+executables = []
+runs_inside = ["windsurf"]
+
+[harness.monogram]
+letters = "CL"
+palette = "emerald"
+tile = "cline.svg"
+
+[harness.config_path]
+kind = "config_root"
+relative = "Windsurf/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json"
+
+[[harness]]
+id = "kiro"
+agent_id = "kiro"
+product_id = "kiro"
+name = "Kiro"
+aliases = []
+target = "CLI and IDE"
+download_url = "https://kiro.dev/downloads/"
+dialect = "mcp_servers"
+candidates = []
+executables = ["kiro", "kiro-cli"]
+runs_inside = []
+
+[harness.monogram]
+letters = "KR"
+palette = "purple"
+tile = "kiro.svg"
+
+[harness.config_path]
+kind = "home"
+relative = ".kiro/settings/mcp.json"
+
+[[harness.app_places]]
+kind = "windows_exe"
+programs = [
+    { kind = "below", folder = "local_app_data", path = "Programs/Kiro/Kiro.exe" },
+    { kind = "on_path", name = "kiro" },
+]
+
+[[harness.app_places]]
+kind = "linux_desktop"
+names = ["kiro"]
+
+[[harness]]
+id = "qwen-code"
+agent_id = "qwen-code"
+product_id = "qwen-code"
+name = "Qwen Code"
+aliases = []
+target = "CLI"
+download_url = "https://qwenlm.github.io/qwen-code-docs/en/users/installation/"
+dialect = "mcp_servers"
+candidates = []
+executables = ["qwen"]
+runs_inside = []
+
+[harness.monogram]
+letters = "QW"
+palette = "indigo"
+tile = "qwen-code.svg"
+
+[harness.config_path]
+kind = "home"
+relative = ".qwen/settings.json"
+
+[[harness]]
+id = "junie"
+agent_id = "junie"
+product_id = "junie"
+name = "Junie"
+aliases = []
+target = "CLI and JetBrains"
+download_url = "https://junie.jetbrains.com/docs/get-started-with-junie-cli.html"
+dialect = "mcp_servers"
+candidates = []
+executables = ["junie"]
+runs_inside = []
+
+[harness.monogram]
+letters = "JN"
+palette = "green"
+tile = "junie.svg"
+
+[harness.config_path]
+kind = "home"
+relative = ".junie/mcp/mcp.json"
+
+[[harness]]
+id = "kilo-code"
+agent_id = "kilo-code"
+product_id = "kilo-code"
+name = "Kilo Code"
+aliases = []
+target = "CLI"
+download_url = "https://kilo.ai/"
+dialect = "opencode_v1"
+candidates = ["kilo.jsonc", "kilo.json", "opencode.jsonc", "opencode.json"]
+executables = ["kilo"]
+runs_inside = []
+
+[harness.monogram]
+letters = "KC"
+palette = "orange"
+tile = "kilo-code.svg"
+
+[harness.config_path]
+kind = "config_root"
+relative = "kilo/kilo.json"
+
+[[harness]]
+id = "goose"
+agent_id = "goose"
+product_id = "goose"
+name = "goose"
+aliases = []
+target = "CLI and desktop"
+download_url = "https://block.github.io/goose/docs/getting-started/installation/"
+dialect = "goose_extensions"
+candidates = []
+executables = ["goose"]
+runs_inside = []
+
+[harness.monogram]
+letters = "GS"
+palette = "slate"
+tile = "goose.svg"
+
+[harness.config_path]
+kind = "config_root"
+relative = "goose/config.yaml"
+
+[[harness]]
+id = "continue"
+agent_id = "continue"
+product_id = "continue"
+name = "Continue"
+aliases = []
+target = "CLI and IDE"
+download_url = "https://docs.continue.dev/cli/quickstart"
+dialect = "manual"
+candidates = []
+executables = ["cn"]
+runs_inside = []
+
+[harness.monogram]
+letters = "CN"
+palette = "slate"
+tile = "continue.svg"
+
+[harness.config_path]
+kind = "home"
+relative = ".continue/config.yaml"
+
+[[harness]]
+id = "antigravity"
+agent_id = "antigravity"
+product_id = "antigravity"
+name = "Antigravity"
+aliases = []
+target = "CLI"
+download_url = "https://antigravity.google/download"
+dialect = "mcp_servers"
+candidates = []
+executables = ["agy"]
+runs_inside = []
+
+[harness.monogram]
+letters = "AG"
+palette = "blue"
+tile = "antigravity.svg"
+
+[harness.config_path]
+kind = "home"
+relative = ".gemini/config/mcp_config.json"
+
+[[harness.app_places]]
+kind = "windows_exe"
+programs = [{ kind = "below", folder = "local_app_data", path = "Programs/Antigravity/Antigravity.exe" }]
+
+[[harness.app_places]]
+kind = "linux_desktop"
+names = ["antigravity"]

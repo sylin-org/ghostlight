@@ -13,11 +13,11 @@ use super::{
     WorkbenchDestination, WorkbenchError, WorkbenchFacade, WorkbenchNativeActs,
     WorkbenchNotification, WorkbenchQuitPort,
 };
-use crate::browser::adapter::{RuntimeControlIntent, RuntimeControlState};
-use crate::install::layout::Layout;
-use crate::install::record::Channel;
-use crate::install::update::{self, Finding, UpdateError, Version};
-use crate::install::HarnessActionResult;
+use crate::chromium::{RuntimeControlIntent, RuntimeControlState};
+use crate::host::layout::Layout;
+use crate::host::record::Channel;
+use crate::host::update::{self, Finding, UpdateError, Version};
+use crate::host::HarnessActionResult;
 use crate::language::update as update_words;
 use crate::sync::lock;
 
@@ -185,14 +185,14 @@ impl WorkbenchFacade {
 
     /// The current process-diagnostics state for surfaces.
     #[must_use]
-    pub fn diagnostics_report(&self) -> crate::diagnostics::DiagnosticsReport {
+    pub fn diagnostics_report(&self) -> crate::audit::diagnostics::DiagnosticsReport {
         self.diagnostics.report()
     }
 
     /// Set process diagnostics on or off, then report the state.
     ///
     /// It flips only when the state differs, so two screens or a retry converge on the request.
-    pub fn set_diagnostics(&self, on: bool) -> crate::diagnostics::DiagnosticsReport {
+    pub fn set_diagnostics(&self, on: bool) -> crate::audit::diagnostics::DiagnosticsReport {
         let _writing = lock(&self.diagnostics_writes);
         if self.diagnostics.directory().is_some() != on {
             self.diagnostics.toggle();
@@ -201,7 +201,7 @@ impl WorkbenchFacade {
     }
 
     /// Tell every screen that process diagnostics may have changed, and report the state.
-    fn diagnostics_changed(&self) -> crate::diagnostics::DiagnosticsReport {
+    fn diagnostics_changed(&self) -> crate::audit::diagnostics::DiagnosticsReport {
         let report = self.diagnostics.report();
         self.projection.publish(WorkbenchChange::PartChanged {
             part: parts::HintedPart::Diagnostics,
@@ -255,7 +255,7 @@ impl WorkbenchFacade {
         let finding = self.find_update(&gathered, installed)?;
         let view = UpdateView::of(&finding, installed, gathered.counts().agents);
         self.note_update(
-            crate::diagnostics::sink::event::UPDATE_CHECKED,
+            crate::audit::diagnostics::sink::event::UPDATE_CHECKED,
             &format!(
                 "installed {installed}; found {}; latest {}",
                 view.state,
@@ -297,7 +297,7 @@ impl WorkbenchFacade {
         )
         .and_then(|staged| update::start(&staged).map_err(UpdateError::from));
         self.note_update(
-            crate::diagnostics::sink::event::UPDATE_STARTED,
+            crate::audit::diagnostics::sink::event::UPDATE_STARTED,
             &format!(
                 "installed {installed}; release {}; {}",
                 release.version,
@@ -335,9 +335,12 @@ impl WorkbenchFacade {
 
     /// One diagnostics line for a check or an install: versions and an outcome, nothing else.
     fn note_update(&self, event: &str, detail: &str) {
-        self.diagnostics
-            .sink()
-            .emit(event, crate::diagnostics::sink::Level::Info, None, detail);
+        self.diagnostics.sink().emit(
+            event,
+            crate::audit::diagnostics::sink::Level::Info,
+            None,
+            detail,
+        );
     }
 
     /// The attached native acts, or the failure every native act ends in without them.

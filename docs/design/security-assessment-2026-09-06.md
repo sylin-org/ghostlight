@@ -136,7 +136,7 @@ scheme/host/port origin rules, DNS/IP/CIDR enforcement, a browser network firewa
 
 ### Signed managed policy
 
-The [managed-policy implementation](../../crates/service/src/governance/managed/) already
+The [managed-policy implementation](../../crates/service/src/authority/managed/) already
 verifies domain-bound Ed25519 signatures. Configuring an ML-DSA-65 key requires both signature
 legs. The administrator supplies the bootstrap and verification keys; Ghostlight embeds no
 vendor policy authority.

@@ -7,7 +7,7 @@
 //! authored in `language/outcome.rs`.
 //!
 //! The facts come from the one published authority the facade enforces per request
-//! ([`crate::governance::AuthoritySnapshot::channels_off`]), never from a second reading of the
+//! ([`crate::authority::AuthoritySnapshot::channels_off`]), never from a second reading of the
 //! policy files. The channel is what Ghostlight's own program declared when the agent connected,
 //! so a switch keeps well-behaved agents in line and is not a barrier against other software
 //! running as the same user. These sentences say what the policy turns off and claim no more.

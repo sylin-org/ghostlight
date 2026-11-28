@@ -117,8 +117,8 @@ impl ApplicationExecutor {
             return;
         }
         self.diagnostics.sink().emit(
-            crate::diagnostics::SESSION_BROWSER_MOVED,
-            crate::diagnostics::sink::Level::Info,
+            crate::audit::diagnostics::SESSION_BROWSER_MOVED,
+            crate::audit::diagnostics::sink::Level::Info,
             Some(context.invocation.as_str()),
             &format!(
                 "{} left {from}, not connected, for {to}, {}",
@@ -288,7 +288,7 @@ impl SessionMove {
 /// refusal, and none is not connected.
 pub(super) fn after_absence(
     gone: &str,
-    connected: &[crate::browser::BrowserSummary],
+    connected: &[crate::chromium::BrowserSummary],
 ) -> Result<String, BrowserError> {
     if connected.iter().any(|browser| browser.id == gone) {
         return Ok(gone.into());

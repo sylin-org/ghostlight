@@ -16,7 +16,7 @@
 //!
 //! Inside a Windows app container the registry and `AppData` writes reach only that app, so an
 //! install there leaves those registrations unwritten, says which, and names the one command that
-//! finishes them from a regular terminal (see `crate::install::container`).
+//! finishes them from a regular terminal (see `crate::host::container`).
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -25,23 +25,23 @@ use ghostlight_relay::protocol::{Control, QuitReason};
 
 use crate::cli::open::{self, Detached};
 use crate::cli::parse::{NativeHostCommand, SetupOptions};
-use crate::install::command_path::{CommandPath, CommandPathState, PATH_ENTRY_REGISTRATION};
-use crate::install::container::{AppContainer, Residence};
-use crate::install::deployment::{stop_found_strays, StrayStop, SystemProcessControl};
-use crate::install::desktop_entry::{
+use crate::host::command_path::{CommandPath, CommandPathState, PATH_ENTRY_REGISTRATION};
+use crate::host::container::{AppContainer, Residence};
+use crate::host::deployment::{stop_found_strays, StrayStop, SystemProcessControl};
+use crate::host::desktop_entry::{
     DesktopIntegration, DesktopIntegrationReport, DesktopIntegrationState,
 };
-use crate::install::layout::Layout;
-use crate::install::native_host::{
+use crate::host::layout::Layout;
+use crate::host::native_host::{
     BrowserRegistration, NativeHostRegistry, NativeHostReport, NativeHostState,
 };
-use crate::install::reconcile::{
+use crate::host::reconcile::{
     windows_entries_failure, PendingWindowsEntries, ReconcileReport, Registrations, WindowsRemoval,
 };
-use crate::install::record::InstallRecord;
-use crate::install::user_assets::{UserAssetReport, UserAssetState, UserAssets};
-use crate::install::{harness_ids, setup_state};
-use crate::install::{
+use crate::host::record::InstallRecord;
+use crate::host::user_assets::{UserAssetReport, UserAssetState, UserAssets};
+use crate::host::{harness_ids, setup_state};
+use crate::host::{
     HarnessAction, HarnessActionResult, HarnessRegistry, HarnessState, HarnessSummary,
 };
 use crate::language::deployment::{self as deployment_words, NativeHostRun};
@@ -881,10 +881,10 @@ fn conclude(
 
 /// Select browser targets based on detected packages and user options.
 pub(crate) fn select_install_browsers(
-    report: &crate::install::native_host::NativeHostReport,
+    report: &crate::host::native_host::NativeHostReport,
     options: &SetupOptions,
 ) -> anyhow::Result<Option<Vec<String>>> {
-    use crate::install::browser_package::BrowserPackage;
+    use crate::host::browser_package::BrowserPackage;
 
     if options.all_browsers {
         return Ok(None);
@@ -1151,7 +1151,7 @@ pub fn select_harnesses(
 /// Whether an install would write `summary`'s entry, or a removal would remove it, but the run
 /// leaves it to a regular terminal, because the app container this process runs in keeps the
 /// client's configuration private.
-fn left_private(summary: &crate::install::HarnessSummary, direction: Direction) -> bool {
+fn left_private(summary: &crate::host::HarnessSummary, direction: Direction) -> bool {
     summary.private_view
         && !summary.copy_only
         && if direction.installs() {
@@ -1198,13 +1198,13 @@ fn not_checkable(report: &NativeHostReport, browser: &BrowserRegistration) -> bo
 }
 
 /// Print the command path link status report to stdout.
-pub(crate) fn print_command_path_report(report: &crate::install::command_path::CommandPathReport) {
+pub(crate) fn print_command_path_report(report: &crate::host::command_path::CommandPathReport) {
     println!("{}", deployment_words::command_line(report));
 }
 
 /// The desktop applications entry report's line, when the platform has an XDG application entry.
 pub(crate) fn desktop_integration_lines(
-    report: &crate::install::desktop_entry::DesktopIntegrationReport,
+    report: &crate::host::desktop_entry::DesktopIntegrationReport,
 ) -> Vec<String> {
     report
         .desktop_entry
@@ -1217,7 +1217,7 @@ pub(crate) fn desktop_integration_lines(
 ///
 /// A platform without an XDG application entry has nothing to report.
 pub(crate) fn print_desktop_integration_report(
-    report: &crate::install::desktop_entry::DesktopIntegrationReport,
+    report: &crate::host::desktop_entry::DesktopIntegrationReport,
 ) {
     if let Some(entry) = &report.desktop_entry {
         println!("{}", deployment_words::applications_line(report, entry));
@@ -1226,7 +1226,7 @@ pub(crate) fn print_desktop_integration_report(
 
 /// Execute a native host registration subcommand.
 pub fn run_native_host(command: NativeHostCommand) -> anyhow::Result<()> {
-    use crate::install::native_host::NativeHostRegistry;
+    use crate::host::native_host::NativeHostRegistry;
 
     ghostlight_relay::home::home()?;
     let registry = NativeHostRegistry::discover();
@@ -1269,14 +1269,14 @@ mod tests {
     use std::path::PathBuf;
 
     use crate::cli::parse::SetupOptions;
-    use crate::install::browser_package::BrowserPackage;
-    use crate::install::native_host::{BrowserRegistration, NativeHostReport, NativeHostState};
+    use crate::host::browser_package::BrowserPackage;
+    use crate::host::native_host::{BrowserRegistration, NativeHostReport, NativeHostState};
 
     use super::{
         client_step, private_browser_registrations, select_harnesses, select_install_browsers,
         stray_not_stopped_lines, ClientStep, Collected, Direction, Said,
     };
-    use crate::install::{HarnessAction, HarnessActionResult, HarnessState, HarnessSummary};
+    use crate::host::{HarnessAction, HarnessActionResult, HarnessState, HarnessSummary};
     use crate::language::setup::{BrowserFact, BrowserForm, InstallAgent};
 
     fn browser(id: &str, package: BrowserPackage) -> BrowserRegistration {
@@ -1454,7 +1454,7 @@ mod tests {
         }
         {
             use super::removal_lines;
-            use crate::install::reconcile::WindowsRemoval;
+            use crate::host::reconcile::WindowsRemoval;
 
             let removal = WindowsRemoval {
                 removed: vec!["Start-menu shortcut".to_owned()],
@@ -1510,13 +1510,13 @@ mod tests {
                 would_remove_browsers(&report, &["chrome".to_owned(), "brave".to_owned()]),
                 ["chrome"]
             );
-            report.private_view = Some(crate::install::container::AppContainer {
+            report.private_view = Some(crate::host::container::AppContainer {
                 app: "Claude_pzs8sxrjxfjjc".into(),
             });
             assert!(would_remove_browsers(&report, &[]).is_empty());
         }
         {
-            use crate::install::deployment::{StrayKind, StrayProcess, StrayStop};
+            use crate::host::deployment::{StrayKind, StrayProcess, StrayStop};
 
             let stray = |image: &str| StrayProcess {
                 pid: 3,
@@ -1624,7 +1624,7 @@ mod tests {
                 refusal.starts_with("unknown MCP client 'Cline (Cursor)'; expected an agent id ("),
                 "{refusal}"
             );
-            let valid = crate::install::harness_ids();
+            let valid = crate::host::harness_ids();
             for id in valid.all() {
                 assert!(refusal.contains(id), "{refusal} does not list {id}");
             }
@@ -1652,7 +1652,7 @@ mod tests {
             );
         }
         {
-            use crate::install::Attention;
+            use crate::host::Attention;
 
             let plain = r"C:\Users\Pat\AppData\Roaming\Claude\claude_desktop_config.json";
             let said = |summary: &HarnessSummary| match client_step(
@@ -1726,8 +1726,8 @@ mod tests {
         }
         {
             use super::{carry_windows_report, KeptPrivate};
-            use crate::install::container::AppContainer;
-            use crate::install::reconcile::ReconcileReport;
+            use crate::host::container::AppContainer;
+            use crate::host::reconcile::ReconcileReport;
 
             let container = AppContainer {
                 app: "Claude".into(),
@@ -1776,9 +1776,9 @@ mod tests {
         }
         {
             use super::pending_entry_lines;
-            use crate::install::container::AppContainer;
-            use crate::install::layout::Layout;
-            use crate::install::reconcile::PendingWindowsEntries;
+            use crate::host::container::AppContainer;
+            use crate::host::layout::Layout;
+            use crate::host::reconcile::PendingWindowsEntries;
 
             let layout = Layout::new("/home/.ghostlight");
             let outside = PendingWindowsEntries {
@@ -1846,7 +1846,7 @@ mod tests {
             );
         }
         {
-            let container = crate::install::container::AppContainer {
+            let container = crate::host::container::AppContainer {
                 app: "OpenAI.Codex".into(),
             };
             let desktop = HarnessSummary {
@@ -2112,7 +2112,7 @@ mod tests {
 
             // Inside an app container the report is that app's own view: a registration it holds
             // is never blamed, and one the install could not judge cannot be checked from here.
-            report.private_view = Some(crate::install::container::AppContainer {
+            report.private_view = Some(crate::host::container::AppContainer {
                 app: "Claude".into(),
             });
             assert!(browser_attention_lines(&report, None, false).is_empty());

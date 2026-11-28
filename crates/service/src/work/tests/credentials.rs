@@ -1,7 +1,7 @@
 //! Explicit credential acknowledgement is per request and preserves configured human authority.
 
 use super::*;
-use crate::browser::adapter::{PhysicalFill, PhysicalTypeFocused, PhysicalTypeText};
+use crate::chromium::{PhysicalFill, PhysicalTypeFocused, PhysicalTypeText};
 
 fn credential() -> ObservedTarget {
     ObservedTarget {
@@ -29,7 +29,7 @@ fn ordinary() -> ObservedTarget {
 fn inspected(
     executor: &ApplicationExecutor,
     browser: &FakeBrowser,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
     targets: Vec<ObservedTarget>,
 ) -> Vec<String> {
     browser.push(Ok(BrowserOutcome::TabOpened {

@@ -28,11 +28,11 @@ use serde_json::{json, Value};
 use super::lifetime::HandClock;
 use super::presence::testing::Fake;
 use super::test_home::TestHome;
-use crate::browser::adapter::BrowserCommand;
-use crate::browser::adapter::RuntimeControlState;
-use crate::browser::testing::{FakeBrowser, FAKE_BROWSER};
+use crate::chromium::testing::{FakeBrowser, FAKE_BROWSER};
+use crate::chromium::BrowserCommand;
+use crate::chromium::RuntimeControlState;
 use crate::cli::client as cli_client;
-use crate::install::layout::Layout;
+use crate::host::layout::Layout;
 use crate::intake::desktop::{
     ActOutcome, DesktopFrame, NativeAct, ShellView, TrayItemId, TrayModel,
 };
@@ -40,12 +40,12 @@ use crate::intake::listener::control;
 use crate::intake::mcp::ResumeState;
 use crate::language::outcome::{CancelCause, QuitCause, Refusal};
 use crate::scratch::Scratch;
+use crate::session::ReleasedTabs;
 use crate::work::result::{Effect, Status};
 use crate::workbench::{
     PageAddress, WorkbenchNativeActs, WorkbenchNotification, WorkbenchPresentationError,
     WorkbenchPresentationPort,
 };
-use crate::workspace::ReleasedTabs;
 
 use super::lifetime::QUIT_GRACE;
 use super::release::cleanup_released_tabs;
@@ -76,7 +76,7 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// A relay listener over a fake browser, bound at the test home's endpoint.
 struct Served {
     context: Arc<super::ServiceContext>,
-    relay: Arc<crate::browser::RelayBrowserPort>,
+    relay: Arc<crate::chromium::RelayBrowserPort>,
     listener: Arc<Listener>,
     thread: Option<thread::JoinHandle<()>>,
     quit_requested: mpsc::Receiver<()>,
@@ -93,7 +93,7 @@ impl Drop for Served {
 }
 
 /// Page assets a protocol-4 fake can be accepted with.
-fn test_assets() -> Arc<crate::browser::adapter::chromium::protocol4::wire::Assets> {
+fn test_assets() -> Arc<crate::chromium::protocol4::wire::Assets> {
     use sha2::{Digest, Sha256};
     use std::fmt::Write as _;
 
@@ -102,7 +102,7 @@ fn test_assets() -> Arc<crate::browser::adapter::chromium::protocol4::wire::Asse
     for byte in Sha256::digest(source.as_bytes()) {
         write!(&mut id, "{byte:02x}").unwrap();
     }
-    Arc::new(crate::browser::adapter::chromium::protocol4::wire::Assets { id, source })
+    Arc::new(crate::chromium::protocol4::wire::Assets { id, source })
 }
 
 /// Serve the relay listener over a fake browser and publish it in `home`.
@@ -121,24 +121,24 @@ fn serve_relayed(home: &TestHome) -> Served {
 /// `sources` reads each session's source, and `policy` is the user policy, if any.
 fn serve(home: &TestHome, relayed: bool, sources: SourceReader, policy: Option<PathBuf>) -> Served {
     use crate::audit::{AuditRecorder, JsonlAuditSink};
-    use crate::governance::GovernanceFacade;
+    use crate::authority::GovernanceFacade;
     use crate::presentation::{BrowserPresentation, PresentationReactor};
+    use crate::session::WorkspaceStore;
     use crate::work::ApplicationExecutor;
     use crate::workbench::{WorkbenchFacade, WorkbenchProjection};
-    use crate::workspace::WorkspaceStore;
 
-    let relay = Arc::new(crate::browser::RelayBrowserPort::new(
+    let relay = Arc::new(crate::chromium::RelayBrowserPort::new(
         "service_test".into(),
         test_assets(),
     ));
-    let port: Arc<dyn crate::browser::BrowserPort> = if relayed {
+    let port: Arc<dyn crate::chromium::BrowserPort> = if relayed {
         relay.clone()
     } else {
         Arc::new(FakeBrowser::default())
     };
     let workspaces = WorkspaceStore::default();
     let governance = GovernanceFacade::new(policy);
-    let diagnostics = crate::diagnostics::DiagnosticsHub::for_tests();
+    let diagnostics = crate::audit::diagnostics::DiagnosticsHub::for_tests();
     let projection = WorkbenchProjection::default();
     let audit = Arc::new(AuditRecorder::new(
         Arc::new(JsonlAuditSink::new(&home.path().join("audit.jsonl"))),
@@ -339,9 +339,7 @@ fn world_value_at(message: &Value, url: &str) -> Value {
 }
 
 /// Attach a protocol-4 extension for the returning browser that still lists its tab.
-fn attach_returning_browser(
-    served: &Served,
-) -> crate::browser::adapter::chromium::protocol4::fake::FakeExtension {
+fn attach_returning_browser(served: &Served) -> crate::chromium::protocol4::fake::FakeExtension {
     attach_returning_browser_in(served, None, RETURNING_URL)
 }
 
@@ -351,9 +349,9 @@ fn attach_returning_browser_in(
     served: &Served,
     life: Option<&str>,
     url: &'static str,
-) -> crate::browser::adapter::chromium::protocol4::fake::FakeExtension {
-    use crate::browser::adapter::chromium::protocol4::fake::{FakeExtension, Reply as FakeReply};
-    use crate::browser::adapter::chromium::protocol4::wire::Primitive;
+) -> crate::chromium::protocol4::fake::FakeExtension {
+    use crate::chromium::protocol4::fake::{FakeExtension, Reply as FakeReply};
+    use crate::chromium::protocol4::wire::Primitive;
 
     let mut hello = FakeExtension::hello(RETURNING_BROWSER);
     if let Some(life) = life {
@@ -428,7 +426,7 @@ fn desktop_goodbye(stream: &mut Connection) -> GoodbyeReason {
 
 /// Where in what an extension saw each request for `primitive` came, with its tab.
 fn requests_at(
-    seen: &crate::browser::adapter::chromium::protocol4::fake::Seen,
+    seen: &crate::chromium::protocol4::fake::Seen,
     primitive: &str,
 ) -> Vec<(usize, u64)> {
     seen.frames

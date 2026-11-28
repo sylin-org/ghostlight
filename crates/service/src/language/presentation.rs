@@ -6,7 +6,7 @@
 //! the policy's refusal of that page, not the person's Pause, so the words say what the page is to
 //! this session and what Ghostlight will not do there.
 
-use crate::browser::adapter::PresentationActivity;
+use crate::chromium::PresentationActivity;
 use crate::events::DenialPresentation;
 
 /// The notice's phase line when Ghostlight holds a tab on a refused page.

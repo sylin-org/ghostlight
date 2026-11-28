@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::OPEN_FIRST_TAB;
-use crate::workspace::StaleReason;
+use crate::session::StaleReason;
 
 /// What a stale-target refusal offers beyond the word (ADR-0198 Decision 28).
 ///

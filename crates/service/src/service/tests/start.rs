@@ -36,11 +36,11 @@ fn publishing_starts_the_workbench_and_bars_agents_from_its_address() {
 
     let snapshot = host.context.governance.snapshot();
     for url in [address.url().to_owned(), format!("{}app.js", address.url())] {
-        let decision = snapshot.authorize_landing(crate::governance::CapabilitySet::READ, &url);
+        let decision = snapshot.authorize_landing(crate::authority::CapabilitySet::READ, &url);
         assert!(!decision.allowed, "{url} must be barred from agents");
     }
     let elsewhere = snapshot.authorize_landing(
-        crate::governance::CapabilitySet::READ,
+        crate::authority::CapabilitySet::READ,
         "https://example.com/",
     );
     assert!(elsewhere.allowed);
@@ -202,7 +202,7 @@ const RELAY_HANDOVER: Duration = Duration::from_secs(2);
 fn home_that_remembers_a_browser(name: &str) -> Scratch {
     let directory = temp_home(name);
     let layout = Layout::new(directory.path());
-    crate::install::last_browser::record(&layout.last_browser_record(), "chrome").unwrap();
+    crate::host::last_browser::record(&layout.last_browser_record(), "chrome").unwrap();
     directory
 }
 
@@ -211,7 +211,7 @@ fn home_that_remembers_a_browser(name: &str) -> Scratch {
 /// grace, while any other start, or one in a home no browser has used, waits only the short window.
 #[test]
 fn a_replacement_waits_for_the_relays_of_the_service_it_replaced() {
-    use crate::browser::{BrowserPort, RELAY_RETURN_WINDOW, RETURN_GRACE};
+    use crate::chromium::{BrowserPort, RELAY_RETURN_WINDOW, RETURN_GRACE};
     use ghostlight_relay::spawn::Backoff;
 
     // Each relay of the ended service looks again on its own doubling backoff, counted from

@@ -18,9 +18,10 @@ use super::http::{header, Head, Incoming, Method, Response, Status};
 use super::limits::retry_after_seconds;
 use super::{same_secret, Shared};
 use crate::agent::ICON_DIRECTORY;
-use crate::install::HarnessAction;
+use crate::host::HarnessAction;
 use crate::language::setup::SetupAction;
 use crate::language::workbench as words;
+use crate::session::approvals::ApprovalChoice;
 use crate::workbench::context::{availability, WebAct, WebContext};
 use crate::workbench::parts::{Audience, Part, Projection};
 use crate::workbench::{
@@ -28,7 +29,6 @@ use crate::workbench::{
     PolicyWriteError, RuntimeSource, WorkbenchDestination, WorkbenchRuntimeIntent,
     POLICY_DOCUMENT_LIMIT,
 };
-use crate::workspace::approvals::ApprovalChoice;
 
 /// The prefix of every route that carries data or takes a change.
 const API_PREFIX: &str = "/api/";

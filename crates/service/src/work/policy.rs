@@ -6,7 +6,7 @@
 
 use serde_json::{json, Value};
 
-use crate::governance::{CapabilitySet, Decision};
+use crate::authority::{CapabilitySet, Decision};
 use crate::language::outcome::Outcome;
 
 use super::{ApplicationExecutor, Effect, InvocationContext, Readiness, Terminal};

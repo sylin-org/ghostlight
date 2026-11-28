@@ -5,8 +5,8 @@
 
 use ghostlight_relay::endpoint::Endpoint;
 
-use crate::install::layout::Layout;
-use crate::install::record::{Channel, InstallRecord};
+use crate::host::layout::Layout;
+use crate::host::record::{Channel, InstallRecord};
 use crate::intake::listener::control::Status;
 use crate::language::workbench::{self as workbench_words, WindowReason};
 

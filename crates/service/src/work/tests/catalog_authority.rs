@@ -2,7 +2,7 @@
 //! and a recording save checks its sources and its destination apart.
 
 use super::*;
-use crate::governance::CapabilitySet;
+use crate::authority::CapabilitySet;
 use crate::language::capability_map::DIRECTORY;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -399,7 +399,7 @@ fn cases(target: &Value, button: &Value, tab_handle: &Value) -> Vec<Case> {
             tab: tab(7, PAGE),
             value: "\"PRIVATE_SCRIPT_RESULT\"".into(),
             truncated: false,
-            form: crate::browser::adapter::ScriptForm::AsWritten,
+            form: crate::chromium::ScriptForm::AsWritten,
             committed_urls: vec![PAGE.into()],
         }],
     );
@@ -541,7 +541,7 @@ fn cases(target: &Value, button: &Value, tab_handle: &Value) -> Vec<Case> {
 fn established(
     executor: &ApplicationExecutor,
     browser: &FakeBrowser,
-    workspace: &crate::workspace::WorkspaceId,
+    workspace: &crate::session::WorkspaceId,
 ) -> (Value, Value, Value) {
     browser.push(Ok(BrowserOutcome::TabOpened {
         tab: tab(7, PAGE),
@@ -667,7 +667,7 @@ fn every_catalog_variant_is_admitted_by_exactly_its_rawx_set() {
                 template.tool, template.variant
             );
             let invoke = |executor: &ApplicationExecutor,
-                          workspace: &crate::workspace::WorkspaceId,
+                          workspace: &crate::session::WorkspaceId,
                           case: &Case| {
                 let arguments = if composed {
                     json!({"steps":[{"id":"PRIVATE_STEP_LABEL","tool":case.tool,"arguments":case.arguments}]})

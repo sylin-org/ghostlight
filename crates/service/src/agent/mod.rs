@@ -1,6 +1,6 @@
 //! Who an agent is and what the window shows for it.
 //!
-//! The roster in [`crate::install`] is the catalog of agents Ghostlight can set up; the command
+//! The roster in [`crate::host`] is the catalog of agents Ghostlight can set up; the command
 //! line, an unknown agent and the earlier session are the catalog's reserved entries. Wherever the window names an
 //! agent (a session, an operation and a history item, an Integrations row) it carries one
 //! [`Agent`], built here or from a roster row through [`Agent::listed`], so every surface draws the
@@ -23,7 +23,7 @@ use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
 
 use self::image::{AgentImage, Monogram};
-use crate::install::icons::IconCache;
+use crate::host::icons::IconCache;
 use crate::intake::session::IntakeChannel;
 use crate::language::provenance::{
     claimed_name, COMMAND_LINE_AGENT, EARLIER_SESSION, EARLIER_SESSION_NOTE, UNKNOWN_AGENT,
@@ -159,7 +159,7 @@ impl Agent {
     /// packaged `monogram`.
     #[must_use]
     pub fn listed(id: &str, name: &str, monogram: Monogram) -> Self {
-        Self::shown(id, name, monogram, crate::install::icons::published())
+        Self::shown(id, name, monogram, crate::host::icons::published())
     }
 
     /// A roster agent wearing the best image `cache` gives it ([`AgentImage::best`]).
@@ -237,7 +237,7 @@ impl Agent {
                 None => Self::unknown(),
                 Some(name) if takes_a_reserved_name(name) => Self::unknown(),
                 Some(name) => {
-                    crate::install::agent_called(name).unwrap_or_else(|| Self::unknown_named(name))
+                    crate::host::agent_called(name).unwrap_or_else(|| Self::unknown_named(name))
                 }
             },
         }
@@ -307,7 +307,7 @@ mod tests {
             );
         }
         {
-            use crate::install::icons::{FoundIcon, IconSourceKind};
+            use crate::host::icons::{FoundIcon, IconSourceKind};
             use std::sync::Arc;
 
             let found = |app_id, app_name| AgentImage::AppIcon {

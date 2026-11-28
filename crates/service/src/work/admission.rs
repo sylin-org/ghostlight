@@ -2,9 +2,9 @@
 //! governance whether a channel, the audit, a dispatch, a landing, a document or a tab close may
 //! go ahead.
 
-use crate::governance::evidence::PermissionCheck;
-use crate::governance::Verdict;
-use crate::workspace::{ApprovalChoice, ApprovalRequest};
+use crate::authority::evidence::PermissionCheck;
+use crate::authority::Verdict;
+use crate::session::{ApprovalChoice, ApprovalRequest};
 
 use super::*;
 

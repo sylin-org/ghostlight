@@ -1,7 +1,7 @@
 //! Bounded history groups reconstructed from safe receipts, with explicit missing evidence.
 
 use super::{AuditRecord, HistoryItem, VecDeque, HISTORY_LIMIT};
-use crate::governance::CapabilitySet;
+use crate::authority::CapabilitySet;
 use crate::language::composition;
 use crate::language::composition::COMPOSITION_STEP_LIMIT;
 use crate::language::history::{CompositionKind, OutcomeClass};
@@ -203,7 +203,7 @@ fn push_bounded(history: &mut VecDeque<HistoryItem>, item: HistoryItem) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::governance::Decision;
+    use crate::authority::Decision;
     use crate::language::composition::{CompositionProgress, StepCounts};
     use crate::language::history::StepReceipt;
     use crate::language::outcome::Outcome;
@@ -257,7 +257,7 @@ mod tests {
             invocation: "parent".into(),
             workspace: "workspace".into(),
             tool: "browser_flow".into(),
-            activity: crate::browser::adapter::PresentationActivity::Quiet,
+            activity: crate::chromium::PresentationActivity::Quiet,
             capabilities: CapabilitySet::EMPTY,
             received_at_ms: 1,
         });

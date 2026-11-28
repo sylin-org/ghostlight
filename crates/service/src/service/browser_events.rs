@@ -5,11 +5,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 
-use crate::browser::adapter::BrowserEvent;
-use crate::browser::BrowserEventSink;
+use crate::chromium::BrowserEvent;
+use crate::chromium::BrowserEventSink;
 use crate::language::outcome::DialogKind;
+use crate::session::WorkspaceStore;
 use crate::workbench::{PageAddress, RuntimeSource, WorkbenchFacade};
-use crate::workspace::WorkspaceStore;
 
 /// The name of the short-lived thread that carries out a request to show the window.
 const SHOW_REQUEST_THREAD: &str = "ghostlight-show-request";

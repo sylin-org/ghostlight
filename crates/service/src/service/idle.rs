@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::browser::AdapterLifecycleObserver;
+use crate::chromium::AdapterLifecycleObserver;
 
 use super::lifetime::Clock;
 use crate::sync::lock;

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use thiserror::Error;
 
-use crate::install::HarnessError;
+use crate::host::HarnessError;
 use crate::intake::desktop::TrayModel;
 use crate::language::workbench as words;
 

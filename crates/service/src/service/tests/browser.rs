@@ -9,13 +9,13 @@ use super::*;
 #[test]
 fn passive_browsing_never_becomes_work_or_claims_a_child_tab() {
     use crate::audit::{AuditRecorder, JsonlAuditSink};
-    use crate::browser::adapter::{BrowserEvent, BrowserReadiness, PhysicalTab};
-    use crate::browser::BrowserEventSink;
-    use crate::governance::GovernanceFacade;
+    use crate::authority::GovernanceFacade;
+    use crate::chromium::BrowserEventSink;
+    use crate::chromium::{BrowserEvent, BrowserReadiness, PhysicalTab};
     use crate::presentation::{BrowserPresentation, PresentationReactor};
+    use crate::session::WorkspaceStore;
     use crate::work::{ApplicationExecutor, CancellationToken};
     use crate::workbench::{WorkbenchFacade, WorkbenchProjection};
-    use crate::workspace::WorkspaceStore;
 
     let directory = temp_home("passive-browsing");
     let policy = directory.join("policy.json");
@@ -35,7 +35,7 @@ fn passive_browsing_never_becomes_work_or_claims_a_child_tab() {
     let selected = lease.apply_landing(&selected.handle, &tab).unwrap();
     drop(lease);
     let browser = Arc::new(FakeBrowser::default());
-    let diagnostics = crate::diagnostics::DiagnosticsHub::for_tests();
+    let diagnostics = crate::audit::diagnostics::DiagnosticsHub::for_tests();
     let projection = WorkbenchProjection::default();
     let audit_path = directory.join("audit.jsonl");
     let executor = ApplicationExecutor::new(
@@ -57,7 +57,7 @@ fn passive_browsing_never_becomes_work_or_claims_a_child_tab() {
         projection,
         workspaces.clone(),
         governance,
-        Arc::new(crate::browser::RelayBrowserPort::new(
+        Arc::new(crate::chromium::RelayBrowserPort::new(
             "passive-test".into(),
             crate::service::page_assets(),
         )),
@@ -142,11 +142,8 @@ fn passive_browsing_never_becomes_work_or_claims_a_child_tab() {
 const RELEASED_CLIENT: &str = "released";
 
 /// Admit a workspace in the fake browser, land one example.com tab per id, and release it.
-fn release_example_tabs(
-    workspaces: &crate::workspace::WorkspaceStore,
-    ids: &[u64],
-) -> ReleasedTabs {
-    use crate::browser::adapter::{BrowserReadiness, PhysicalTab};
+fn release_example_tabs(workspaces: &crate::session::WorkspaceStore, ids: &[u64]) -> ReleasedTabs {
+    use crate::chromium::{BrowserReadiness, PhysicalTab};
 
     let workspace = workspaces.admit(RELEASED_CLIENT.into(), IntakeChannel::Mcp);
     let lease = workspaces.acquire(&workspace).unwrap();
@@ -166,7 +163,7 @@ fn release_example_tabs(
 }
 
 /// The tab a later session of the same client opening example.com would reuse, if any.
-fn reusable_example_tab(workspaces: &crate::workspace::WorkspaceStore) -> Option<u64> {
+fn reusable_example_tab(workspaces: &crate::session::WorkspaceStore) -> Option<u64> {
     let key = ConnectionEvidence::claimed(RELEASED_CLIENT, IntakeChannel::Mcp)
         .reuse_key()
         .expect("the claim names an agent");
@@ -181,9 +178,9 @@ fn reusable_example_tab(workspaces: &crate::workspace::WorkspaceStore) -> Option
 #[test]
 fn release_cleanup_clears_diagnostics_in_batches_before_any_close_and_only_a_tab_kept_open_is_reusable(
 ) {
-    use crate::browser::adapter::BrowserOutcome;
-    use crate::browser::BrowserError;
-    use crate::workspace::WorkspaceStore;
+    use crate::chromium::BrowserError;
+    use crate::chromium::BrowserOutcome;
+    use crate::session::WorkspaceStore;
 
     // Every batch of diagnostics is cleared before the first close is attempted.
     let browser = FakeBrowser::default();
@@ -262,7 +259,7 @@ fn release_cleanup_clears_diagnostics_in_batches_before_any_close_and_only_a_tab
 /// browser wait for it to confirm them instead of acting on a reused tab id.
 #[test]
 fn a_registration_that_replaces_a_connection_marks_its_bindings_pending() {
-    use crate::browser::adapter::{BrowserReadiness, PhysicalTab};
+    use crate::chromium::{BrowserReadiness, PhysicalTab};
 
     let home = TestHome::new("registration-pending");
     let served = serve_relayed(&home);
@@ -296,17 +293,17 @@ fn a_registration_that_replaces_a_connection_marks_its_bindings_pending() {
 
 /// A workbench over `workspaces` and a fresh authority, with no browser connected.
 fn test_workbench(
-    workspaces: &crate::workspace::WorkspaceStore,
+    workspaces: &crate::session::WorkspaceStore,
 ) -> crate::workbench::WorkbenchFacade {
     crate::workbench::WorkbenchFacade::new(
         crate::workbench::WorkbenchProjection::default(),
         workspaces.clone(),
-        crate::governance::GovernanceFacade::new(None),
-        Arc::new(crate::browser::RelayBrowserPort::new(
+        crate::authority::GovernanceFacade::new(None),
+        Arc::new(crate::chromium::RelayBrowserPort::new(
             "events-test".into(),
             crate::service::page_assets(),
         )),
-        crate::diagnostics::DiagnosticsHub::for_tests(),
+        crate::audit::diagnostics::DiagnosticsHub::for_tests(),
     )
 }
 
@@ -343,11 +340,11 @@ impl HeardChanges {
 /// event and its receipts arrive on, and a request with nothing to show frees the next.
 #[test]
 fn a_show_request_that_waits_does_not_hold_the_browser_link() {
-    use crate::browser::adapter::{BrowserEvent, RuntimeControlIntent};
-    use crate::browser::BrowserEventSink;
+    use crate::chromium::BrowserEventSink;
+    use crate::chromium::{BrowserEvent, RuntimeControlIntent};
     use crate::language::workbench::PAUSED_FROM_BROWSER;
 
-    let workspaces = crate::workspace::WorkspaceStore::default();
+    let workspaces = crate::session::WorkspaceStore::default();
     let workbench = test_workbench(&workspaces);
     let heard = Arc::new(HeardChanges::default());
     workbench.attach_events(heard.clone());
@@ -419,11 +416,9 @@ impl WorkbenchPresentationPort for HeldReveal {
 /// Chromium by that name, and a record that cannot be read is no memory.
 #[test]
 fn a_connected_browser_is_remembered_for_the_next_service_by_its_name() {
-    use crate::browser::adapter::chromium::protocol4::fake::{
-        FakeExtension, Reply as FakeReply, Script,
-    };
-    use crate::browser::BrowserPort as _;
-    use crate::install::native_host::browser_id_named;
+    use crate::chromium::protocol4::fake::{FakeExtension, Reply as FakeReply, Script};
+    use crate::chromium::BrowserPort as _;
+    use crate::host::native_host::browser_id_named;
 
     let listing = || -> Script {
         Box::new(|correlation, _| {
@@ -456,7 +451,7 @@ fn a_connected_browser_is_remembered_for_the_next_service_by_its_name() {
 
     // Plain Chromium's brands are all generic, so its extension reports no name: it is
     // Chromium, the family every adapter belongs to, remembered and read by that name.
-    let family = crate::browser::UNBRANDED_BROWSER_NAME.to_owned();
+    let family = crate::chromium::UNBRANDED_BROWSER_NAME.to_owned();
     let mut hello = FakeExtension::hello("browser_plain");
     hello.as_object_mut().unwrap().remove("browser_name");
     let (service, extension) = pair().unwrap();

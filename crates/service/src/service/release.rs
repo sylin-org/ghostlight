@@ -5,10 +5,10 @@
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-use crate::browser::adapter::BrowserCommand;
-use crate::browser::{BrowserError, BrowserPort};
+use crate::chromium::BrowserCommand;
+use crate::chromium::{BrowserError, BrowserPort};
 use crate::intake::session::SessionMarker;
-use crate::workspace::{ReleasedTabs, WorkspaceStore};
+use crate::session::{ReleasedTabs, WorkspaceStore};
 
 use super::DIAGNOSTIC_CLEAR_BATCH_SIZE;
 

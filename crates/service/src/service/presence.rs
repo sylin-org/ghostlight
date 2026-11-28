@@ -36,7 +36,7 @@ use std::time::{Duration, Instant};
 
 use ghostlight_relay::os;
 
-use crate::install::layout::Layout;
+use crate::host::layout::Layout;
 use crate::intake::desktop::ShellView;
 use crate::language::workbench::WindowReason;
 use crate::sync::lock;

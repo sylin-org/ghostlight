@@ -15,17 +15,17 @@
 //! - [`language`]: every word Ghostlight accepts and every word it says.
 //! - [`ops`]: typed operational output contracts for Action-Observation Fusion (`ADR-0209`).
 //! - [`work`]: the one executor and its completion path.
-//! - [`workspace`]: the workspace aggregate, its handles, ownership, generations and leases.
-//! - [`governance`]: the policy authority and its final-boundary decisions.
-//! - [`browser`]: the browser port, and the service half of each browser adapter.
+//! - [`session`]: the workspace aggregate, its handles, ownership, generations and leases.
+//! - [`authority`]: the policy authority and its final-boundary decisions.
+//! - [`chromium`]: the Chromium port and protocol 4 adapter.
 //! - [`presentation`]: content-free feedback in the browser.
-//! - [`audit`], [`events`], [`provenance`] and [`diagnostics`]: the audit writer, the closed domain
-//!   events, connection evidence and the process-diagnostics hub.
+//! - [`audit`], [`events`] and [`provenance`]: the audit writer (with [`audit::diagnostics`]),
+//!   the closed domain events and connection evidence.
 //!
 //! The rest of the executable:
 //!
 //! - [`cli`]: the command line, every typed command from its arguments to its exit.
-//! - [`install`]: everything that puts Ghostlight on a computer, keeps it current and takes it
+//! - [`host`]: everything that puts Ghostlight on a computer, keeps it current and takes it
 //!   off.
 //! - [`agent`]: who an agent is and what the window shows for it.
 //! - [`workbench`]: the desktop workbench the UI's window shows, served on loopback.
@@ -35,12 +35,11 @@ compile_error!("Ghostlight supports Windows, Linux, and macOS only.");
 
 pub mod agent;
 pub mod audit;
-pub mod browser;
+pub mod authority;
+pub mod chromium;
 pub mod cli;
-pub mod diagnostics;
 pub mod events;
-pub mod governance;
-pub mod install;
+pub mod host;
 pub mod intake;
 pub mod language;
 pub mod ops;
@@ -49,12 +48,7 @@ pub mod provenance;
 #[cfg(test)]
 pub(crate) mod scratch;
 pub mod service;
+pub mod session;
 pub(crate) mod sync;
 pub mod work;
 pub mod workbench;
-pub mod workspace;
-
-pub use browser as chromium;
-pub use governance as authority;
-pub use install as host;
-pub use workspace as session;

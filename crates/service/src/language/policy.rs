@@ -9,8 +9,8 @@
 //!
 //! The channel switches have their own module, [`super::channel_switch`].
 
-use crate::governance::effective::{LayerKind, Situation};
-use crate::governance::{manifest, Capability, ManagedPolicySource};
+use crate::authority::effective::{LayerKind, Situation};
+use crate::authority::{manifest, Capability, ManagedPolicySource};
 use crate::language::capability_map;
 use crate::language::outcome::OWN_CONTROL_PAGE_CEILING;
 

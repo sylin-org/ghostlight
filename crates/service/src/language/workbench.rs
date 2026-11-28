@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::events::DenialPresentation;
-use crate::install::HarnessState;
+use crate::host::HarnessState;
 use crate::language::channel_switch::ChannelsOff;
 use crate::language::history::OutcomeClass;
 use crate::language::readiness::Readiness;
@@ -791,7 +791,7 @@ pub const fn harness_state_word(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::browser::adapter::RuntimeControlState;
+    use crate::chromium::RuntimeControlState;
     use crate::language::control;
     use crate::language::setup::{COPY_SETUP_LABEL, STEP_NAMES, UPDATE_LABEL};
 

@@ -10,15 +10,15 @@
 
 use std::collections::HashMap;
 
-use crate::browser::adapter::chromium::protocol4::tree::inheritable_blank;
-use crate::browser::adapter::documents::{
+use crate::chromium::documents::{
     DocumentScope, PhysicalDocument, DOCUMENT_LIMIT, DOCUMENT_URL_LIMIT,
 };
+use crate::chromium::protocol4::tree::inheritable_blank;
 
 use crate::language::coverage::{Coverage, HumanCoverage};
 
 use super::*;
-use crate::browser::adapter::{
+use crate::chromium::{
     PhysicalClick, PhysicalDiagnosticsRead, PhysicalDrag, PhysicalFill, PhysicalPointClick,
     PhysicalPointDrag, PhysicalPointDrop, PhysicalPointWheel, PhysicalPressKey, PhysicalScroll,
     PhysicalSemantic, PhysicalTypeFocused, PhysicalTypeText, PhysicalViewPoint, PhysicalWait,
@@ -161,7 +161,7 @@ impl RequestScope {
             BrowserCommand::SetZoom { tab_id, .. } => *tab_id,
             BrowserCommand::ExportRecording {
                 destination:
-                    crate::browser::adapter::RecordingDestination::Target {
+                    crate::chromium::RecordingDestination::Target {
                         tab_id, locator, ..
                     },
                 ..

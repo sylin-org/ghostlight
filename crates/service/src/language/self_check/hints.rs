@@ -44,7 +44,7 @@ use crate::language::outcome::{
 };
 use crate::language::page_refusal::{PageGesture, PageRefusal};
 use crate::language::wait::Finding;
-use crate::workspace::StaleReason;
+use crate::session::StaleReason;
 
 /// Words a hint may put between `with` and the field it names.
 const ARTICLES: &[&str] = &["a", "an", "the"];
@@ -977,7 +977,7 @@ fn refusal_samples() -> Vec<Refusal> {
             exception: "ReferenceError: missing is not defined".into(),
         },
         Refusal::LandingDeniedUnknown {
-            code: crate::governance::ReasonCode::HostDenied,
+            code: crate::authority::ReasonCode::HostDenied,
         },
         Refusal::CaptureTooLarge,
         Refusal::TabNotShowing,
