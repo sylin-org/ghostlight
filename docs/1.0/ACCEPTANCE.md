@@ -540,7 +540,8 @@ workbench shows waiting becoming running once.
 7. Workbench runtime controls use the existing governance facade and publish the resulting state
    through the existing browser port. The desktop adapter cannot dispatch a browser primitive.
 8. The Integrations page explicitly checks, connects, and disconnects the registration of every
-   host in the agent catalog whose file Ghostlight edits (`install::ROSTER`, listed in
+   host in the agent catalog whose file Ghostlight edits (`host::harness`, defined in
+   `crates/service/src/host/harness/agents.toml` and listed in
    docs/guides/installation.md, which a test keeps equal to it); a host whose file Ghostlight
    never edits offers its entry to copy instead. Mutations are serialized, idempotent, backed
    up, preserve unrelated entries, and touch only an entry whose command is Ghostlight's edge

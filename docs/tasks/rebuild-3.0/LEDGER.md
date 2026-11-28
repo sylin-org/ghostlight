@@ -5,16 +5,23 @@ Governed by [BOOTSTRAP.md](BOOTSTRAP.md), [INVARIANTS.md](INVARIANTS.md), and
 
 ## RESUME HERE
 
-- **State**: `rebuild-3.0` (`ADR-0209`) complete and green on `dev` at `3.0.0` (2026-11-27).
-  Baseline `649bf990` is preserved at tag `archive/2.0-pre-3.0`. All 5 crates (`service`, `relay`
-  v6, `edge` v6, `win-peer`, `desktop`), the unified `browser/` strict TypeScript workspace
-  (`protocol`, `page-runtime`, `extension`), Policy Schema 5 (`Verdict::Ask` + `ApprovalBroker` +
-  Workbench/Popup Step-Up UI), universal dual MCP rendering, arrival digests, ARIA `combobox`
-  fills, redacted `4xx`/`5xx` body previews, 11 first-class CLI verbs + `ghostlight-cli` skill,
-  declarative `agents.toml` + macOS host installers, and repo-local `.tmp/journeys` test homes are
-  committed and verified across all static, unit, guard, public-surface, integrity, and process
-  journeys. Ready for owner-authorized `scripts/dev-loop.ps1` deploy to `~/.ghostlight/bin` and
-  `tests/live-journey.mjs`.
+- **State**: `rebuild-3.0` + Deep Structural Pass (`deep-3.0`, `ADR-0209`) complete, deployed, and
+  live-proven on `dev` at `3.0.0` (2026-11-27). Recovery tags: `archive/2.0-pre-3.0` (`649bf990`)
+  and `archive/3.0-functional-baseline` (`89c177ab`).
+  - **Wave A**: Converted 100% of `browser/page-runtime/src/*.ts` (`5,413` LoC) and
+    `browser/extension/src/**/*.ts` (`12,376` LoC) to `strict: true` TypeScript; deleted all root
+    JS files in `browser/page-runtime/` and retired custom `/*@include*/` preprocessing.
+  - **Wave B**: Physically reorganized `crates/service/src/` into `authority/`, `session/`,
+    `chromium/` (flattened), `ops/`, `host/`, and `audit/diagnostics/`; removed fake `pub use`
+    aliases in `lib.rs`; deleted the 656-line hardcoded `ROSTER` table in `host/harness/roster.rs`
+    so `host/harness/agents.toml` is the 100% single source of truth.
+  - **Wave C**: Consolidated `work/` into `ops/`, extracted all 23 vertical `ops/<tool>.rs` slices
+    with strongly typed `#[derive(Serialize)]` `Facts` structs, and retired all tool-specific JSON
+    key-sniffing in `intake/mcp/lean.rs`.
+  - **Wave D**: Reconciled `AGENTS.md`, `docs/1.0/ARCHITECTURE.md`, `docs/1.0/ACCEPTANCE.md`, and
+    `docs/STATUS.md`; passed all static, unit, guard, public-surface, integrity, and process
+    journeys; deployed in place to `~/.ghostlight/bin` via `scripts/dev-loop.ps1` and verified
+    `tests/live-journey.mjs` (`15/15` suites across all 23 tools) against live Chrome.
 
 ---
 
@@ -85,7 +92,7 @@ Governed by [BOOTSTRAP.md](BOOTSTRAP.md), [INVARIANTS.md](INVARIANTS.md), and
         `skills/ghostlight/SKILL.md`.
 
 ### Phase 4 -- Declarative `agents.toml`, Step-Up Workbench UI, Cutover & Live Proof (`Flash` + `Pro`)
-- [x] **P4-A (`declarative-host-installer`, `Flash`)**: `crates/service/src/install/harness/agents.toml` +
+- [x] **P4-A (`declarative-host-installer`, `Flash`)**: `crates/service/src/host/harness/agents.toml` +
       surgical `json`/`jsonc`/`toml` patchers + Windows/Linux/macOS native-host & `LaunchAgents`
       registrations + icon cache + release update/restore.
 - [x] **P4-B (`workbench-and-desktop-step-up`, `Flash`)**: Bind `workbench/` + `crates/desktop`

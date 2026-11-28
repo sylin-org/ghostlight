@@ -104,13 +104,16 @@ in Chrome extension: we harvest its observable interface and technique, never it
 
 The tree is a 5-crate Rust workspace plus a unified `browser/` strict TypeScript workspace:
 
-- `crates/service/` -- the product authority, built as `ghostlight-service`: language,
-  workspace aggregate and `ApprovalBroker`, governance (Schema 5 `Allow | Ask | Deny`), browser
-  coordination, operational arrival digests, presentation decisions, execution, completion,
-  first-class CLI verbs (`cli/verbs.rs`), typed diagnostics (`diagnostics/sink.rs`), and the
-  declarative `agents.toml` host installer. Its `src/browser/adapter/` is the service half of each
-  browser adapter: one module per browser family (`chromium/`), holding the wire levels the
-  extension can speak and the compiled page-runtime bundle.
+- `crates/service/` -- the product authority, built as `ghostlight-service`, organized into clear
+  physical bounded contexts: `language/` (23-tool catalog, lenient decoding, and typed `Outcome`
+  prose), `authority/` (Schema 5 `Allow | Ask | Deny`, signed org policy, replay), `session/`
+  (workspace aggregate, handles, leases, and `ApprovalBroker`), `chromium/` (Chromium port,
+  Protocol 4 wire translator, and compiled page-runtime bundle), `ops/` (the single executor,
+  completion path, arrival digests, and 23 vertical `<tool>.rs` slices with typed `Facts`),
+  `intake/` (MCP session engine, dual `TextContent` + lean `structuredContent`, desktop/session
+  streams), `presentation/`, `audit/` (with `audit/diagnostics/sink.rs`), `cli/` (including 11
+  first-class verbs in `cli/verbs.rs`), `host/` (single-source declarative `harness/agents.toml`
+  installer and Windows/Linux/macOS native-host registrations), and `workbench/`.
 - `crates/relay/` -- relay protocol 6 (`os/windows.rs`, `os/linux.rs`, `os/macos.rs`), compatible
   with revision 4 and 5 openings: endpoint, framing, start reasons, wake, session listener and the
   route an edge invocation takes.
@@ -136,7 +139,7 @@ live tree plus `docs/1.0/ARCHITECTURE.md` for current placement.
 ## Product and architecture invariants
 
 - The orchestrator is the sole product mutation point and owns model-facing language. Both
-  directions of that language live in `crates/orchestrator/src/language/`: the catalog and decoding
+  directions of that language live in `crates/service/src/language/`: the catalog and decoding
   for what Ghostlight accepts, and `outcome.rs` for what Ghostlight says happened. A completed
   action's sentence, its safe next steps, and its content-free measurements come from one typed
   `Outcome`. Do not write a completed-action sentence as a literal at a call site.
@@ -182,7 +185,7 @@ Before committing, run the checks for what you changed. CI runs the full set on 
   and `cargo clippy --workspace --all-targets -- -D warnings` (always workspace-wide: a manifest
   change can break clippy in untouched code), then `cargo test` for the touched crates, or
   `cargo test --workspace` if relay, win-peer or a manifest changed.
-- Browser TypeScript & Extension: `node scripts/build-browser.mjs`, `npx --prefix browser tsc --noEmit`,
+- Browser TypeScript & Extension: `node scripts/build-browser.mjs`, `npx --prefix browser tsc -p browser/tsconfig.json --noEmit`,
   and `npm test` in `browser/extension/`. The packaged files are recorded in
   `tests/golden/extension-2.0.0.files.sha256` (checked by `tests/guards/extension-freeze.test.mjs`);
   an extension change regenerates that record. Once a store submission is staged, changing a
@@ -194,8 +197,8 @@ Before committing, run the checks for what you changed. CI runs the full set on 
   `node --test tests/guards/connectors.test.mjs`.
 - The model surface changes on purpose: regenerate the catalog golden with
   `GHOSTLIGHT_CATALOG_UPDATE=1 cargo test -p ghostlight-service the_catalog_matches`, and the
-  result goldens with the same variable on `work::tests::golden`
-  (`GHOSTLIGHT_CATALOG_UPDATE=1 cargo test -p ghostlight-service work::tests::golden`).
+  result goldens with the same variable on `ops::tests::golden`
+  (`GHOSTLIGHT_CATALOG_UPDATE=1 cargo test -p ghostlight-service ops::tests::golden`).
 - The installer's writes or words change on purpose: regenerate `tests/golden/agents/writes/` and
   this build system's file in `tests/golden/agents/native/` with
   `GHOSTLIGHT_AGENTS_GOLDEN_UPDATE=1 cargo test -p ghostlight-service writer_golden`; read the diff.
@@ -203,7 +206,7 @@ Before committing, run the checks for what you changed. CI runs the full set on 
 - The service's app-icon tiles change on purpose: regenerate the preview's fixture icons in
   `tests/fixtures/workbench/` with
   `GHOSTLIGHT_TILE_FIXTURES_UPDATE=1 cargo test -p ghostlight-service agent::image`; look at them.
-- The agent catalog (`install::harness::ROSTER`) changes: regenerate the agent list in
+- The agent catalog (`crates/service/src/host/harness/agents.toml`) changes: regenerate the agent list in
   `docs/guides/installation.md` with
   `GHOSTLIGHT_AGENT_LIST_UPDATE=1 cargo test -p ghostlight-service agent_list`.
 - Changed runtime JavaScript that no test runs: `node --check` on it.

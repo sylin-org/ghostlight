@@ -54,7 +54,7 @@ test("a word outside the vocabulary is refused", () => {
 
 test("the synthetic browser mints ids in the browser's alphabet", () => {
   // The service admits only ASCII letters, digits and '-' (is_browser_id in
-  // crates/orchestrator/src/browser/adapter/chromium/protocol4/locator.rs).
+  // crates/service/src/chromium/protocol4/locator.rs).
   for (const id of [frameIdOf(41), loaderIdOf(7)]) assert.match(id, /^[A-Za-z0-9-]+$/);
 });
 

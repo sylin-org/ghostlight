@@ -142,7 +142,7 @@ test("unseen denial delivery is bounded, coalesced, and expires", () => {
 });
 
 test("the refusal code the worker recognizes is the one the service sends", () => {
-  const wire = readFileSync(join(__dirname, "..", "..", "..", "crates", "service", "src", "browser", "adapter", "chromium", "protocol4", "wire.rs"), "utf8");
+  const wire = readFileSync(join(__dirname, "..", "..", "..", "crates", "service", "src", "chromium", "protocol4", "wire.rs"), "utf8");
   const sent = /pub const ADAPTER_INCOMPATIBLE: &str = "([a-z_]+)";/.exec(wire);
   assert.ok(sent, "wire.rs declares the adapter_incompatible error code");
   assert.equal(shared.ADAPTER_INCOMPATIBLE, sent[1]);

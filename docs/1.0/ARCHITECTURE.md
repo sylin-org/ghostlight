@@ -12,8 +12,8 @@ Ghostlight ships four parts, and every document names them by these labels:
 | the extension | Ghostlight in Browser | The policy-free Manifest V3 extension (`browser/extension`). Its only Ghostlight peer is the edge adapter, through native messaging. |
 
 "Adapter" alone means the edge adapter. A browser adapter is one browser family's whole adapter:
-its extension plus the service's `browser/adapter/<family>` module. The Chromium adapter is the
-only one today.
+its extension plus the service's `chromium` module (`crates/service/src/chromium`). The Chromium
+adapter is the only one today.
 
 Each part is a process or trust boundary. The edge adapter, the service and the UI share one wire
 crate, `crates/relay`. The edge is one executable that runs as two relays:
@@ -37,16 +37,18 @@ local human
 
 - `crates/relay` is relay protocol 6 (`os/windows.rs`, `os/linux.rs`, `os/macos.rs`), wire-compatible
   with revision 4 and 5 openings: the endpoint, peer checks, framing, opening, start reasons, wake,
-  session listener and the route an edge invocation takes. The browser adapter component lives in
-  `crates/service/src/browser/adapter`, because only the service reads it: one module per browser
-  family, holding the typed wire vocabulary (`browser/protocol/protocol.d.ts`) and the compiled
-  page-runtime bundle (`browser/page-runtime`).
+  session listener and the route an edge invocation takes.
 - `crates/service` is the domain-driven modular monolith and service process (ADR-0209), built as
-  `ghostlight-service`. It owns authority (Schema 5 `Allow | Ask | Deny`), session workspaces and
-  `ApprovalBroker`, Chromium protocol coordination, operational arrival digests, universal dual
-  `TextContent` + `structuredContent` MCP rendering, first-class CLI verbs (`nav`, `snap`, `read`,
-  `find`, `click`, `fill`, `type`, `key`, `wait`, `tabs`, `shot`), typed diagnostics (`diagnostics/sink.rs`),
-  and the declarative `agents.toml` host installer.
+  `ghostlight-service`. Its bounded contexts live directly under `crates/service/src/`:
+  `authority/` (Schema 5 `Allow | Ask | Deny`, signed org policy, replay), `session/` (workspaces,
+  handles, leases, and `ApprovalBroker`), `chromium/` (the Chromium port, Protocol 4 wire
+  translator, `browser/protocol/protocol.d.ts` generator, and embedded `browser/page-runtime`
+  bundle), `ops/` (the single executor, completion path, arrival digests, and 23 vertical
+  `<tool>.rs` slices with typed `Facts`), `language/`, `intake/` (MCP session engine with universal
+  dual `TextContent` + lean `structuredContent` rendering), `audit/` (including
+  `audit/diagnostics/sink.rs`), `cli/` (including 11 first-class verbs), `host/` (single-source
+  declarative `harness/agents.toml` and Windows/Linux/macOS native-host installers), and
+  `workbench/`.
 - `crates/edge` is the `ghostlight` executable. It depends on no workspace crate but `relay`, and
   knows no verb. Run from `<home>/bin` with the first argument `mcp`, it is the hand-rolled
   JSON-RPC MCP stdio relay. With a first argument that is a Chrome extension origin, it is the
@@ -93,7 +95,7 @@ directory `policy`, the Windows native-host manifest in `manifests`, and diagnos
 `GHOSTLIGHT_TEST_HOME` names another home and exists only for tests and journeys. Every route
 installs into `bin` (ADR-0197 Decision 13); registrations name the executables there.
 
-Before any command runs, `main` applies the entry rule (`install/entry.rs`, carried out by
+Before any command runs, `main` applies the entry rule (`host/entry.rs`, carried out by
 `cli/start.rs`). Only `bin/ghostlight-service` serves. Any other copy is a carrier: a command
 that uses the service installs from the carrier's own directory when the installed service is
 absent, older or damaged, then runs the installed one. `doctor`, `status`, `help` and `--version`
@@ -102,22 +104,16 @@ nothing and runs the installed service. The edge's own verbs, `mcp` and a Chrome
 origin, are handed to `bin/ghostlight`: a service image that receives one hands it over,
 installing first when it is a carrier and the installation is not the development channel.
 
-`deployment install` (`install/deployment.rs`) is the only writer of `bin` (ADR-0197
-Decision 14 and the development channel amendment of ADR-0199). Under the install lock it checks
-the break migration's destinations
-(`install/migration.rs`) so a conflict changes nothing, copies the 1.x policy, managed-policy and
-client-location files into the home and leaves the originals in place (the 1.x service that is
-still running keeps reading its policy from them, and a service or client started by the next
-steps must find the copies), then compares `bin/install.json` with the
+`deployment install` (`host/deployment.rs`) is the only writer of `bin` (ADR-0197
+Decision 14 and the development channel amendment of ADR-0199). Under the install lock it compares
+`bin/install.json` with the
 payload: an older payload is refused, the same intact version with an intact edge is left alone, the service image is
-rename-swapped (`install/swap.rs`), and the edge is replaced only when the relay revision
+rename-swapped (`host/swap.rs`), and the edge is replaced only when the relay revision
 changes, the edge in `bin` is missing or is not the one the record names, a development install
 carries an edge that differs from the installed one (the development edge follows its build), or
 `bin` still holds an older layout that kept its connectors there, where the service image had the
 edge's name and two connector images sat beside it; the installer stops those exact images and deletes the connector
-files. It also stops what runs from each 1.x `bin/v<version>` directory, moves the audit log the
-directory holds into `state` under a name that says which version it came from, and removes the
-directory (`install/version_directories.rs`); a log that cannot be moved keeps its directory.
+files.
 Every install, migrating or not, also removes the folders 1.x left that nothing reads: its policy
 folder (`XDG_STATE_HOME/ghostlight` on Linux, `%LOCALAPPDATA%\Ghostlight` on Windows) once it is
 empty, and the 1.x window's web view data (`XDG_DATA_HOME/org.sylin.ghostlight` on Linux,
@@ -141,23 +137,24 @@ install that finds either stops what runs from there and removes both once `bin`
 executables; an entry that cannot be removed is reported and removed by the next install.
 
 As soon as `bin` holds the executables, and before anything old is stopped,
-`install/reconcile.rs` points every registration at `bin`: native-host manifests (reclaiming
+`host/reconcile.rs` points every registration at `bin`: native-host manifests (reclaiming
 one that names another path), owned MCP client entries, the Linux desktop entry, command link and
-manual pages, and on Windows the Start-menu shortcut and Uninstall key (`install/windows_entry.rs`).
+manual pages, the macOS native-host and `LaunchAgents` entries (`host/macos_entry.rs`), and on
+Windows the Start-menu shortcut and Uninstall key (`host/windows_entry.rs`).
 `uninstall` removes those two again, each only when it is provably this home's: the shortcut when it
 starts a program in `bin` (or, when no target can be read from it, carries the AppUserModelID), the
 key when its `UninstallString` or `InstallLocation` points into the home. An entry that names anything else is left and named, and a
 second uninstall finds both gone (ADR-0199 Decision 20).
-On Windows the command line is the `bin` directory on the per-user `Path` (`install/user_path.rs`):
+On Windows the command line is the `bin` directory on the per-user `Path` (`host/user_path.rs`):
 install appends it, uninstall removes only it, a `WM_SETTINGCHANGE` broadcast tells new terminals,
 and a container reads it, never writes it, and leaves a missing entry for a regular terminal like the other redirected registrations.
 A client entry Ghostlight does not own, such as an `npx` launcher, is reported and left alone.
 On Windows the one manifest lives in `manifests`, which no app container redirects, and each
 browser's `HKCU` value names it; a value is written only when it differs from what is read
-(`install/native_host.rs`). A process whose ancestor is a packaged app, and whose probe write below
+(`host/native_host.rs`). A process whose ancestor is a packaged app, and whose probe write below
 `%LOCALAPPDATA%` lands in that app's private copy, is inside that app's container, where registry
 and `AppData` writes reach only that app (a packaged terminal that is not redirected is not). There
-the install (`install/container.rs`) writes the manifest, leaves those redirected registrations
+the install (`host/container.rs`) writes the manifest, leaves those redirected registrations
 unwritten, except the configuration of the container's own app, and reports them with the one
 command that finishes them from a regular terminal, `<home>/bin/ghostlight.exe install`; `doctor` says it cannot see what other apps see.
 Inspection there offers no Install, Fix or Uninstall for a client whose configuration the container
@@ -276,7 +273,7 @@ ready), a tooltip (the band's word for the state, then the sentence that counts 
 browser connected" when none is) and four entries: Open and Quit always, Pause while work is active,
 and a fourth entry that is enabled as Resume while work is paused and as Start a new session once
 the session ended, and disabled while work is active. Each entry is enabled exactly when the
-runtime state offers its act (`governance::offers`), the table the band and Settings read too. The first workbench frame carries it and a `tray_model`
+runtime state offers its act (`authority::offers`), the table the band and Settings read too. The first workbench frame carries it and a `tray_model`
 frame follows each change. The shell draws the state as a small dot at run time. On a dark taskbar
 the dot goes over the original icon bytes. On a light Windows taskbar it goes over the light-taskbar
 mascot in `crates/desktop/assets`: the same art without its sparkles, on a soft outline in the
@@ -366,26 +363,24 @@ Each adapter has one closed executable handler table. Platform is identity and p
 information, never a dispatch key. A vendor protocol such as CDP is private adapter technique, not
 a second wire vocabulary.
 
-The browser adapter is a service component. `browser/adapter/mod.rs` holds one module per
-browser family, today only `chromium`, with no enum naming the families: a new family is a new
-module beside it. It re-exports the service's internal browser work vocabulary from
-`browser/adapter/work.rs`: `BrowserCommand` in, `BrowserOutcome` back, `BrowserEvent` between
-calls. Chromium speaks one wire, adapter protocol 4 (`adapter/chromium/protocol4`, specified in
-`docs/design/adapter-protocol-4.md`). Its translator turns each unit of work into frozen
-primitives and back. Any first frame that is not a protocol-4 hello hears `adapter_incompatible`
-with a sentence telling the person to update the extension, and its socket closes. An extension
-that hears it shows that sentence under "Update Ghostlight in Browser." in its popup, options and
-setup pages, and no longer reconnects the moment the native host exits: it keeps only its delayed
-3 s retry until a hello is accepted, so a service put back to a compatible build heals the link
-with no one acting.
+The browser adapter's service half lives in `crates/service/src/chromium/`. `chromium/work.rs`
+defines the service's internal browser work vocabulary: `BrowserCommand` in, `BrowserOutcome` back,
+`BrowserEvent` between calls. Chromium speaks one wire, adapter protocol 4 (`chromium/protocol4`,
+specified in `docs/design/adapter-protocol-4.md`). Its translator turns each unit of work into
+frozen primitives and back. Any first frame that is not a protocol-4 hello hears
+`adapter_incompatible` with a sentence telling the person to update the extension, and its socket
+closes. An extension that hears it shows that sentence under "Update Ghostlight in Browser." in its
+popup, and no longer reconnects the moment the native host exits: it keeps only its delayed 3 s
+retry until a hello is accepted, so a service put back to a compatible build heals the link with no
+one acting.
 
-Page-local observation and presentation ship as one service-owned source assembled in
-`adapter/chromium/protocol4/assets.rs` from `assets/world.js` and the files its include marker
-names. The process assembles and hashes it once and sends it in every `hello_accepted`; the
-extension installs it into the isolated world `ghostlight` of every frame. Node tests for those
-files sit under `assets/tests` and run with `node --test`. The golden fixtures in
-`tests/golden/protocol4` pin the asset id, the wire and the world messages for both the service
-and the extension.
+Page-local observation and presentation ship as one service-owned bundle embedded in
+`chromium/protocol4/assets.rs` from `browser/page-runtime/dist/world.bundle.js` (compiled by
+`esbuild` and type-checked by `tsc` from `browser/page-runtime/src/*.ts`). The process hashes it
+once and sends it in every `hello_accepted`; the extension installs it into the isolated world
+`ghostlight` of every frame. Node tests for those modules sit under `browser/page-runtime/tests` and
+run with `node --test`. The golden fixtures in `tests/golden/protocol4` pin the asset id, the wire
+and the world messages for both the service and the extension.
 
 ## Stable seams
 
@@ -549,7 +544,7 @@ profile may connect first, and keeps the rest of the deadline for the work. With
 after a service restart, the bound workspace waits the whole grace.
 
 A bound browser that stayed away is settled in one place, `target_browser` in
-`work/routing.rs`, which is also the only reader of the binding for routing (ADR-0196 Decision
+`ops/routing.rs`, which is also the only reader of the binding for routing (ADR-0196 Decision
 12 amendment, 2026-11-13). With no browser connected the call is refused as not connected. With
 exactly one connected, the workspace leaves its browser and the call goes there: one browser is
 no choice, so nothing in the result says it moved. With several, the call is refused with
@@ -598,10 +593,12 @@ operations accept `timeout_ms`. Work derives each invocation deadline from that 
 deadline refusal suggests a longer `timeout_ms` only where it exists and is still below its
 maximum.
 
-### Work
+### Operations (`ops/`)
 
 Owns invocation ids, lifecycle, deadlines, cancellation, flows, the application executor,
-unit-of-work state, uncertainty, and the single completion path.
+unit-of-work state, uncertainty, the single completion path, arrival digests (`ops/digest.rs`),
+and the 23 dedicated vertical operation slice modules (`ops/tabs.rs` through
+`ops/policy_explain.rs`) with strongly typed `Facts` structs.
 
 A request has one id, an `InvocationId` (`invocation_` and 32 hex digits). The MCP intake mints
 it for each tool call and keeps the client's own id beside it, so a cancel names the same id. The
@@ -636,11 +633,11 @@ checks, coverage and browser. The flow keeps its own admission check and takes o
 step, the browser it reached, so the flow's record names the last browser a step reached. A
 request that never decoded records no capabilities.
 
-### Workspace
+### Session (`session/`)
 
 Owns MCP sessions, controlled tabs, opaque tab and target handles, document generations,
-view handles and viewport transforms, selection, ownership, leases, the released-tab pool, stale
-detection, and release on disconnect.
+view handles and viewport transforms, selection, ownership, leases, `ApprovalBroker`, the
+released-tab pool, stale detection, and release on disconnect.
 
 A connection binds to one workspace when it is admitted and keeps it until it closes. Nothing
 moves a session into another workspace, and a handle from another session is refused before any
@@ -758,11 +755,12 @@ destination, and the output budget. It holds no frames, no encoder, and no captu
 loop. ADR-0108 places recording identity, frames, bounds, deadlines, stop, retention, and erase in
 the extension; ADR-0109 places the GIF encode and its delivery there too.
 
-### Governance
+### Authority (`authority/`)
 
-Owns authority loading, immutable snapshots, capabilities, scheme boundaries,
-policy-protected hosts, the channel switches, admission, landing decisions, runtime controls, holds,
-and content-minimized audit intent. Operation handlers see only the governance facade.
+Owns Schema 5 (`Allow | Ask | Deny`) authority loading, immutable snapshots, capabilities, scheme
+boundaries, policy-protected hosts, the channel switches, admission, landing decisions, runtime
+controls, holds, and content-minimized audit intent. Operation handlers see only the governance
+facade.
 
 The channel switches, `channels.mcp.enabled` and `channels.cli.enabled`, are on when unset. The
 executor asks the snapshot about the request's channel, read from its connection's evidence, before
@@ -793,9 +791,9 @@ workbench edit at once, and an administrator's HTTPS policy fetch never runs ins
 Each change of runtime control state reaches every connected adapter once, through one observer
 the service installs.
 
-### Browser
+### Chromium (`chromium/`)
 
-Defines the physical primitive port and observed facts: tabs, windows, navigation commits,
+Defines the physical primitive port, Protocol 4 wire translation, and observed facts: tabs, windows, navigation commits,
 readiness, semantic targets, text, screenshots, input metadata, dialogs, recording requests and
 receipts, bounded console and network entries, and effect receipts. Action receipts may include the
 role and accessible name of the element actually used; the extension never phrases or governs it.
@@ -832,7 +830,7 @@ one explicit config resolver and schema. The resolver applies Windows or Linux e
 precedence before its documented fallback, including `CODEX_HOME` for Codex. On Windows a
 configuration below `%APPDATA%` or `%LOCALAPPDATA%` is also looked for, on every look, in each
 installed Store package's private copy of that root, `%LOCALAPPDATA%\Packages\<family>\LocalCache\Roaming`
-or `...\Local` (`install/packaged.rs`): `Packages` is listed once and only the client's own settings
+or `...\Local` (`host/packaged.rs`): `Packages` is listed once and only the client's own settings
 folder is tested in each package, so a Store edition is found even before it writes its file. A
 copy in the agent's own package (named by its packaged app or Store icon) beats the plain path,
 except that while that copy has no file the plain file it shows wins; another package's copy never
@@ -849,11 +847,12 @@ parseable foreign entry under Ghostlight's own key. The writer re-checks that st
 same surrounding document, and uses the same backup and atomic replacement seam. Fix is never an
 automatic or aggregate action. The UI exposes no generic filesystem or process operation.
 
-An agent wears its app's own icon when one is installed. The catalog (`install::harness::ROSTER`) names,
+An agent wears its app's own icon when one is installed. The catalog (`host/harness/agents.toml`,
+loaded by `host::harness::roster()`) names,
 per host, where that icon may be found: a Windows program (on `PATH`, through the program a
 launcher script starts, or below a known folder), a Store package, or Linux desktop entries, and
 the agent whose icon stands for one that has none (Claude Code wears Claude Desktop's). One
-resolver, `install/icons.rs`, runs off the request path, at the service's start and on Re-check,
+resolver, `host/icons.rs`, runs off the request path, at the service's start and on Re-check,
 bounded in time. It keeps the first icon found in `state/icons` with a manifest, reads a source
 again only when its file changed, and on Linux takes PNG only, never SVG. On Windows a program's
 icon is its icon resource, copied as a `.ico` file by `crates/win-peer`, which maps the program as
@@ -873,7 +872,7 @@ opaque along the middle of each edge, as an app icon's plate set inside a transp
 An icon with its own opaque plate, or one it cannot decode, is served as cached. Each tile is made
 once per cached copy and kept in memory, but the copy is read and checked against its hash each
 time the symbol or the route asks, so a copy that is gone or changed gives the monogram. The monogram
-tiles are Ghostlight's own SVGs in `crates/orchestrator/src/agent/monograms/`, embedded per catalog
+tiles are Ghostlight's own SVGs in `crates/service/src/agent/monograms/`, embedded per catalog
 row and served only at that address, never as page files. The agent's symbol, built where
 `crate::agent` builds the agent, is `{ "icon": "agent-icons/<id>?v=<version>" }`: the version is
 the first 12 hex characters of the SHA-256 of the image served there now (an app icon's tile, not
@@ -908,7 +907,7 @@ omits it and shows the ordinary workbench. The words of the setup view, of the a
 and of the install summary are `language/setup.rs`'s; `workbench/setup.rs` gathers the facts and
 words nothing. The facts are the browsers connected now, the live sessions, the cached client
 roster and, only while setup is incomplete, the native-host report and a read of each installed
-Chromium browser's `Local State` and `Extensions` folder (`install/browser_profiles.rs`), which
+Chromium browser's `Local State` and `Extensions` folder (`host/browser_profiles.rs`), which
 tells an added extension in a closed browser from a missing one. Nothing that read finds is
 stored, logged or sent. Setup is complete when a model client's first top-level request ran in a
 browser and succeeded: the audit projection writes `state/setup.json` once at that moment, and
@@ -923,7 +922,7 @@ act of the integrations tab, Copy setup and the Review link need no setup route.
 Connect or Update only where the client roster says Ghostlight can install, and reads Connected
 only while the agent is in use: a live session of it with that row's entry in place, the one rule
 the Integrations page reads from the connections part (`harnesses_in_use`). The window serves the extension's
-own `extension/kit.css` and mascot at `/extension/kit.css` and `/extension/ghostlight-mascot.png`
+own `browser/extension/kit.css` and mascot at `/extension/kit.css` and `/extension/ghostlight-mascot.png`
 from the closed asset table in `workbench/web/assets.rs`, so the setup view and the extension's
 pages share one stylesheet with no copy.
 
@@ -1031,16 +1030,16 @@ An operation handler cannot mutate another context directly, call a transport, b
 governance, or construct a client result around `CompletionGate`.
 
 Flows retain the parent's lease and immutable authority snapshot. Their ordinary
-child executors feed one accumulator in `work/composition.rs`; language owns its closed progress,
+child executors feed one accumulator in `ops/composition.rs`; language owns its closed progress,
 summary, and recovery in `language/composition.rs`, through `Outcome::CompositionRan`. One safe
 projection carries that account into the parent audit record. Child payloads remain separate,
 and per-step status/effect metadata survives flow-result omission. Direct operations and child
-terminals enter `work/receipt.rs`; each child gets its own completion gate without reacquiring the
+terminals enter `ops/receipt.rs`; each child gets its own completion gate without reacquiring the
 parent lease or snapshot. The same safe audit sink records children incrementally, identified by
 parent invocation and position. Only the parent settles the lifecycle. Actual child denials have
 one receipt; aggregate wrappers do not repeat them or create a denial counter.
 
-`governance/evidence.rs` captures bounded permission checks from the admission evaluator, including
+`authority/evidence.rs` captures bounded permission checks from the admission evaluator, including
 positive grant identities for each evaluated layer. It carries no caller restriction: a call that
 sends `restrict_hosts` or `restrict_capabilities` is refused at decoding, before dispatch.
 `language/history.rs` owns the readable explanations and each history row's one closed outcome

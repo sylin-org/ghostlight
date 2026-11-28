@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
-// Generated from crates/service/src/browser/adapter/chromium/protocol4/typescript.rs.
+// Generated from crates/service/src/chromium/protocol4/typescript.rs.
 // Run `GHOSTLIGHT_PROTOCOL_UPDATE=1 cargo test -p ghostlight-service protocol_dts_matches_the_rust_wire`
 // to regenerate after a deliberate protocol-4 wire change. Do not edit by hand.
 
