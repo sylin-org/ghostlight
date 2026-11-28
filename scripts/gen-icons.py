@@ -35,7 +35,7 @@ except AttributeError:  # Pillow < 9.1
     BOX = Image.BOX
 
 ROOT = Path(__file__).resolve().parent.parent
-ICONS = ROOT / "extension" / "icons"
+ICONS = ROOT / "browser" / "extension" / "icons"
 MASTER = ICONS / "ghostlight-mascot.png"
 
 # (output path relative to ROOT, target square size in px). The extension icons

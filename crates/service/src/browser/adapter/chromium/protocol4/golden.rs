@@ -26,9 +26,9 @@ use crate::language::field_problem::{FieldProblemKind, WrongToolRoute};
 /// The fixture directory, from the orchestrator crate.
 const GOLDEN: &str = "../../tests/golden/protocol4";
 /// The page asset that defines the closed asset error codes.
-const WORLD_JS: &str = include_str!("assets/world.js");
+const WORLD_JS: &str = include_str!("../../../../../../../browser/page-runtime/world.js");
 /// The page asset that dispatches world messages.
-const CONTENT_JS: &str = include_str!("assets/content.js");
+const CONTENT_JS: &str = include_str!("../../../../../../../browser/page-runtime/content.js");
 /// Where `world.js` opens its table of asset error codes.
 const CODES_OPEN: &str = "const ERROR_CODES = Object.freeze({";
 /// Where `content.js` opens its table of the problem words a refused fill names.
@@ -48,7 +48,8 @@ const LEFT_OUT_OPEN: &str = "const LEFT_OUT = Object.freeze({";
 /// Where a frozen list closes.
 const LIST_CLOSE: &str = "]);";
 /// The page asset that draws presentation signals.
-const PRESENTATION_JS: &str = include_str!("assets/presentation.js");
+const PRESENTATION_JS: &str =
+    include_str!("../../../../../../../browser/page-runtime/presentation.js");
 /// Where `presentation.js` opens its table of signal kinds.
 const SIGNALS_OPEN: &str = "const SIGNAL = Object.freeze({";
 /// Where `presentation.js` opens its table of activities.
@@ -59,7 +60,7 @@ const RUNTIME_READ_OPEN: &str = "function setRuntimeState(";
 const FUNCTION_CLOSE: &str = "\n  }\n";
 /// The extension, from the orchestrator crate. Its packaged files are read, never edited, so
 /// these pins hold the frozen package to the service without changing it.
-const EXTENSION: &str = "../../extension";
+const EXTENSION: &str = "../../browser/extension";
 /// The extension module that names stop reasons as literals: the offscreen document loads it
 /// without `protocol.js`, so it cannot take them from there.
 const RECORDING_JS: &str = "lib/recording.js";

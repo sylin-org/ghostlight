@@ -16,10 +16,10 @@ use std::path::{Path, PathBuf};
 /// Explorer, the Start menu and the taskbar each pick the size nearest their own.
 #[cfg(windows)]
 const ICON_PNGS: [(u8, &str); 4] = [
-    (16, "../../extension/icons/icon16.png"),
-    (32, "../../extension/icons/icon32.png"),
-    (48, "../../extension/icons/icon48.png"),
-    (128, "../../extension/icons/icon128.png"),
+    (16, "../../browser/extension/icons/icon16.png"),
+    (32, "../../browser/extension/icons/icon32.png"),
+    (48, "../../browser/extension/icons/icon48.png"),
+    (128, "../../browser/extension/icons/icon128.png"),
 ];
 
 /// The icon file name written into the build output directory.

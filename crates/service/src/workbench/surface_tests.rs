@@ -27,7 +27,7 @@ const SPRING: &str = "cubic-bezier(.22,1,.36,1)";
 fn the_workbench_wears_the_original_icon_palette_and_spring_curve() {
     assert_eq!(
         include_bytes!("../../ui/ghostlight.png"),
-        include_bytes!("../../../../extension/icons/icon128.png")
+        include_bytes!("../../../../browser/extension/icons/icon128.png")
     );
     let styles = include_str!("../../ui/styles.css");
     // Ghostlight's accent and the night-garden ground, as published on sylin.org.
@@ -70,7 +70,7 @@ fn the_workbench_wears_the_original_icon_palette_and_spring_curve() {
             "{channels} is not {colour}"
         );
     }
-    let renderer = include_str!("../browser/adapter/chromium/protocol4/assets/presentation.js");
+    let renderer = include_str!("../../../../browser/page-runtime/presentation.js");
     for (name, text) in [("the workbench", styles), ("the page assets", renderer)] {
         assert!(
             text.replace(' ', "").contains(SPRING),

@@ -80,7 +80,7 @@ jobs:
         with:
           node-version: "22"
       - run: npm test --prefix extension
-      - run: node --test "crates/service/src/browser/adapter/chromium/protocol4/assets/tests/*.test.js"
+      - run: node --test "browser/page-runtime/tests/*.test.js"
       - run: npm test --prefix packaging/npm
       - run: node --test packaging/mcpb/test/launcher.test.js
       - name: Check shell script syntax
@@ -97,7 +97,7 @@ jobs:
       - name: Check runtime JavaScript syntax
         shell: pwsh
         run: |
-          $files = git ls-files 'extension/*.js' 'crates/service/*.js' | Where-Object { $_ -notmatch '/(tests|vendor)/' }
+          $files = git ls-files 'browser/extension/*.js' 'crates/service/*.js' | Where-Object { $_ -notmatch '/(tests|vendor)/' }
           foreach ($f in $files) { node --check $f; if ($LASTEXITCODE) { exit 1 } }
       - name: Check the workbench preview server syntax
         run: node --check tests/workbench-preview-server.mjs

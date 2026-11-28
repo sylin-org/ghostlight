@@ -2451,7 +2451,7 @@ mod tests {
     }
 
     /// The extension's manifest, whose `key` fixes the unpacked development build's identity.
-    const EXTENSION_MANIFEST: &str = include_str!("../../../../extension/manifest.json");
+    const EXTENSION_MANIFEST: &str = include_str!("../../../../browser/extension/manifest.json");
 
     /// Protects the coordinator's reserve contract between the native-host manifest and the
     /// extension: the development identity the manifest allows is the one Chromium derives from

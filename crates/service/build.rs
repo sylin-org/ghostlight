@@ -17,7 +17,7 @@ use std::env;
 use std::path::PathBuf;
 
 /// The product icon the executable carries, relative to this crate.
-const ICON_PNG: &str = "../../extension/icons/icon128.png";
+const ICON_PNG: &str = "../../browser/extension/icons/icon128.png";
 
 /// The application manifest the service shares with the edge, relative to this crate.
 const MANIFEST: &str = "../edge/manifest.xml";

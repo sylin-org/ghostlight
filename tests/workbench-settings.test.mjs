@@ -2412,7 +2412,7 @@ test("every width rule asks the shell, which Large text draws larger, and the pa
   // one-column breakpoint, read from the kit so the two cannot drift apart.
   const viewport = (sheet) => [...sheet.matchAll(/@media([^{]*)\{/g)].map(([, condition]) => condition.trim())
     .filter((condition) => /width/.test(condition));
-  const kitSheet = readFileSync(join(ui, "..", "..", "..", "extension", "kit.css"), "utf8");
+  const kitSheet = readFileSync(join(ui, "..", "..", "..", "browser", "extension", "kit.css"), "utf8");
   const column = Number(/One column below \d+px[\s\S]*?@media \(max-width: (\d+)px\)/.exec(kitSheet)?.[1]);
   assert.ok(column > 0, "the kit names its one-column breakpoint");
   assert.deepEqual(viewport(readFileSync(join(ui, "styles.css"), "utf8")),
@@ -3199,7 +3199,7 @@ test("no word in the window is set in a token kept for strokes and decoration", 
   assert.ok(decorating.length > 0, "nothing draws in --muted or --faint any longer");
 
   const root = naming(":root")[0].declarations;
-  const kitInk = /--ink-4:\s*(#[0-9a-f]{6})/.exec(readFileSync(join(ui, "..", "..", "..", "extension", "kit.css"), "utf8"))[1];
+  const kitInk = /--ink-4:\s*(#[0-9a-f]{6})/.exec(readFileSync(join(ui, "..", "..", "..", "browser", "extension", "kit.css"), "utf8"))[1];
   assert.equal(root["--ink-4"], kitInk, "the window's quietest text is the kit's");
 });
 

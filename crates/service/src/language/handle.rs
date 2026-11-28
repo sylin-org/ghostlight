@@ -103,12 +103,12 @@ mod tests {
             std::fs::read_to_string(crate::language::self_check::golden::repository_path(path))
                 .expect("the extension source exists")
         };
-        let state = read("extension/lib/state.js");
+        let state = read("browser/extension/lib/state.js");
         assert!(state.contains(&format!(
             "`{}${{randomUuid().replaceAll(\"-\", \"\")}}`",
             HandleKind::Browser.prefix()
         )));
-        let diagnostics = read("extension/lib/diagnostics.js");
+        let diagnostics = read("browser/extension/lib/diagnostics.js");
         assert!(diagnostics.contains(&format!(
             "/^{}([0-9a-z]+)_([0-9a-f]{{8}})$/",
             HandleKind::Diagnostics.prefix()

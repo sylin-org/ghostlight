@@ -91,7 +91,7 @@ function usageError(message) {
 }
 
 function parseArguments(argv) {
-  const options = { chrome: null, extension: join(repository, "extension"), only: [], live: false, hold: 0, keepProfile: false };
+  const options = { chrome: null, extension: join(repository, "browser", "extension"), only: [], live: false, hold: 0, keepProfile: false };
   for (let index = 0; index < argv.length; index++) {
     const argument = argv[index];
     const value = () => {

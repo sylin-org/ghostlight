@@ -25,7 +25,7 @@ const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 function source() {
   // Scope explicitly to public source and tests; never inspect machine-local or personal files.
   const paths = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--",
-    "crates", "extension", "tests", ".cargo", "packaging", "examples", "scripts", "docs/legal", "docs/guides",
+    "crates", "browser", "tests", ".cargo", "packaging", "examples", "scripts", "docs/legal", "docs/guides",
     ".github/workflows/ci.yml", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml"],
   { cwd: root, encoding: "utf8", windowsHide: true }).split("\0").filter(Boolean).sort();
   return hash(paths.map(path => `${path}\0${existsSync(join(root, path)) ? hash(readFileSync(join(root, path))) : "deleted"}\n`).join(""));
@@ -114,7 +114,7 @@ if (lane === "all") {
   await run("clippy", "cargo", ["clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"]);
   await run("rust", "cargo", ["test", "--workspace", "--locked", "--no-fail-fast"]);
   const extensionTests = readdirSync(join(root, "extension/tests")).filter(path => path.endsWith(".test.js")).sort();
-  await run("extension", process.execPath, ["--test", ...extensionTests.map(path => `tests/${path}`)], join(root, "extension"));
+  await run("extension", process.execPath, ["--test", ...extensionTests.map(path => `tests/${path}`)], join(root, "browser", "extension"));
   await node("npm-launcher", "packaging/npm/test/launcher.test.js");
   await node("mcpb-launcher", "packaging/mcpb/test/launcher.test.js");
   await run("winget-archive", "pwsh", ["-NoProfile", "-File", "tests/winget-archive.ps1"]);

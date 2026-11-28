@@ -67,7 +67,7 @@ const page = createServer((request, response) => {
 await new Promise((done) => page.listen(0, "127.0.0.1", done));
 // A runner has no keyring, and a browser that looks for one can hold its first requests while it
 // waits, so the browser keeps its passwords in its profile.
-const browser = spawn(browserProgram, [`--user-data-dir=${chromeData}`, `--load-extension=${join(repository, "extension")}`,
+const browser = spawn(browserProgram, [`--user-data-dir=${chromeData}`, `--load-extension=${join(repository, "browser", "extension")}`,
   "--password-store=basic", "--no-first-run", "--no-default-browser-check",
   ...(process.env.GHOSTLIGHT_TEST_NO_SANDBOX === "1" ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore" });
 try {

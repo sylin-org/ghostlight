@@ -36,8 +36,8 @@ runtime:
 
 | File | Component | License |
 |---|---|---|
-| `extension/vendor/gifenc.js` | [gifenc](https://github.com/mattdesl/gifenc) 1.0.3, a JavaScript animated GIF encoder | MIT ([text](extension/vendor/gifenc.LICENSE.md)) |
-| `extension/vendor/acorn.js` | [Acorn](https://github.com/acornjs/acorn) 8.18.0, a JavaScript parser for script form selection | MIT ([text](extension/vendor/acorn.LICENSE.md), [provenance](extension/vendor/acorn.PROVENANCE.md)) |
+| `browser/extension/vendor/gifenc.js` | [gifenc](https://github.com/mattdesl/gifenc) 1.0.3, a JavaScript animated GIF encoder | MIT ([text](browser/extension/vendor/gifenc.LICENSE.md)) |
+| `browser/extension/vendor/acorn.js` | [Acorn](https://github.com/acornjs/acorn) 8.18.0, a JavaScript parser for script form selection | MIT ([text](browser/extension/vendor/acorn.LICENSE.md), [provenance](browser/extension/vendor/acorn.PROVENANCE.md)) |
 
 Each is pinned to an exact version and reviewed like any other dependency
 ([ADR-0109](docs/adr/0109-browser-owned-gif-encoding.md),

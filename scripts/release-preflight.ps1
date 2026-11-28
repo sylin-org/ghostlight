@@ -184,7 +184,7 @@ try {
     } }
 
     $stages += @{ Name = "Chromium page-asset tests"; Skip = ""; Action = {
-        Run-Gate { node --test "crates/service/src/browser/adapter/chromium/protocol4/assets/tests/*.test.js" } "page-asset tests failed"
+        Run-Gate { node --test "browser/page-runtime/tests/*.test.js" } "page-asset tests failed"
     } }
 
     $stages += @{ Name = "npm launcher tests (packaging/npm)"; Skip = ""; Action = {
@@ -280,7 +280,7 @@ try {
     } }
 
     $stages += @{ Name = "JavaScript syntax (extension, orchestrator, preview server)"; Skip = ""; Action = {
-        $scripts = @(git ls-files 'extension/*.js' 'crates/service/*.js') |
+        $scripts = @(git ls-files 'browser/extension/*.js' 'crates/service/*.js') |
             Where-Object { $_ -notlike '*/tests/*' -and $_ -notlike '*/vendor/*' }
         foreach ($script in $scripts) {
             node --check $script

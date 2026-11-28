@@ -44,7 +44,7 @@ shipped evaluator with real CDP and a test native-framing adapter. It does not p
 MV3 service worker or machine native-host registration, and it does not deploy or reload the
 owner's extension. No Linux/macOS browser lane was run. Published versions remain unchanged.
 The vendored parser's license, exact archive integrity, transformation, and source digest live in
-[its provenance record](../../../extension/vendor/acorn.PROVENANCE.md).
+[its provenance record](../../../browser/extension/vendor/acorn.PROVENANCE.md).
 
 The original task and acceptance below remain the record of the approved scope. H2a is a separate
 commit, `8103c69b`; H1 and H2b remain ideation items and are not completed by this fix.
@@ -65,12 +65,12 @@ records this correction to Decision 6's fallback. The mechanism remains implemen
 
 ## Current placement to recheck at cycle start
 
-- [extension/lib/script-evaluator.js](../../../extension/lib/evaluate.js) (folded into `evaluate.js` in
+- [extension/lib/script-evaluator.js](../../../browser/extension/lib/evaluate.js) (folded into `evaluate.js` in
   2026-10, arch-1 EXT-13): owns the CDP evaluation flags, wrapper, retry decision, and effect uncertainty on exceptions.
-- [extension/tests/evaluate.test.js](../../../extension/tests/evaluate.test.js): closest existing
+- [extension/tests/evaluate.test.js](../../../browser/extension/tests/evaluate.test.js): closest existing
   tests. Some tests currently pin the unsafe retry mechanism; replace those expectations while
   retaining the supported user behavior. Queueing fake CDP replies alone does not prove effects.
-- [extension/lib/evaluate.js](../../../extension/lib/evaluate.js): invokes the evaluator and
+- [extension/lib/evaluate.js](../../../browser/extension/lib/evaluate.js): invokes the evaluator and
   relays its result/error. Trace its receipt through the browser port and orchestrator completion
   so uncertainty reaches the model accurately. (The protocol-3 worker and its operation engine,
   which once consumed effect uncertainty, are gone; the protocol-4 receipt carries it.)

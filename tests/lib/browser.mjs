@@ -32,7 +32,7 @@ export const EXTENSION_VARIABLE = "GHOSTLIGHT_TEST_EXTENSION";
 /** The extension under test: the tree's, unless `EXTENSION_VARIABLE` names another copy. */
 export const EXTENSION_DIRECTORY = process.env[EXTENSION_VARIABLE]
   ? resolve(process.env[EXTENSION_VARIABLE])
-  : join(repository, "extension");
+  : join(repository, "browser", "extension");
 
 /** The worker file the manifest names; the bridge lines go in front of it. */
 export const WORKER_FILE = "worker.js";

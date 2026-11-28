@@ -15,27 +15,46 @@ use crate::install::icons::sha256_hex;
 use super::wire::Assets;
 
 /// The world body that holds the include marker.
-const WORLD: &str = include_str!("assets/world.js");
+const WORLD: &str = include_str!("../../../../../../../browser/page-runtime/world.js");
 
 /// Every page source the include marker may name, by file name.
-const SOURCES: [(&str, &str); 8] = [
-    ("page-shared.js", include_str!("assets/page-shared.js")),
-    ("sensor.js", include_str!("assets/sensor.js")),
+const SOURCES: [(&str, &str); 9] = [
+    (
+        "page-shared.js",
+        include_str!("../../../../../../../browser/page-runtime/page-shared.js"),
+    ),
+    (
+        "sensor.js",
+        include_str!("../../../../../../../browser/page-runtime/sensor.js"),
+    ),
     (
         "presentation-css.js",
-        include_str!("assets/presentation-css.js"),
+        include_str!("../../../../../../../browser/page-runtime/presentation-css.js"),
     ),
-    ("presentation.js", include_str!("assets/presentation.js")),
+    (
+        "presentation.js",
+        include_str!("../../../../../../../browser/page-runtime/presentation.js"),
+    ),
     (
         "content-semantics.js",
-        include_str!("assets/content-semantics.js"),
+        include_str!("../../../../../../../browser/page-runtime/content-semantics.js"),
     ),
     (
         "content-identity.js",
-        include_str!("assets/content-identity.js"),
+        include_str!("../../../../../../../browser/page-runtime/content-identity.js"),
     ),
-    ("content-forms.js", include_str!("assets/content-forms.js")),
-    ("content.js", include_str!("assets/content.js")),
+    (
+        "content-widgets.js",
+        include_str!("../../../../../../../browser/page-runtime/content-widgets.js"),
+    ),
+    (
+        "content-forms.js",
+        include_str!("../../../../../../../browser/page-runtime/content-forms.js"),
+    ),
+    (
+        "content.js",
+        include_str!("../../../../../../../browser/page-runtime/content.js"),
+    ),
 ];
 
 /// Opening of the include marker; the file names follow, separated by whitespace.

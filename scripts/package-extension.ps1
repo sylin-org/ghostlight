@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
 $repo = Split-Path -Parent $PSScriptRoot
-$source = Join-Path $repo "extension"
+$source = Join-Path $repo "browser/extension"
 $manifestPath = Join-Path $source "manifest.json"
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 if ([string]::IsNullOrWhiteSpace($manifest.version)) {
@@ -43,13 +43,8 @@ try {
         "manifest.json",
         "offscreen.html",
         "offscreen.js",
-        "options.css",
-        "options.html",
-        "options.js",
         "popup.html",
         "popup.js",
-        "setup.html",
-        "setup.js",
         "worker.js"
     )
     $iconFiles = @(

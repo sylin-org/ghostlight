@@ -386,6 +386,9 @@ pub enum DiagnosticEntry {
         /// Bounded physical failure category when loading failed.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         failure: Option<String>,
+        /// Sanitized bounded response body preview when available for failed requests.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        body_preview: Option<String>,
     },
 }
 

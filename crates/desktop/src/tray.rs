@@ -93,10 +93,10 @@ const HOST_ICON: u32 = 32;
 const TRAY_ID: &str = "ghostlight";
 
 /// The product icon at 32 pixels, the same file the extension uses.
-const ICON_PNG: &[u8] = include_bytes!("../../../extension/icons/icon32.png");
+const ICON_PNG: &[u8] = include_bytes!("../../../browser/extension/icons/icon32.png");
 
 /// The product icon at 16 pixels, drawn at the 16 pixel small-icon size.
-const ICON_16_PNG: &[u8] = include_bytes!("../../../extension/icons/icon16.png");
+const ICON_16_PNG: &[u8] = include_bytes!("../../../browser/extension/icons/icon16.png");
 
 /// The mascot at 32 pixels prepared for a light taskbar: the product icon's art without its
 /// sparkles, on a soft outline in [`NIGHT_COLOUR`].

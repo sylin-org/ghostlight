@@ -24,7 +24,7 @@ const evidence = [];
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 function sourceFingerprint() {
   const paths = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--",
-    "extension", "tests/live-journey.mjs", "tests/fixtures"], { cwd: repository, windowsHide: true, encoding: "utf8" })
+    "browser/extension", "tests/live-journey.mjs", "tests/fixtures"], { cwd: repository, windowsHide: true, encoding: "utf8" })
     .split("\0").filter(Boolean).sort();
   return hash(paths.map(path => `${path}\0${existsSync(join(repository, path)) ? hash(readFileSync(join(repository, path))) : "deleted"}\n`).join(""));
 }

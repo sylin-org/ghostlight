@@ -35,7 +35,7 @@ import { setupStages as stagesOfSetup } from "./workbench-setup-fixtures.mjs";
 
 const repository = resolve(import.meta.dirname, "..");
 const ui = join(repository, "crates", "service", "ui");
-const extensionFolder = join(repository, "extension");
+const extensionFolder = join(repository, "browser", "extension");
 const port = Number(process.env.GHOSTLIGHT_PREVIEW_PORT || 41737);
 const connectorPath = "/opt/ghostlight/ghostlight";
 const connectorCommand = `${connectorPath} mcp`;

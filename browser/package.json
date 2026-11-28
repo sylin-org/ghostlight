@@ -1,0 +1,14 @@
+{
+  "name": "ghostlight-browser",
+  "private": true,
+  "scripts": {
+    "build": "node ../scripts/build-browser.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test:runtime": "node --test page-runtime/tests/*.test.js",
+    "test:extension": "node --test extension/tests/*.test.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

@@ -458,6 +458,7 @@ fn write_core_types(out: &mut String) {
             "      resource_type: string;",
             "      status?: number | null;",
             "      failure?: string | null;",
+            "      body_preview?: string | null;",
             "    };",
             "",
             "/** Content-free shape of one governed click. */",

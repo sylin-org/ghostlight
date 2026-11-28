@@ -61,7 +61,7 @@ macro_rules! asset {
         Asset {
             path: $path,
             kind: AssetType::$kind,
-            bytes: include_bytes!(concat!("../../../../../extension/", $file)),
+            bytes: include_bytes!(concat!("../../../../../browser/extension/", $file)),
         }
     };
 }

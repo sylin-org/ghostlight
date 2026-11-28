@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PERMISSION_COPY = join(ROOT, "docs", "legal", "PERMISSION_JUSTIFICATIONS.md");
-const EXTENSION_MANIFEST = join(ROOT, "extension", "manifest.json");
+const EXTENSION_MANIFEST = join(ROOT, "browser", "extension", "manifest.json");
 
 /** The most characters the Chrome dashboard keeps in one justification field. */
 const MAX_DASHBOARD_JUSTIFICATION_CHARS = 1_000;

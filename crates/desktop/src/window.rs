@@ -84,7 +84,7 @@ const NVIDIA_PATHS: [&str; 2] = ["/sys/module/nvidia", "/proc/driver/nvidia/vers
 
 /// The taskbar icon on Windows, the product icon at 128 pixels.
 #[cfg(windows)]
-const TASKBAR_ICON_PNG: &[u8] = include_bytes!("../../../extension/icons/icon128.png");
+const TASKBAR_ICON_PNG: &[u8] = include_bytes!("../../../browser/extension/icons/icon128.png");
 
 /// Why the window could not be prepared or built.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

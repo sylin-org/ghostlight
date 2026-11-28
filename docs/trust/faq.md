@@ -62,7 +62,7 @@ service, because none exists. Every requested browser permission is justified in
 published permission-justification document.
 
 See [docs/legal/PERMISSION_JUSTIFICATIONS.md](../legal/PERMISSION_JUSTIFICATIONS.md),
-[extension/manifest.json](../../extension/manifest.json), and [data-flows.md](data-flows.md).
+[browser/extension/manifest.json](../../browser/extension/manifest.json), and [data-flows.md](data-flows.md).
 
 Evidence: extension/manifest.json (declared permissions and host access); docs/legal/PERMISSION_JUSTIFICATIONS.md; data-flows.md.
 
@@ -322,7 +322,7 @@ self-hosted package by its corresponding id. Store-installed extensions follow C
 auto-update; fleets that require version control over the extension can keep self-hosting.
 
 See [docs/legal/PERMISSION_JUSTIFICATIONS.md](../legal/PERMISSION_JUSTIFICATIONS.md) and
-[extension/manifest.json](../../extension/manifest.json).
+[browser/extension/manifest.json](../../browser/extension/manifest.json).
 
 Evidence: docs/legal/PERMISSION_JUSTIFICATIONS.md (per-permission and page-JavaScript rationale); extension/manifest.json (Manifest V3); extension/lib/world.js (hash check and isolated-world install); crates/orchestrator/src/install/native_host.rs (both official ids).
 

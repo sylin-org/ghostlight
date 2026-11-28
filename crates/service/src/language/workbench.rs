@@ -803,10 +803,10 @@ mod tests {
 
     /// The browser toolbar's popup, which says the pause entries and the runtime states in the
     /// words of the tray.
-    const TOOLBAR_WORDS: &str = "extension/lib/popup-view.js";
+    const TOOLBAR_WORDS: &str = "browser/extension/lib/popup-view.js";
 
     /// The extension's own setup view, which shows the same three steps as the window.
-    const EXTENSION_SETUP_VIEW: &str = "extension/lib/setup-view.js";
+    const EXTENSION_SETUP_VIEW: &str = "browser/extension/lib/setup-view.js";
 
     /// Contract between the service and the page, the toolbar and the extension's setup view: a
     /// word the service says that the window or the browser also spells is spelled the same in

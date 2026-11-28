@@ -289,11 +289,16 @@ fn push_diagnostics(facts: &Map<String, Value>, lines: &mut Vec<String>) {
             (None, Some(method), None) => method.to_owned(),
             (None, None, None) => String::new(),
         };
-        if detail.is_empty() {
-            lines.push(format!("- [{source}/{level_or_status}]"));
+        let body_preview = non_empty_str(entry, "body_preview").map(one_line);
+        let mut line = if detail.is_empty() {
+            format!("- [{source}/{level_or_status}]")
         } else {
-            lines.push(format!("- [{source}/{level_or_status}] {detail}"));
+            format!("- [{source}/{level_or_status}] {detail}")
+        };
+        if let Some(body) = body_preview {
+            let _ = write!(line, " -- {body}");
         }
+        lines.push(line);
     }
 }
 

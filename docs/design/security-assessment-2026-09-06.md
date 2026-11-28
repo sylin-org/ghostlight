@@ -239,7 +239,7 @@ they cannot reach serialized audit through success, failure, or composition.
 
 ### SA-04: Script error text can cause repeated effects and false effect certainty
 
-Reproduced against [script-evaluator.js](../../extension/lib/evaluate.js) (folded into `evaluate.js`
+Reproduced against [script-evaluator.js](../../browser/extension/lib/evaluate.js) (folded into `evaluate.js`
 in 2026-10, arch-1 EXT-13) using a Node VM
 stub of the CDP sender. The evaluator retries a script in an async wrapper if an exception
 description contains `Illegal return statement`. A script can produce that message after doing
@@ -482,7 +482,7 @@ the assessment's reproduction limits or establish that H3 or frame enforcement i
 ## Follow-up: H3 implementation evidence (2026-09-06)
 
 The owner's execution instruction led to the H3 correction in
-[script-evaluator.js](../../extension/lib/evaluate.js) (now part of `evaluate.js`): source is parsed
+[script-evaluator.js](../../browser/extension/lib/evaluate.js) (now part of `evaluate.js`): source is parsed
 locally before one effectful evaluation, and browser exceptions no longer authorize replay or a
 known no-effect claim. The two new SA-04 regressions failed before the fix and now pass. The
 [execution record](../tasks/security-hardening/h3-script-effect-truth.md) records full workspace

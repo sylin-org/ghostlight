@@ -1543,10 +1543,12 @@ fn every_file_the_page_ships_is_served_whole_with_the_type_its_name_says() {
             };
             (path, file)
         })
-        .chain(
-            SHARED
-                .map(|(path, file)| (path.to_owned(), manifest.join("../../extension").join(file))),
-        )
+        .chain(SHARED.map(|(path, file)| {
+            (
+                path.to_owned(),
+                manifest.join("../../browser/extension").join(file),
+            )
+        }))
         .collect();
     shipped.sort();
     let mut served: Vec<&str> = super::assets::ASSETS

@@ -1177,7 +1177,7 @@ mod tests {
     /// The window's setup page, which renders the view and posts its acts back.
     const SETUP_PAGE: &str = "crates/service/ui/lib/setup-view.js";
     /// The kit stylesheet, which styles the lantern.
-    const KIT_CSS: &str = "extension/kit.css";
+    const KIT_CSS: &str = "browser/extension/kit.css";
     /// The profile directory the test browsers keep the extension in.
     const PROFILE: &str = "Profile 1";
     /// What every `Next:` line starts with.

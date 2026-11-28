@@ -74,7 +74,7 @@ function packagedManifest(source) {
 
 /** Maps every packaged path to the SHA-256 of its packaged bytes. */
 export function packagedHashes() {
-  const extension = join(ROOT, "extension");
+  const extension = join(ROOT, "browser", "extension");
   const paths = new Map();
   for (const file of packagerList("rootFiles")) paths.set(file, join(extension, file));
   for (const file of packagerList("iconFiles")) paths.set(`icons/${file}`, join(extension, "icons", file));
