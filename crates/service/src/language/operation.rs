@@ -191,6 +191,9 @@ pub struct NavigateRequest {
     /// Explicitly discard a blocking unsaved-change prompt from this navigation.
     #[serde(default)]
     pub beforeunload: Option<String>,
+    /// Include up to 15 primary controls with fresh `target_` handles when the page loads.
+    #[serde(default = "default_true")]
+    pub digest: bool,
     #[serde(default = "default_timeout")]
     pub timeout_ms: u64,
 }
@@ -258,6 +261,9 @@ pub struct OpenPage {
     /// instead of creating one.
     #[serde(default)]
     pub reuse: ReusePolicy,
+    /// Include up to 15 primary controls with fresh `target_` handles when the page loads.
+    #[serde(default = "default_true")]
+    pub digest: bool,
 }
 
 /// Input for navigating a page.
@@ -272,6 +278,9 @@ pub struct NavigatePage {
     /// Applied only when a workspace with no tabs falls back to the open path (ADR-0137).
     #[serde(default)]
     pub reuse: ReusePolicy,
+    /// Include up to 15 primary controls with fresh `target_` handles when the page loads.
+    #[serde(default = "default_true")]
+    pub digest: bool,
     #[serde(default = "default_timeout")]
     pub timeout_ms: u64,
 }
@@ -468,6 +477,9 @@ pub struct Click {
     /// Optional expectation checked after the applied effect.
     #[serde(default)]
     pub expect: Option<Postcondition>,
+    /// Include up to 15 primary controls with fresh `target_` handles when a click navigates.
+    #[serde(default = "default_true")]
+    pub digest: bool,
     #[serde(default = "default_timeout")]
     pub timeout_ms: u64,
 }
@@ -854,6 +866,9 @@ pub struct ExplainPolicy {
     pub timeout_ms: u64,
 }
 
+fn default_true() -> bool {
+    true
+}
 fn default_timeout() -> u64 {
     DEFAULT_TIMEOUT_MS
 }

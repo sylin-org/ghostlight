@@ -156,6 +156,7 @@ fn a_browser_failure_renders_its_typed_refusal_with_the_true_effect() {
             snapshot: publication.snapshot(),
             publication: &publication,
             requirements: crate::governance::CapabilitySet::READ,
+            tool: "browser_read",
             deadline: std::time::Instant::now() + std::time::Duration::from_secs(1),
             deadline_adjustable: false,
             cancellation: &cancellation,
@@ -5139,4 +5140,176 @@ fn assert_stale_removed(result: &crate::work::result::InvocationResult, step: &s
     assert_eq!(result.facts["reason"], "stale_target");
     assert_eq!(result.facts["stale"], "removed");
     assert_eq!(result.next_steps, vec![step]);
+}
+
+/// ADR-0209 Decision 6: `Verdict::Ask` blocks immediately when unattended and succeeds once
+/// approved interactively through `ApplicationExecutor::approvals()`.
+#[test]
+fn verdict_ask_blocks_unattended_and_succeeds_when_approved() {
+    let policy = TestPolicy::new();
+    policy.publish(&json!({
+        "schema": 5,
+        "name": "ask policy",
+        "version": "1",
+        "grants": [{
+            "id": "bank-ask",
+            "hosts": {"allow": ["bank.example"]},
+            "allowed": ["read"],
+            "ask": ["action"]
+        }]
+    }));
+    let (executor, browser, _, workspace, _) = fixture_with_governance(policy.facade());
+    browser.push(Ok(BrowserOutcome::TabOpened {
+        tab: tab(7, "https://bank.example/"),
+        committed_urls: vec![],
+    }));
+    let opened = executor.execute(
+        &workspace,
+        "browser_navigate",
+        json!({"url": "https://bank.example/"}),
+        &CancellationToken::default(),
+    );
+    assert_eq!(opened.status, Status::Succeeded, "{}", opened.summary);
+    browser.push(Ok(BrowserOutcome::targets(
+        7,
+        vec![ObservedTarget {
+            locator: "0:doc_top:submit".into(),
+            role: "button".into(),
+            name: "Transfer".into(),
+            state: vec![],
+            credential_class: false,
+            ..Default::default()
+        }],
+    )));
+    let inspected = executor.execute(
+        &workspace,
+        "browser_inspect",
+        json!({}),
+        &CancellationToken::default(),
+    );
+    assert_eq!(inspected.status, Status::Succeeded);
+    let target = inspected.facts["items"][0]["target"]
+        .as_str()
+        .expect("target handle")
+        .to_owned();
+
+    // Unattended requests fail closed immediately without touching the browser.
+    let calls_before = browser.calls().len();
+    let blocked = executor.execute(
+        &workspace,
+        "browser_click",
+        json!({"target": target}),
+        &CancellationToken::default(),
+    );
+    assert_eq!(blocked.status, Status::Blocked, "{blocked:?}");
+    assert_eq!(blocked.effect, Effect::None);
+    assert_eq!(browser.calls().len(), calls_before);
+
+    // Attached UI resolves the pending request via the executor's shared ApprovalBroker.
+    executor.approvals().set_ui_attached(true);
+    let approvals = Arc::clone(executor.approvals());
+    let approver = std::thread::spawn(move || {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(item) = approvals.pending().into_iter().next() {
+                assert_eq!(item.host, "bank.example");
+                assert_eq!(item.tool, "browser_click");
+                assert!(approvals.resolve(
+                    item.id.as_str(),
+                    crate::workspace::ApprovalChoice::AllowOnce
+                ));
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timed out waiting for pending approval"
+            );
+            std::thread::yield_now();
+        }
+    });
+    browser.push(Ok(BrowserOutcome::Activated {
+        tab: tab(7, "https://bank.example/"),
+        subject: None,
+        committed_urls: vec![],
+    }));
+    let approved = executor.execute(
+        &workspace,
+        "browser_click",
+        json!({"target": target}),
+        &CancellationToken::default(),
+    );
+    approver.join().expect("approver thread succeeds");
+    assert_eq!(approved.status, Status::Succeeded, "{}", approved.summary);
+    assert_eq!(approved.effect, Effect::Applied);
+}
+
+/// ADR-0209 Decision 5: `browser_navigate` includes `facts.digest.controls` with immediately
+/// usable `target_` handles when `enable_arrival_digest()` is active, and omits it when `digest:
+/// false`.
+#[test]
+fn arrival_digest_populates_usable_targets_and_respects_digest_false() {
+    let (executor, browser, _, workspace, _) = fixture();
+    browser.enable_arrival_digest();
+    browser.push(Ok(BrowserOutcome::TabOpened {
+        tab: tab(7, "https://example.com/"),
+        committed_urls: vec!["https://example.com/".into()],
+    }));
+    browser.push(Ok(BrowserOutcome::targets(
+        7,
+        vec![ObservedTarget {
+            locator: "0:doc_top:btn_continue".into(),
+            role: "button".into(),
+            name: "Continue".into(),
+            state: vec![],
+            credential_class: false,
+            ..Default::default()
+        }],
+    )));
+    let opened = executor.execute(
+        &workspace,
+        "browser_navigate",
+        json!({"url": "https://example.com/"}),
+        &CancellationToken::default(),
+    );
+    assert_eq!(opened.status, Status::Succeeded, "{}", opened.summary);
+    let tab_handle = opened.facts["tab"].as_str().expect("tab handle").to_owned();
+    let controls = opened.facts["digest"]["controls"]
+        .as_array()
+        .expect("arrival digest controls");
+    assert_eq!(controls.len(), 1);
+    assert_eq!(controls[0]["role"], "button");
+    assert_eq!(controls[0]["name"], "Continue");
+    let target = controls[0]["target"]
+        .as_str()
+        .expect("minted target handle")
+        .to_owned();
+    assert!(target.starts_with("target_"), "{target}");
+
+    // The minted handle works immediately on the next call without a separate inspect.
+    browser.push(Ok(BrowserOutcome::Activated {
+        tab: tab(7, "https://example.com/"),
+        subject: None,
+        committed_urls: vec![],
+    }));
+    let clicked = executor.execute(
+        &workspace,
+        "browser_click",
+        json!({"target": target, "tab": tab_handle}),
+        &CancellationToken::default(),
+    );
+    assert_eq!(clicked.status, Status::Succeeded, "{}", clicked.summary);
+
+    // Passing `digest: false` suppresses the extra inspect dispatch and omits `facts.digest`.
+    browser.push(Ok(BrowserOutcome::Navigated {
+        tab: tab(7, "https://example.com/next"),
+        committed_urls: vec!["https://example.com/next".into()],
+    }));
+    let skipped = executor.execute(
+        &workspace,
+        "browser_navigate",
+        json!({"url": "https://example.com/next", "tab": tab_handle, "digest": false}),
+        &CancellationToken::default(),
+    );
+    assert_eq!(skipped.status, Status::Succeeded, "{}", skipped.summary);
+    assert!(skipped.facts.get("digest").is_none(), "{:?}", skipped.facts);
 }

@@ -2,6 +2,10 @@
 //! governance whether a channel, the audit, a dispatch, a landing, a document or a tab close may
 //! go ahead.
 
+use crate::governance::evidence::PermissionCheck;
+use crate::governance::Verdict;
+use crate::workspace::{ApprovalChoice, ApprovalRequest};
+
 use super::*;
 
 impl ApplicationExecutor {
@@ -94,7 +98,7 @@ impl ApplicationExecutor {
     ) -> Decision {
         let requirements = requirements.into();
         let runtime = self.governance.runtime_decision();
-        let (decision, evidence) = if runtime.allowed {
+        let (mut decision, mut evidence) = if runtime.allowed {
             context.snapshot.authorize_with_evidence(requirements, url)
         } else {
             (
@@ -104,6 +108,9 @@ impl ApplicationExecutor {
                     .decision_evidence(requirements, url, runtime),
             )
         };
+        if decision.requires_approval() {
+            (decision, evidence) = self.resolve_ask(context, url, decision, evidence, true);
+        }
         context.findings.permit(evidence);
         decision
     }
@@ -133,9 +140,12 @@ impl ApplicationExecutor {
         requirements: impl Into<CapabilitySet>,
         url: &str,
     ) -> Decision {
-        let (decision, evidence) = context
+        let (mut decision, mut evidence) = context
             .snapshot
             .authorize_with_evidence(requirements.into(), Some(url));
+        if decision.requires_approval() {
+            (decision, evidence) = self.resolve_ask(context, Some(url), decision, evidence, false);
+        }
         context.findings.permit(evidence);
         decision
     }
@@ -150,12 +160,81 @@ impl ApplicationExecutor {
         requirements: impl Into<CapabilitySet>,
         url: &str,
     ) -> Decision {
-        let (decision, mut evidence) = context
+        let (mut decision, mut evidence) = context
             .snapshot
             .authorize_with_evidence(requirements.into(), Some(url));
+        if decision.requires_approval() {
+            (decision, evidence) = self.resolve_ask(context, Some(url), decision, evidence, true);
+        }
         evidence.host = None;
         context.findings.permit(evidence);
         decision
+    }
+
+    /// Resolve a `Verdict::Ask` decision via this frame's prior approval or `ApprovalBroker`.
+    ///
+    /// When `interactive` is `false` (landing checks after an action already dispatched), only
+    /// already-granted approvals (in-frame `AllowOnce` or cached `AllowSession`) permit it.
+    pub(super) fn resolve_ask(
+        &self,
+        context: &InvocationContext<'_>,
+        url: Option<&str>,
+        mut decision: Decision,
+        mut evidence: PermissionCheck,
+        interactive: bool,
+    ) -> (Decision, PermissionCheck) {
+        let host = url.and_then(observed_host);
+        if context
+            .findings
+            .is_ask_approved(host.as_deref(), decision.ask_capabilities)
+        {
+            decision.allowed = true;
+            decision.verdict = Verdict::Allow;
+            decision.reason = ReasonCode::Permitted;
+            evidence.allowed = true;
+            evidence.reason = ReasonCode::Permitted;
+            return (decision, evidence);
+        }
+        let host_str = host.clone().unwrap_or_default();
+        let host_or_local = if host_str.is_empty() {
+            "local"
+        } else {
+            host_str.as_str()
+        };
+        let summary = format!("{} on {}", context.tool, host_or_local);
+        let req = ApprovalRequest {
+            workspace: context.workspace.as_str().to_owned(),
+            agent: context.provenance.details().agent.name,
+            host: host_str,
+            tool: context.tool.to_owned(),
+            summary,
+            capabilities: decision.ask_capabilities.iter().collect(),
+            is_credential: false,
+        };
+        let budget = if interactive {
+            context.deadline.saturating_duration_since(Instant::now())
+        } else {
+            Duration::ZERO
+        };
+        let choice = self
+            .approvals
+            .request_approval(req, budget, &|| context.cancellation.is_cancelled());
+        match choice {
+            ApprovalChoice::AllowOnce | ApprovalChoice::AllowSession => {
+                decision.allowed = true;
+                decision.verdict = Verdict::Allow;
+                decision.reason = ReasonCode::Permitted;
+                evidence.allowed = true;
+                evidence.reason = ReasonCode::Permitted;
+                context
+                    .findings
+                    .approve_ask(host, decision.ask_capabilities);
+            }
+            ApprovalChoice::Deny => {
+                decision.allowed = false;
+            }
+        }
+        (decision, evidence)
     }
 
     /// Admit the model's close of a tab (ADR-0203 Decision 7.6).

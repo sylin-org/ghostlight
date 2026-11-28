@@ -126,6 +126,7 @@ fn role_of(mode: &LaunchMode) -> Role {
         | LaunchMode::Status { .. }
         | LaunchMode::Help
         | LaunchMode::CallHelp
+        | LaunchMode::VerbHelp(_)
         | LaunchMode::Version => Role::Inspect,
         _ => Role::Launch,
     }

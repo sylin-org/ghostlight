@@ -13,6 +13,7 @@
 //! - [`intake`]: how a caller's request enters the service: the opening, the MCP engine and the
 //!   shell's stream contract.
 //! - [`language`]: every word Ghostlight accepts and every word it says.
+//! - [`ops`]: typed operational output contracts for Action-Observation Fusion (`ADR-0209`).
 //! - [`work`]: the one executor and its completion path.
 //! - [`workspace`]: the workspace aggregate, its handles, ownership, generations and leases.
 //! - [`governance`]: the policy authority and its final-boundary decisions.
@@ -42,6 +43,7 @@ pub mod governance;
 pub mod install;
 pub mod intake;
 pub mod language;
+pub mod ops;
 pub mod presentation;
 pub mod provenance;
 #[cfg(test)]

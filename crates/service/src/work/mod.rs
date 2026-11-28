@@ -79,8 +79,8 @@ use crate::presentation::PresentationReactor;
 use crate::provenance::ConnectionEvidence;
 use crate::workbench::WorkbenchProjection;
 use crate::workspace::{
-    bounded, SelectedTab, SelectedTarget, SelectedView, StaleReason, StaleTargetContext, TabHold,
-    WorkspaceError, WorkspaceId, WorkspaceLease, WorkspaceStore,
+    bounded, ApprovalBroker, SelectedTab, SelectedTarget, SelectedView, StaleReason,
+    StaleTargetContext, TabHold, WorkspaceError, WorkspaceId, WorkspaceLease, WorkspaceStore,
 };
 use findings::{Findings, Frame, FrameFindings, StaleOffer};
 use item::candidate_item;
@@ -245,6 +245,7 @@ pub struct ApplicationExecutor {
     workbench: WorkbenchProjection,
     audit: Arc<crate::audit::AuditRecorder>,
     diagnostics: Arc<crate::diagnostics::DiagnosticsHub>,
+    approvals: Arc<ApprovalBroker>,
     /// Whether any browser profile on this computer holds the Ghostlight extension. It is asked
     /// only while setup is incomplete and a refusal is about to send the person to a browser.
     extension_probe: ExtensionProbe,
@@ -285,8 +286,15 @@ impl ApplicationExecutor {
             workbench,
             audit,
             diagnostics,
+            approvals: Arc::new(ApprovalBroker::default()),
             extension_probe: Arc::new(extension_in_a_browser_profile),
         }
+    }
+
+    /// Access the step-up approval broker coordinating `Verdict::Ask` prompts (`ADR-0209`).
+    #[must_use]
+    pub fn approvals(&self) -> &Arc<ApprovalBroker> {
+        &self.approvals
     }
 
     /// Whether a refusal that sends the person to a browser should also say where the extension
@@ -514,7 +522,9 @@ impl ApplicationExecutor {
         match operation {
             Operation::ListTabs(_) => self.list_tabs(context, lease),
             Operation::ActivateTab(value) => self.activate_tab(context, lease, &value.tab),
-            Operation::OpenPage(value) => self.open_page(context, lease, &value.url, value.reuse),
+            Operation::OpenPage(value) => {
+                self.open_page(context, lease, &value.url, value.reuse, value.digest)
+            }
             Operation::NavigatePage(value) => self.navigate_page(
                 context,
                 lease,
@@ -522,6 +532,7 @@ impl ApplicationExecutor {
                 &value.url,
                 value.beforeunload_discard,
                 value.reuse,
+                value.digest,
             ),
             Operation::NavigateHistory(value) => {
                 self.navigate_history(context, lease, value.tab.as_deref(), value.direction)
@@ -1527,6 +1538,8 @@ struct InvocationContext<'a> {
     /// changes once the budget is spent, so a spent budget is not read as an opt-out.
     settlement_requested: bool,
     requirements: CapabilitySet,
+    /// Catalog tool name for this frame (used by step-up approval requests).
+    tool: &'a str,
     /// Immutable evidence from the connection that sent this call.
     provenance: &'a ConnectionEvidence,
     invocation: &'a InvocationId,
@@ -1573,6 +1586,7 @@ impl<'a> InvocationContext<'a> {
             settlement_pending: &frame.settlement_pending,
             settlement_requested: language::settlement::enabled(operation),
             requirements: language::capability_map::requirements(operation),
+            tool: operation.name(),
             provenance: &prepared.provenance,
             invocation: &prepared.id,
             workspace: &prepared.workspace,
@@ -1604,6 +1618,7 @@ impl<'a> InvocationContext<'a> {
             settlement_pending: &frame.settlement_pending,
             settlement_requested: language::settlement::enabled(operation),
             requirements: language::capability_map::requirements(operation),
+            tool: operation.name(),
             requested_browser: operation_browser(operation),
             requested_tab: operation_tab(operation),
             requested_target: operation_target(operation),

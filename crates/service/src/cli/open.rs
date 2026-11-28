@@ -200,6 +200,17 @@ pub fn run_call() -> anyhow::Result<()> {
     std::process::exit(code);
 }
 
+/// Invoke one first-class browser verb against the local service.
+///
+/// Uses the same `command` demand-start and `caller::marker()` session binding as `call`,
+/// printing the full text block (or JSON when requested) and returning the outcome exit code.
+pub fn run_verb(call: &crate::cli::verbs::VerbCall) -> anyhow::Result<()> {
+    reach_service(&Detached)?;
+    let mut out = std::io::stdout().lock();
+    let code = crate::cli::run_verb(call, &mut out);
+    std::process::exit(code);
+}
+
 /// The arguments after `call` in the process's `arguments`, its own name first. One that is not
 /// valid UTF-8 is a usage error, never a panic.
 fn call_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Vec<String>, String> {

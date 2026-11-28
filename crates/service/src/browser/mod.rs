@@ -360,6 +360,14 @@ pub trait BrowserPort: Send + Sync {
     fn publish_control_state(&self, _state: RuntimeControlState) -> Result<(), BrowserError> {
         Ok(())
     }
+
+    /// Whether this browser port supports automatic post-navigation arrival digests (`ADR-0209`).
+    ///
+    /// Real browser ports return `true`; deterministic test fakes default to `false` unless
+    /// explicitly enabled so unscripted inspect dispatches do not consume queued test outcomes.
+    fn supports_arrival_digest(&self) -> bool {
+        true
+    }
 }
 
 /// Choose the browser one invocation must use, or explain why no single browser is implied.

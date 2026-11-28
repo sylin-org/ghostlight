@@ -174,6 +174,7 @@ fn decode_tool(tool: Tool, input: Value) -> Result<Operation, LanguageError> {
                 "click_count",
                 "modifiers",
                 "expect",
+                "digest",
                 "timeout_ms",
             ],
             validate_click,
@@ -381,6 +382,7 @@ fn decode_navigate(input: Value) -> Result<Operation, LanguageError> {
             "new_tab",
             "reuse",
             "beforeunload",
+            "digest",
             "timeout_ms",
         ],
         |value: &NavigateRequest| {
@@ -411,6 +413,7 @@ fn decode_navigate(input: Value) -> Result<Operation, LanguageError> {
             browser: value.browser,
             timeout_ms: value.timeout_ms,
             reuse: ReusePolicy::Never,
+            digest: value.digest,
         })
     } else {
         Operation::NavigatePage(NavigatePage {
@@ -421,6 +424,7 @@ fn decode_navigate(input: Value) -> Result<Operation, LanguageError> {
                 Some("never") => ReusePolicy::Never,
                 _ => ReusePolicy::Domain,
             },
+            digest: value.digest,
             timeout_ms: value.timeout_ms,
         })
     })

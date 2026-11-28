@@ -30,6 +30,11 @@ pub const SUBCOMMANDS: &[&str] = &[
     "update",
 ];
 
+/// First-class browser verbs documented in CLI help alongside [`SUBCOMMANDS`].
+pub const VERB_SUBCOMMANDS: &[&str] = &[
+    "nav", "snap", "read", "find", "click", "fill", "type", "key", "wait", "tabs", "shot",
+];
+
 /// The parsed execution intent of a Ghostlight process invocation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum LaunchMode {
@@ -81,6 +86,10 @@ pub enum LaunchMode {
     Help,
     /// Render the usage of `call`, the command a script runs. It reaches no service.
     CallHelp,
+    /// Run one first-class browser verb (ADR-0209 Decision 7).
+    Verb(crate::cli::verbs::VerbCall),
+    /// Render the usage of one first-class browser verb. It reaches no service.
+    VerbHelp(crate::cli::verbs::Verb),
     /// Render the exact package version.
     Version,
 }
@@ -383,11 +392,21 @@ pub fn launch_mode(arguments: impl IntoIterator<Item = OsString>) -> anyhow::Res
         Ok(LaunchMode::Policy(crate::governance::inspection::parse(
             &values,
         )?))
+    } else if arguments
+        .first()
+        .and_then(|argument| argument.to_str())
+        .is_some_and(crate::cli::verbs::is_verb)
+    {
+        match crate::cli::verbs::parse(&arguments)? {
+            crate::cli::verbs::ParsedVerb::Help(verb) => Ok(LaunchMode::VerbHelp(verb)),
+            crate::cli::verbs::ParsedVerb::Call(call) => Ok(LaunchMode::Verb(call)),
+        }
     } else {
         // Naming what is available beats sending someone to --help to find out.
         anyhow::bail!(
-            "unknown Ghostlight command; expected one of: {}",
-            SUBCOMMANDS.join(", ")
+            "unknown Ghostlight command; expected one of: {}, or a browser verb ({})",
+            SUBCOMMANDS.join(", "),
+            VERB_SUBCOMMANDS.join(", ")
         )
     }
 }
@@ -449,7 +468,7 @@ pub fn parse_setup_options(arguments: &[OsString]) -> anyhow::Result<SetupOption
 /// Render the CLI help text.
 pub fn help_text() -> String {
     format!(
-        "Ghostlight {version}\n\nUsage:\n  ghostlight open                    Open the desktop workbench\n  ghostlight serve --reason <word>   Start the service without a window (Ghostlight programs run this)\n  ghostlight mcp                     Run as a local stdio MCP server for an MCP client\n  ghostlight install [options]       Connect browsers and detected MCP clients\n  ghostlight uninstall [options]     Remove only Ghostlight-owned registrations\n  ghostlight doctor [--fix] [--json] Check the complete local installation, or repair owned entries\n  ghostlight status [--json]         Check the local service endpoint\n  ghostlight update [--install]      Ask GitHub for a newer release, and install it\n  ghostlight call <tool> [json]      Run one browser tool\n  ghostlight diagnostics path|show|prune|on|off\n                                     Read the shared diagnostics log, or turn it on and off\n  ghostlight diagnostics show [--last <window>] [--component <name>] [--op <id>] [--json]\n                                     Read retained records filtered by window, component, or op\n  ghostlight policy validate <file>  Validate one schema-4 policy\n  ghostlight policy migrate <file>   Move a schema-3 policy to schema 4, keeping a backup\n  ghostlight policy explain <file>   Explain policy and the RAWX capability map\n  ghostlight policy simulate <file> <audit.jsonl>\n                                     Preview denials against existing audit\n  ghostlight policy keygen <dir>     Create customer-owned policy signing keys\n  ghostlight policy pubkey ...       Print public bootstrap verification keys\n  ghostlight policy sign ...         Sign a policy at an explicit sequence\n  ghostlight policy publish ...      Advance sequence and prepare deployment\n\nInstall options:\n  --dry-run                          Show changes without writing them\n  --browser <id>                     {browsers}\n  --all-browsers                     Select every supported browser\n  --client <id>                      Select an agent's detected hosts, or one host (repeatable)\n  --all-clients                      Include clients not currently detected\n  --no-clients                       Leave every MCP client configuration unchanged\n  --no-open                          Do not open the Ghostlight window\n\n{clients}\n\nUse 'ghostlight call --catalog [--json]' to list browser tools.",
+        "Ghostlight {version}\n\nUsage:\n  ghostlight open                    Open the desktop workbench\n  ghostlight serve --reason <word>   Start the service without a window (Ghostlight programs run this)\n  ghostlight mcp                     Run as a local stdio MCP server for an MCP client\n  ghostlight install [options]       Connect browsers and detected MCP clients\n  ghostlight uninstall [options]     Remove only Ghostlight-owned registrations\n  ghostlight doctor [--fix] [--json] Check the complete local installation, or repair owned entries\n  ghostlight status [--json]         Check the local service endpoint\n  ghostlight update [--install]      Ask GitHub for a newer release, and install it\n  ghostlight call <tool> [json]      Run one browser tool\n  ghostlight diagnostics path|show|prune|on|off\n                                     Read the shared diagnostics log, or turn it on and off\n  ghostlight diagnostics show [--last <window>] [--component <name>] [--op <id>] [--json]\n                                     Read retained records filtered by window, component, or op\n  ghostlight policy validate <file>  Validate one schema-4 policy\n  ghostlight policy migrate <file>   Move a schema-3 policy to schema 4, keeping a backup\n  ghostlight policy explain <file>   Explain policy and the RAWX capability map\n  ghostlight policy simulate <file> <audit.jsonl>\n                                     Preview denials against existing audit\n  ghostlight policy keygen <dir>     Create customer-owned policy signing keys\n  ghostlight policy pubkey ...       Print public bootstrap verification keys\n  ghostlight policy sign ...         Sign a policy at an explicit sequence\n  ghostlight policy publish ...      Advance sequence and prepare deployment\n\nBrowser verbs (use 'ghostlight <verb> --help' for all options):\n  ghostlight nav <url> [--new-tab] [--tab <id>] [--no-digest] [--json]\n  ghostlight snap [--scope controls|structure|all|document] [--root <target>] [--json]\n  ghostlight read [<target>] [--offset <n>] [--max-chars <n>] [--article] [--json]\n  ghostlight find <text> [--root <target>] [--scope <scope>] [--tab <id>] [--json]\n  ghostlight click <target-or-name> [--role <role>] [--exact] [--no-digest] [--json]\n  ghostlight fill <field=value>... [--submit <target-or-name>] [--credentials] [--json]\n  ghostlight type <target-or-name> <text> [--clear] [--tab <id>] [--json]\n  ghostlight key <stroke>... [--target <id>] [--repeat <n>] [--tab <id>] [--json]\n  ghostlight wait [<text-or-duration>] [--condition <kind>] [--target <id>] [--json]\n  ghostlight tabs [list|focus|close] [<tab>] [--json]\n  ghostlight shot [<output-path>] [--target <id>] [--full-page] [--tab <id>] [--json]\n\nInstall options:\n  --dry-run                          Show changes without writing them\n  --browser <id>                     {browsers}\n  --all-browsers                     Select every supported browser\n  --client <id>                      Select an agent's detected hosts, or one host (repeatable)\n  --all-clients                      Include clients not currently detected\n  --no-clients                       Leave every MCP client configuration unchanged\n  --no-open                          Do not open the Ghostlight window\n\n{clients}\n\nUse 'ghostlight call --catalog [--json]' to list browser tools.",
         version = env!("CARGO_PKG_VERSION"),
         clients = client_id_lines(),
         browsers = crate::language::deployment::browser_option_help(),

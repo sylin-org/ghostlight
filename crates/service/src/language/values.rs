@@ -255,6 +255,7 @@ const FLAGS: &[&str] = &[
     "focused",
     "bypass_cache",
     "download",
+    "digest",
 ];
 /// Fields that take one closed word.
 const WORDS: &[&str] = &[

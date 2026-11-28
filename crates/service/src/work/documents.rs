@@ -368,9 +368,13 @@ impl ApplicationExecutor {
                 continue;
             }
             let effective_url = effective_document_url(document, &inventory.documents);
-            let (decision, mut evidence) = context
+            let (mut decision, mut evidence) = context
                 .snapshot
                 .authorize_with_evidence(context.requirements, Some(effective_url));
+            if decision.requires_approval() {
+                (decision, evidence) =
+                    self.resolve_ask(context, Some(effective_url), decision, evidence, true);
+            }
             if document.parent.is_some() {
                 evidence.host = None;
             }

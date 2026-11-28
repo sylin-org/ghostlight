@@ -11,6 +11,7 @@ use std::sync::atomic::AtomicBool;
 use serde_json::Value;
 
 use crate::governance::evidence::{PermissionCheck, PermissionTrace};
+use crate::governance::CapabilitySet;
 use crate::language::coverage::Coverage;
 use crate::language::outcome::Observed;
 use crate::language::{self, Operation};
@@ -43,6 +44,8 @@ pub(super) struct Findings {
     pub(super) coverage: Option<Coverage>,
     /// The recovery a stale-target refusal offers, taken by the same frame's refusal.
     pub(super) stale_offer: Option<StaleOffer>,
+    /// Interactive `Verdict::Ask` grants already approved within this single frame.
+    pub(super) approved_asks: Vec<(Option<String>, CapabilitySet)>,
 }
 
 /// The recovery a stale-target refusal offers (ADR-0198 Decision 28): controls the page found,
@@ -135,5 +138,23 @@ impl FrameFindings {
     /// Take everything the frame learned, for its completion, leaving nothing behind.
     pub(super) fn take(&self) -> Findings {
         self.0.take()
+    }
+
+    /// Record that an interactive `Verdict::Ask` was approved for `(host, capabilities)` in this
+    /// frame so later checks within the same invocation do not re-prompt.
+    pub(super) fn approve_ask(&self, host: Option<String>, capabilities: CapabilitySet) {
+        self.0.borrow_mut().approved_asks.push((host, capabilities));
+    }
+
+    /// Whether an interactive `Verdict::Ask` for `(host, capabilities)` was already approved in
+    /// this frame.
+    pub(super) fn is_ask_approved(&self, host: Option<&str>, capabilities: CapabilitySet) -> bool {
+        self.0
+            .borrow()
+            .approved_asks
+            .iter()
+            .any(|(approved_host, approved_caps)| {
+                approved_host.as_deref() == host && capabilities.is_subset_of(*approved_caps)
+            })
     }
 }

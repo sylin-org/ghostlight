@@ -167,6 +167,7 @@ fn an_audit_failure_keeps_the_outcome_and_require_audit_refuses_later_work() {
         snapshot,
         publication: &publication,
         requirements: CapabilitySet::READ,
+        tool: "browser_read",
         deadline: Instant::now() + Duration::from_secs(1),
         deadline_adjustable: false,
         cancellation: &cancellation,

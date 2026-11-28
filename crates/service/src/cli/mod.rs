@@ -28,6 +28,7 @@ pub mod sign_out;
 pub mod start;
 pub mod status;
 pub mod update;
+pub mod verbs;
 
 use std::io::{BufRead, Write};
 
@@ -213,6 +214,27 @@ pub fn run(command: Command, out: &mut impl Write) -> i32 {
     }
 }
 
+/// Run one parsed first-class verb against the local service and return the process exit code.
+pub fn run_verb(call: &verbs::VerbCall, out: &mut impl Write) -> i32 {
+    let mut client = match McpClient::connect(caller::marker()) {
+        Ok(client) => client,
+        Err(error) => return report_transport(&error),
+    };
+    let Ok(input) = serde_json::from_str::<Value>(&call.input) else {
+        eprintln!("the input is not valid JSON");
+        return EXIT_USAGE;
+    };
+    invoke_with_text(
+        &mut client,
+        call.tool,
+        input,
+        &call.rendering,
+        &mut Captures::default(),
+        out,
+        true,
+    )
+}
+
 /// How many content items a session has already written, so a batch does not overwrite itself.
 #[derive(Debug, Default)]
 struct Captures(usize);
@@ -224,6 +246,18 @@ fn invoke_once(
     rendering: &Rendering,
     captures: &mut Captures,
     out: &mut impl Write,
+) -> i32 {
+    invoke_with_text(client, tool, input, rendering, captures, out, false)
+}
+
+fn invoke_with_text(
+    client: &mut McpClient,
+    tool: &str,
+    input: Value,
+    rendering: &Rendering,
+    captures: &mut Captures,
+    out: &mut impl Write,
+    full_text: bool,
 ) -> i32 {
     match client.call(tool, input) {
         Ok(invocation) => {
@@ -248,6 +282,8 @@ fn invoke_once(
                     "{}",
                     serde_json::to_string(&invocation.result).unwrap_or_default()
                 );
+            } else if full_text && !invocation.text.is_empty() {
+                let _ = writeln!(out, "{}", invocation.text);
             } else {
                 let _ = writeln!(out, "{}", summary_of(&invocation.result));
             }
@@ -339,6 +375,11 @@ pub fn dispatch(mode: parse::LaunchMode) -> anyhow::Result<()> {
         }
         parse::LaunchMode::CallHelp => {
             parse::print_call_help();
+            Ok(())
+        }
+        parse::LaunchMode::Verb(call) => open::run_verb(&call),
+        parse::LaunchMode::VerbHelp(verb) => {
+            println!("{}", verbs::usage(verb));
             Ok(())
         }
         parse::LaunchMode::Version => {

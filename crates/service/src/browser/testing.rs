@@ -32,6 +32,7 @@ pub struct FakeBrowser {
     arrivals: Mutex<std::collections::HashMap<String, u64>>,
     lives: Mutex<std::collections::HashMap<String, String>>,
     launches: Mutex<super::LaunchGuard>,
+    arrival_digest_enabled: AtomicBool,
 }
 
 /// One answer the fake will give, and whether it wrote the command to the browser first.
@@ -57,6 +58,7 @@ impl Default for FakeBrowser {
             arrivals: Mutex::default(),
             lives: Mutex::default(),
             launches: Mutex::default(),
+            arrival_digest_enabled: AtomicBool::new(false),
         }
     }
 }
@@ -146,6 +148,11 @@ impl FakeBrowser {
             Some(life) => lives.insert(browser.into(), life.into()),
             None => lives.remove(browser),
         };
+    }
+
+    /// Enable automatic arrival-digest `Inspect` dispatches for tests exercising ADR-0209.
+    pub fn enable_arrival_digest(&self) {
+        self.arrival_digest_enabled.store(true, Ordering::SeqCst);
     }
 }
 
@@ -318,5 +325,9 @@ impl BrowserPort for FakeBrowser {
     fn publish_control_state(&self, state: RuntimeControlState) -> Result<(), BrowserError> {
         lock(&self.control_states).push(state);
         Ok(())
+    }
+
+    fn supports_arrival_digest(&self) -> bool {
+        self.arrival_digest_enabled.load(Ordering::SeqCst)
     }
 }

@@ -5,9 +5,12 @@ Governed by [BOOTSTRAP.md](BOOTSTRAP.md), [INVARIANTS.md](INVARIANTS.md), and
 
 ## RESUME HERE
 
-- **State**: Phase 0 complete on `dev` (2026-11-27). Baseline `649bf990` is tagged at
-  `archive/2.0-pre-3.0`; ADR-0209, bootstrap rules, invariant matrix, and phased execution lanes
-  are committed and ready for Phase 1 execution.
+- **State**: Phases 0, 1, 2, and 3 complete on `dev` (2026-11-27). Baseline `649bf990` is tagged at
+  `archive/2.0-pre-3.0`; 5-crate Rust layout (`crates/service`), Relay 6 (`os/macos.rs`), Policy
+  Schema 5 (`Verdict::Ask` + `ApprovalBroker`), unified `browser/` strict TypeScript workspace,
+  arrival digests, and 11 first-class CLI verbs + `skills/ghostlight-cli/SKILL.md` are green.
+  Next: Phase 4 (`agents.toml` host layer + Step-Up workbench/policy UI) and Phase 5 (`3.0.0`
+  cutover + live Chrome proof).
 
 ---
 
@@ -20,11 +23,11 @@ Governed by [BOOTSTRAP.md](BOOTSTRAP.md), [INVARIANTS.md](INVARIANTS.md), and
       update `docs/tasks/README.md` and `docs/STATUS.md`.
 
 ### Phase 1 -- Relay 6 (macOS) & Clean `crates/service` Domain Spine (`Pro` kernel + `Flash` tests)
-- [ ] **P1-A (`relay-v6-macos`, `Pro`)**: Bump `crates/relay` and `crates/edge` to `6.0.0`
+- [x] **P1-A (`relay-v6-macos`, `Pro`)**: Bump `crates/relay` and `crates/edge` to `6.0.0`
       (`RELAY = 6`); add `crates/relay/src/os/macos.rs` (`getpeereid`, `LOCAL_PEERPID`,
       `proc_pidinfo`, `proc_pidpath`, detached `posix_spawn`); update `connectors.test.mjs` goldens
       if needed while keeping wire compatibility with Relay 4 and 5 openings.
-- [ ] **P1-B (`service-spine-authority-session`, `Pro` + `Flash`)**: Scaffold `crates/service`
+- [x] **P1-B (`service-spine-authority-session`, `Pro` + `Flash`)**: Scaffold `crates/service`
       (`ghostlight-service` library core alongside existing `orchestrator` prior to cutover, keeping
       test budget under ceiling):
       - `authority/`: Schema 5 (`Allow | Ask | Deny`, lossless Schema 4 reader), Ed25519 signed org
@@ -33,7 +36,7 @@ Governed by [BOOTSTRAP.md](BOOTSTRAP.md), [INVARIANTS.md](INVARIANTS.md), and
         `ApprovalBroker` (blocking `Ask` requests on interactive human decision with bounded
         timeout).
       - `audit/`: Content-free JSONL audit + bounded `diagnostics.rs` (absorbing `crates/bridge`).
-- [ ] **P1-C (`chromium-port-and-ops-kernel`, `Pro`)**:
+- [x] **P1-C (`chromium-port-and-ops-kernel`, `Pro`)**:
       - `chromium/`: Direct Protocol 4 wire types, total `FrameTree` (with `about:blank`/`srcdoc`
         inheritance), settlement budgets, and deterministic `browser/protocol/protocol.d.ts`
         exporter + guard test.
@@ -42,17 +45,17 @@ Governed by [BOOTSTRAP.md](BOOTSTRAP.md), [INVARIANTS.md](INVARIANTS.md), and
         `structuredContent` lean JSON).
 
 ### Phase 2 -- Unified `browser/` Strict TypeScript Workspace (`Flash` parallel lanes, `Pro` gate)
-- [ ] **P2-A (`browser-toolchain`, `Pro`)**: Add root `browser/package.json` + `tsconfig.json`
+- [x] **P2-A (`browser-toolchain`, `Pro`)**: Add root `browser/package.json` + `tsconfig.json`
       (`typescript`, `esbuild` devDependencies only) + `scripts/build-browser.mjs` producing
       deterministic LF world bundle and MV3 `browser/extension/dist/`.
-- [ ] **P2-B (`page-runtime-ts`, `Flash` parallel)**: Port and upgrade isolated-world runtime in
+- [x] **P2-B (`page-runtime-ts`, `Flash` parallel)**: Port and upgrade isolated-world runtime in
       `browser/page-runtime/src/`:
       - `semantics.ts` & `settle.ts` (Shadow DOM, `<slot>`, fast-path sensor, instant scroll)
       - `identity.ts` (locators, `rebound`, repeat disambiguation)
       - `forms.ts` & `widgets.ts` (atomic preflight, controlled inputs, `contenteditable`, native
         ARIA `role="combobox"` / `role="listbox"` choreography)
       - `overlay.ts` (passive feedback, `prefers-reduced-motion`, screenshot hide)
-- [ ] **P2-C (`extension-ts`, `Flash` parallel)**: Build lean MV3 extension in
+- [x] **P2-C (`extension-ts`, `Flash` parallel)**: Build lean MV3 extension in
       `browser/extension/src/` (~3.5k LoC vs 15.5k):
       - `worker.ts`, `cdp.ts` (bounded child setup, cancellable tab queues, `loaderId` guards,
         redacted `4xx`/`5xx` body capture for `diagnose`), `tabs.ts` (ungroup kept tabs, pre-commit
@@ -60,16 +63,16 @@ Governed by [BOOTSTRAP.md](BOOTSTRAP.md), [INVARIANTS.md](INVARIANTS.md), and
         inline Step-Up `Ask` approval card, and "Open Ghostlight" button; no `setup.js`/`options.js`).
 
 ### Phase 3 -- Vertical `ops/` Slices, Dual MCP Intake & First-Class CLI Verbs (`Flash` max fan-out)
-- [ ] **P3-A (`ops-navigation-and-observation`, `Flash`)**: `tabs.rs`, `navigate.rs` (+ inline
+- [x] **P3-A (`ops-navigation-and-observation`, `Flash`)**: `tabs.rs`, `navigate.rs` (+ inline
       arrival digest), `history.rs`, `window.rs`, `read.rs` (+ `offset`/`total_chars`),
       `inspect.rs` (+ subtree `root`), `find.rs` (+ subtree `root`), `screenshot.rs`, `wait.rs`
       (+ matched `target` & honest absence waits).
-- [ ] **P3-B (`ops-actions-forms-and-flow`, `Flash`)**: `click.rs` (+ navigation/dialog consequence
+- [x] **P3-B (`ops-actions-forms-and-flow`, `Flash`)**: `click.rs` (+ navigation/dialog consequence
       digest), `hover.rs`, `scroll.rs`, `drag.rs`, `fill_form.rs` (+ `submit_selector` & ARIA
       `combobox`), `type_text.rs`, `press_key.rs` (+ `F1`--`F12`, `Insert`, chorded `strokes`),
       `dialog.rs`, `upload.rs`, `execute.rs`, `flow.rs` (+ 30 s budget, `"$prev"`, `flow_tab`),
       `record.rs`, `diagnose.rs` (+ redacted `4xx`/`5xx` body preview), `policy_explain.rs`.
-- [ ] **P3-C (`mcp-intake-and-cli-verbs`, `Flash`)**:
+- [x] **P3-C (`mcp-intake-and-cli-verbs`, `Flash`)**:
       - `intake/`: MCP session engine (Relay 4/5/6 resume tokens, standby seating, universal dual
         `TextContent` + `structuredContent` output).
       - `cli/`: Ergonomic verbs (`nav`, `snap`, `read`, `find`, `click`, `fill`, `type`, `key`,

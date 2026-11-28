@@ -156,9 +156,11 @@ pub fn activate_workbench() -> Result<bool, ClientError> {
     Ok(control_as::<control::Shown>(&current_home()?, Control::Show)?.shown)
 }
 
-/// One finished tool call: the envelope and any images that came with it.
+/// One finished tool call: the text block, the envelope, and any images that came with it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Invocation {
+    /// The first text content block rendered by the service, if any.
+    pub text: String,
     /// The structured result envelope.
     pub result: Value,
     /// Base64 image data, in the order the service sent it.
@@ -228,9 +230,18 @@ impl McpClient {
             method::TOOLS_CALL,
             json!({"name": tool, "arguments": input}),
         )?;
-        let images = called
-            .get(result_field::CONTENT)
-            .and_then(Value::as_array)
+        let blocks = called.get(result_field::CONTENT).and_then(Value::as_array);
+        let text = blocks
+            .and_then(|blocks| {
+                blocks.iter().find_map(|block| {
+                    (block.get("type").and_then(Value::as_str) == Some(content::TEXT))
+                        .then(|| block.get("text").and_then(Value::as_str))
+                        .flatten()
+                })
+            })
+            .unwrap_or_default()
+            .to_owned();
+        let images = blocks
             .map(|blocks| {
                 blocks
                     .iter()
@@ -243,6 +254,7 @@ impl McpClient {
             })
             .unwrap_or_default();
         Ok(Invocation {
+            text,
             result: called
                 .get(result_field::STRUCTURED)
                 .cloned()

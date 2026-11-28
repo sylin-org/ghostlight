@@ -326,6 +326,7 @@ fn navigate_schema() -> Value {
                             "domain reuses a tab an earlier session of this client released for this host, never one the person opened. never always creates. new_tab ignores it.",
                         ),
                     ),
+                    ("digest", digest_flag()),
                 ],
                 vec!["url"],
             ),
@@ -340,6 +341,7 @@ fn navigate_schema() -> Value {
                             "Only with new_tab true. From browser_tabs list. Omit to use the browser the user attended last.",
                         ),
                     ),
+                    ("digest", digest_flag()),
                 ],
                 vec!["url", "new_tab"],
             ),
@@ -353,6 +355,13 @@ fn navigate_schema() -> Value {
 
 fn new_tab() -> Value {
     boolean(false, "True opens a new tab.")
+}
+
+fn digest_flag() -> Value {
+    boolean(
+        true,
+        "Include up to 15 primary controls with fresh target_ handles when a page loads; pass false to skip.",
+    )
 }
 
 fn history_schema() -> Value {
@@ -571,6 +580,7 @@ fn click_schema() -> Value {
         ),
         ("modifiers", modifier_keys()),
         ("selector", semantic_selector()),
+        ("digest", digest_flag()),
     ];
     union(
         vec![

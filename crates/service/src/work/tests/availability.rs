@@ -142,6 +142,9 @@ impl BrowserPort for ArrivesWhenAwaited {
     ) -> Result<(), BrowserError> {
         self.inner.publish_control_state(state)
     }
+    fn supports_arrival_digest(&self) -> bool {
+        self.inner.supports_arrival_digest()
+    }
 }
 
 /// An executor over a real relay port, with fixed installed-browser facts so recovery, if it

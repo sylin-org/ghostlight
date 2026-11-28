@@ -34,6 +34,7 @@ fn policy_explain_and_its_audit_line_name_one_authority() {
         snapshot: publication.snapshot(),
         publication: &publication,
         requirements: crate::governance::CapabilitySet::EMPTY,
+        tool: "policy_explain",
         deadline: Instant::now() + Duration::from_secs(1),
         deadline_adjustable: false,
         cancellation: &cancellation,

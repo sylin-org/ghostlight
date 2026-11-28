@@ -66,6 +66,10 @@ fn known_good_calls() -> Vec<(&'static str, Value)> {
             "browser_navigate",
             json!({"url":"http://example.com","beforeunload":"discard"}),
         ),
+        (
+            "browser_navigate",
+            json!({"url":"https://example.com","digest":false}),
+        ),
         ("browser_history", json!({"action":"back"})),
         ("browser_history", json!({"action":"forward","tab":"tab_1"})),
         (
@@ -133,6 +137,7 @@ fn known_good_calls() -> Vec<(&'static str, Value)> {
             "browser_click",
             json!({"target":"target_1","button":"left","modifiers":["ctrl"],"expect":{"value":"/done"}}),
         ),
+        ("browser_click", json!({"target":"target_1","digest":false})),
         ("browser_scroll", json!({})),
         ("browser_scroll", json!({"direction":"up"})),
         (

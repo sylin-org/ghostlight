@@ -1,16 +1,20 @@
 //! Controlled-tab listing, activation, navigation, and closure execution.
 
+use std::sync::atomic::AtomicBool;
+use std::time::{Duration, Instant};
+
 use crate::browser::adapter::{BrowserCommand, BrowserOutcome};
 use serde_json::{json, Value};
 
 use crate::browser::BrowserError;
 use crate::events::DomainEvent;
-use crate::governance::{Capability, Decision};
+use crate::governance::{Capability, CapabilitySet, Decision};
 use crate::language::outcome::{Outcome, Refusal};
 use crate::language::provenance::group_title;
-use crate::language::{HistoryDirection, ReusePolicy};
+use crate::language::{HistoryDirection, InspectScope, ReusePolicy};
 use crate::workspace::{Opener, SelectedTab, WorkspaceError, WorkspaceLease};
 
+use super::findings::FrameFindings;
 use super::{
     observed_host, readiness, ApplicationExecutor, CloseCompensation, Effect, InvocationContext,
     Readiness, Status, Terminal,
@@ -172,6 +176,7 @@ impl ApplicationExecutor {
         lease: &WorkspaceLease,
         url: &str,
         reuse: ReusePolicy,
+        digest: bool,
     ) -> Terminal {
         let decision = self.authorize(context, context.requirements, Some(url));
         if !decision.allowed {
@@ -197,7 +202,7 @@ impl ApplicationExecutor {
         };
         if reuse == ReusePolicy::Domain {
             if let Some(terminal) =
-                self.reuse_released_tab(context, lease, decision, &browser, &opener, url)
+                self.reuse_released_tab(context, lease, decision, &browser, &opener, url, digest)
             {
                 return terminal;
             }
@@ -231,6 +236,7 @@ impl ApplicationExecutor {
             controlled,
             commits,
             OpenedTabKind::Created,
+            digest,
         )
     }
 
@@ -248,6 +254,10 @@ impl ApplicationExecutor {
     /// remembered tab follows, so a restarted browser that handed its id to another tab never
     /// gives that tab away. One that closed or moved on is dropped and the next is tried. Returns
     /// None when nothing fits, and the open then creates a fresh tab.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "reusing a tab forwards the caller's digest preference beside the opener and lease"
+    )]
     fn reuse_released_tab(
         &self,
         context: &InvocationContext<'_>,
@@ -256,6 +266,7 @@ impl ApplicationExecutor {
         browser: &str,
         opener: &Opener,
         url: &str,
+        digest: bool,
     ) -> Option<Terminal> {
         let reuse_key = opener.reuse_key.as_deref()?;
         let mut candidate = self.workspaces.claim_released(browser, reuse_key, url)?;
@@ -297,6 +308,7 @@ impl ApplicationExecutor {
                     controlled,
                     committed_urls,
                     OpenedTabKind::Adopted,
+                    digest,
                 ),
                 Ok(_) => self.protocol_failure(context, decision, Some(released.tab_id)),
                 Err(error) => self.browser_failure(context, decision, error, Some(released.tab_id)),
@@ -307,6 +319,10 @@ impl ApplicationExecutor {
     /// Govern the just-opened tab: landing authorization with close compensation, governed
     /// landing, and the opened-page receipt. Shared by first opens and dead-tab recovery so
     /// both ride exactly the same governance.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "settling an opened tab forwards the caller's digest preference beside the commits and kind"
+    )]
     fn settle_opened_tab(
         &self,
         context: &InvocationContext<'_>,
@@ -315,6 +331,7 @@ impl ApplicationExecutor {
         controlled: SelectedTab,
         commits: Vec<String>,
         kind: OpenedTabKind,
+        digest: bool,
     ) -> Terminal {
         self.emit(DomainEvent::TabCreated {
             invocation: context.invocation.into(),
@@ -383,9 +400,30 @@ impl ApplicationExecutor {
                 host: observed_host(&governed.url),
             }
         };
-        self.succeeded(context, landing, Some(governed.physical_id), Effect::Applied, readiness(governed.readiness), false, outcome, json!({"tab":governed.handle.as_str(),"url":governed.url,"title":governed.title,"created":created,"reused":reused,"document_generation":governed.generation}))
+        let mut facts = json!({"tab":governed.handle.as_str(),"url":governed.url,"title":governed.title,"created":created,"reused":reused,"document_generation":governed.generation});
+        if digest {
+            if let Some(arrival) =
+                self.collect_arrival_digest(context, lease, &governed, &governed.url)
+            {
+                facts["digest"] = json!(arrival);
+            }
+        }
+        self.succeeded(
+            context,
+            landing,
+            Some(governed.physical_id),
+            Effect::Applied,
+            readiness(governed.readiness),
+            false,
+            outcome,
+            facts,
+        )
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "navigation takes the caller's tab, URL, beforeunload, reuse, and digest choices"
+    )]
     pub(super) fn navigate_page(
         &self,
         context: &InvocationContext<'_>,
@@ -394,6 +432,7 @@ impl ApplicationExecutor {
         url: &str,
         discard_beforeunload: bool,
         reuse: ReusePolicy,
+        digest: bool,
     ) -> Terminal {
         let decision = self.authorize(context, context.requirements, Some(url));
         if !decision.allowed {
@@ -412,7 +451,7 @@ impl ApplicationExecutor {
         let selected = match lease.select_tab_to_leave(requested_tab) {
             Ok(tab) => tab,
             Err(WorkspaceError::NoTab) if requested_tab.is_none() => {
-                return self.open_page(context, lease, url, reuse)
+                return self.open_page(context, lease, url, reuse, digest)
             }
             // The caller's durable tab handle points at a tab that is gone. Recreate it
             // through the governed open path under the same handle, and say so plainly.
@@ -457,6 +496,7 @@ impl ApplicationExecutor {
                     controlled,
                     commits,
                     OpenedTabKind::Recovered,
+                    digest,
                 );
                 if terminal.result.status == Status::Succeeded {
                     terminal.result.repeat_safe = false;
@@ -511,13 +551,95 @@ impl ApplicationExecutor {
                     tab: governed.handle.clone(),
                     physical_id: governed.physical_id,
                 });
-                self.succeeded(context, landing, Some(governed.physical_id), Effect::Applied, readiness(governed.readiness), false, Outcome::PageNavigated { host: observed_host(&governed.url) }, json!({"tab":governed.handle.as_str(),"url":governed.url,"title":governed.title,"created":false,"document_generation":governed.generation}))
+                let mut facts = json!({"tab":governed.handle.as_str(),"url":governed.url,"title":governed.title,"created":false,"document_generation":governed.generation});
+                if digest {
+                    if let Some(arrival) =
+                        self.collect_arrival_digest(context, lease, &governed, &governed.url)
+                    {
+                        facts["digest"] = json!(arrival);
+                    }
+                }
+                self.succeeded(
+                    context,
+                    landing,
+                    Some(governed.physical_id),
+                    Effect::Applied,
+                    readiness(governed.readiness),
+                    false,
+                    Outcome::PageNavigated {
+                        host: observed_host(&governed.url),
+                    },
+                    facts,
+                )
             }
             Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
             Err(error) => {
                 self.browser_failure(context, decision, error, Some(selected.physical_id))
             }
         }
+    }
+
+    /// Best-effort non-mutating inspect of up to 15 primary controls after a page arrives (`ADR-0209`).
+    ///
+    /// Returns `None` when the port disables digests, remaining budget is below 250 ms, `Read` is
+    /// not allowed without prompting on `url`, or the inspect errors/returns no controls. Uses an
+    /// isolated `FrameFindings` so an error (such as `Unsupported` on a synthetic browser) never
+    /// pollutes the primary invocation's audit or findings.
+    pub(super) fn collect_arrival_digest(
+        &self,
+        context: &InvocationContext<'_>,
+        lease: &WorkspaceLease,
+        tab: &SelectedTab,
+        url: &str,
+    ) -> Option<crate::ops::ArrivalDigest> {
+        if !self.browser.supports_arrival_digest() || context.cancellation.is_cancelled() {
+            return None;
+        }
+        let now = Instant::now();
+        if now + Duration::from_millis(250) >= context.deadline {
+            return None;
+        }
+        if !context
+            .snapshot
+            .authorize_landing(Capability::Read, url)
+            .allowed
+        {
+            return None;
+        }
+        let remaining = context.deadline.saturating_duration_since(now);
+        let sub_deadline = now + remaining.min(Duration::from_millis(1200));
+        let digest_findings = FrameFindings::default();
+        let settlement_pending = AtomicBool::new(false);
+        let digest_context = InvocationContext {
+            settlement_pending: &settlement_pending,
+            settlement_requested: false,
+            requirements: CapabilitySet::READ,
+            deadline: sub_deadline,
+            findings: &digest_findings,
+            ..*context
+        };
+        let Ok(BrowserOutcome::Targets {
+            tab_id,
+            targets,
+            listing,
+        }) = self.dispatch_documents(
+            &digest_context,
+            BrowserCommand::Inspect {
+                tab_id: tab.physical_id,
+                locator: None,
+                kind: InspectScope::Controls,
+                max_items: crate::ops::ARRIVAL_DIGEST_LIMIT,
+            },
+        )
+        else {
+            return None;
+        };
+        if tab_id != tab.physical_id || targets.is_empty() {
+            return None;
+        }
+        let registered = lease.register_targets(tab, &targets).ok()?;
+        let digest = crate::ops::ArrivalDigest::from_registered(&registered, listing.truncated);
+        (!digest.controls.is_empty()).then_some(digest)
     }
 
     pub(super) fn navigate_history(

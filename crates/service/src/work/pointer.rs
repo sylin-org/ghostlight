@@ -13,7 +13,7 @@ use crate::workspace::WorkspaceLease;
 
 use super::{
     action_subject, observed_host, readiness, ApplicationExecutor, Clicked, Effect,
-    InvocationContext, ResolvedLocation, Terminal,
+    InvocationContext, ResolvedLocation, Status, Terminal,
 };
 use crate::browser::adapter::{
     PhysicalClick, PhysicalDrag, PhysicalPointClick, PhysicalPointDrag, PhysicalPointWheel,
@@ -121,7 +121,7 @@ impl ApplicationExecutor {
                         subject: action_subject(context, subject, None),
                     },
                 };
-                self.finish_with_expectation(
+                let mut terminal = self.finish_with_expectation(
                     context,
                     lease,
                     decision,
@@ -132,7 +132,20 @@ impl ApplicationExecutor {
                     outcome,
                     facts,
                     value.expect.as_ref(),
-                )
+                );
+                if terminal.result.status == Status::Succeeded
+                    && value.digest
+                    && !committed_urls.is_empty()
+                {
+                    if let Ok(landed) = lease.select_tab(Some(selected.handle.as_str())) {
+                        if let Some(arrival) =
+                            self.collect_arrival_digest(context, lease, &landed, &landed.url)
+                        {
+                            terminal.result.facts["digest"] = json!(arrival);
+                        }
+                    }
+                }
+                terminal
             }
             Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
             Err(error) => {

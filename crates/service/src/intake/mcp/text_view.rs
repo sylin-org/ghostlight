@@ -29,6 +29,7 @@ pub(super) fn render_facts_digest(envelope: &Value) -> String {
 
     push_tabs_and_browsers(facts, &mut lines);
     push_read_text(facts, &mut lines);
+    push_arrival_digest(facts, &mut lines);
     push_target_items(facts, &mut lines);
     push_tree(facts, &mut lines);
     push_policy(facts, &mut lines);
@@ -114,6 +115,34 @@ fn push_read_text(facts: &Map<String, Value>, lines: &mut Vec<String>) {
     }
     if !text.is_empty() {
         lines.push(text.to_owned());
+    }
+}
+
+fn push_arrival_digest(facts: &Map<String, Value>, lines: &mut Vec<String>) {
+    let Some(controls) = facts
+        .get("digest")
+        .and_then(|digest| digest.get("controls"))
+        .and_then(Value::as_array)
+        .filter(|controls| !controls.is_empty())
+    else {
+        return;
+    };
+    lines.push("Controls on page:".to_owned());
+    for control in controls {
+        let mut line = String::from("- ");
+        if let Some(target) = non_empty_str(control, "target") {
+            let _ = write!(line, "[{target}] ");
+        }
+        let role = non_empty_str(control, "role").unwrap_or("control");
+        line.push_str(role);
+        if let Some(name) = non_empty_str(control, "name") {
+            line.push(' ');
+            line.push_str(&quote_one_line(name));
+        }
+        if let Some(value) = control.get("value").filter(|v| !v.is_null()) {
+            let _ = write!(line, " = {value}");
+        }
+        lines.push(line);
     }
 }
 

@@ -74,6 +74,11 @@
           "pattern": "^browser_.+$",
           "type": "string"
         },
+        "digest": {
+          "default": true,
+          "description": "Include up to 15 primary controls with fresh target_ handles when a page loads; pass false to skip.",
+          "type": "boolean"
+        },
         "new_tab": {
           "default": false,
           "description": "True opens a new tab.",
@@ -540,6 +545,11 @@
           "maximum": 3,
           "minimum": 1,
           "type": "integer"
+        },
+        "digest": {
+          "default": true,
+          "description": "Include up to 15 primary controls with fresh target_ handles when a page loads; pass false to skip.",
+          "type": "boolean"
         },
         "expect": {
           "additionalProperties": false,
