@@ -79,7 +79,12 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: "22"
-      - run: npm test --prefix extension
+      - run: npm ci --prefix browser
+      - run: node scripts/build-browser.mjs
+      - name: Check the compiled browser output matches its TypeScript source
+        run: git diff --exit-code -- browser
+      - run: npx --prefix browser tsc -p browser/tsconfig.json --noEmit
+      - run: npm test --prefix browser/extension
       - run: node --test "browser/page-runtime/tests/*.test.js"
       - run: npm test --prefix packaging/npm
       - run: node --test packaging/mcpb/test/launcher.test.js

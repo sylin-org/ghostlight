@@ -302,7 +302,9 @@ try {
   result = await call("browser_find", { tab, text: "Project name", scope: "control" });
   assert.equal(result.status, "succeeded", JSON.stringify(result)); assert.equal(result.facts.matches.length, 0, JSON.stringify(result));
   assert.equal(result.facts.coverage.excluded_documents, 1); check("denied-only match yields scoped empty search");
-  result = await call("browser_wait", { tab, condition: "text_absent", value: "Project name", timeout_ms: 100 });
+  // The step proves absence semantics, not timing: under a restricting policy the document
+  // inventory runs before the wait, so the budget must leave room for that round trip.
+  result = await call("browser_wait", { tab, condition: "text_absent", value: "Project name", timeout_ms: 2000 });
   assert.equal(result.status, "succeeded", JSON.stringify(result));
   assert.equal(result.facts.satisfied, true, JSON.stringify(result));
   assert.equal(result.facts.coverage?.excluded_documents, 1, JSON.stringify(result));
