@@ -154,8 +154,8 @@ The latest published release is **3.0.0**: GitHub release
 [`v3.0.0`](https://github.com/sylin-org/ghostlight/releases/tag/v3.0.0), npm `ghostlight@3.0.0`,
 and MCP Registry `org.sylin/ghostlight 3.0.0`, paired with Chrome Web Store adapter v3.0.0
 ([`docs/public-status.json`](docs/public-status.json),
-[release custody record](docs/testing/release-3.0.0-2026-11-28.md)). WinGet currently serves 2.0.2
-until the 3.0.0 manifest merges; the one-line installer and npm serve 3.0.0
+[release custody record](docs/testing/release-3.0.0-2026-11-28.md)). WinGet currently serves 2.0.3
+until the 3.0.0 manifest ([`microsoft/winget-pkgs#492118`](https://github.com/microsoft/winget-pkgs/pull/492118)) merges; the one-line installer and npm serve 3.0.0
 ([`CHANGELOG.md`](CHANGELOG.md), [`docs/STATUS.md`](docs/STATUS.md)).
 
 <details>
