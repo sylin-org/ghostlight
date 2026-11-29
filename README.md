@@ -150,19 +150,18 @@ window is attached.
 
 ## Release status
 
-The latest published release is **2.0.3**: GitHub release
-[`v2.0.3`](https://github.com/sylin-org/ghostlight/releases/tag/v2.0.3), npm `ghostlight@2.0.3`,
-and MCP Registry `org.sylin/ghostlight 2.0.3`, paired with Chrome Web Store adapter v2.0.2
+The latest published release is **3.0.0**: GitHub release
+[`v3.0.0`](https://github.com/sylin-org/ghostlight/releases/tag/v3.0.0), npm `ghostlight@3.0.0`,
+and MCP Registry `org.sylin/ghostlight 3.0.0`, paired with Chrome Web Store adapter v3.0.0
 ([`docs/public-status.json`](docs/public-status.json),
-[release custody record](docs/testing/release-2.0.3-2026-11-14.md)). WinGet currently serves 2.0.2
-until the 2.0.3 manifest merges; the one-line installer and npm serve 2.0.3. The `dev` branch
-carries the upcoming 3.0/3.1 co-pilot additions ([`CHANGELOG.md`](CHANGELOG.md),
-[`docs/STATUS.md`](docs/STATUS.md)).
+[release custody record](docs/testing/release-3.0.0-2026-11-28.md)). WinGet currently serves 2.0.2
+until the 3.0.0 manifest merges; the one-line installer and npm serve 3.0.0
+([`CHANGELOG.md`](CHANGELOG.md), [`docs/STATUS.md`](docs/STATUS.md)).
 
 <details>
 <summary><strong>Platform and adapter compatibility</strong></summary>
 
-- **Supported platforms (published 2.0.3):** Windows x64 and Linux x86_64 (glibc and musl,
+- **Supported platforms (published 3.0.0):** Windows x64 and Linux x86_64 (glibc and musl,
   including Alpine) on Chrome, Edge, Brave, or Chromium 125+ (native packages on Linux; Snap and
   Flatpak sandboxes block native messaging). macOS source support is on `dev` awaiting physical
   Apple Silicon desktop/notarization validation; no macOS release binary is published yet.

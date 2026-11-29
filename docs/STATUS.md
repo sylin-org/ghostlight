@@ -1,4 +1,4 @@
-# STATUS -- Ghostlight 2.0.3 published
+# STATUS -- Ghostlight 3.0.0 published
 
 This page is the current state and nothing else. Every earlier dated section, from the 1.0 rebuild
 through 2026-10-16, moved verbatim to [history/status-through-2026-10-16.md](history/status-through-2026-10-16.md).
@@ -6,27 +6,29 @@ Decisions live in [adr/](adr/README.md), standing preferences in [MEMORY.md](MEM
 
 ## Published
 
-- Release 2.0.3 is the latest public release, published on 2026-11-14: the GitHub release
-  `v2.0.3`, npm `ghostlight@2.0.3`, the Chrome Web Store extension 2.0.2 and the MCP Registry
-  record `org.sylin/ghostlight 2.0.3` (`docs/public-status.json`, `server.json`,
+- Release 3.0.0 is the latest public release, published on 2026-11-28: the GitHub release
+  `v3.0.0`, npm `ghostlight@3.0.0`, the Chrome Web Store extension 3.0.0 and the MCP Registry
+  record `org.sylin/ghostlight 3.0.0` (`docs/public-status.json`, `server.json`,
   `compatibility.json`, and the custody record
-  [testing/release-2.0.3-2026-11-14.md](testing/release-2.0.3-2026-11-14.md)). WinGet serves 2.0.2
+  [testing/release-3.0.0-2026-11-28.md](testing/release-3.0.0-2026-11-28.md)). WinGet serves 2.0.2
   while [microsoft/winget-pkgs#479983](https://github.com/microsoft/winget-pkgs/pull/479983) awaits
-  review.
-- 2.0.0 launched the 2.0 line on 2026-10-19 ([testing/release-2.0.0-2026-10-19.md](testing/release-2.0.0-2026-10-19.md));
+  review and the validated 3.0.0 manifest is prepared locally under `dist/winget-manifest`.
+- 2.0.3 closed the 2.0 patch line on 2026-11-14 ([testing/release-2.0.3-2026-11-14.md](testing/release-2.0.3-2026-11-14.md));
+  2.0.0 launched the 2.0 line on 2026-10-19 ([testing/release-2.0.0-2026-10-19.md](testing/release-2.0.0-2026-10-19.md));
   1.3.15 was never released (withdrawn on 2026-10-16; the `v1.3.15` tag stays as history).
 
 ## Branches
 
 Only `main` and `dev`, locally and on the remote (AGENTS.md, Branches). `main` holds the published
-2.0.3 product and its public state. `dev` holds the verified `3.0.0` release candidate and staged
-`Ghostlight in Browser` `3.0.0` submission (`rebuild-3.0`, `deep-3.0`, and `co-pilot-3.1`). Older
-branch heads are kept as `archive/` tags.
+3.0.0 product and its public state. `dev` matches `main` at the published 3.0.0 state
+(`rebuild-3.0`, `deep-3.0`, and `co-pilot-3.1` shipped). Older branch heads are kept as `archive/`
+tags.
 
-## Release in progress: 3.0.0 candidate verified and extension 3.0.0 staged (2026-11-28)
+## Released in 3.0.0 (2026-11-28)
 
-Custody record: [testing/extension-3.0.0-store-submission-2026-11-28.md](testing/extension-3.0.0-store-submission-2026-11-28.md),
-release notes draft: [release/notes-v3.0.0.md](release/notes-v3.0.0.md).
+Custody records: [testing/release-3.0.0-2026-11-28.md](testing/release-3.0.0-2026-11-28.md) and
+[testing/extension-3.0.0-store-submission-2026-11-28.md](testing/extension-3.0.0-store-submission-2026-11-28.md),
+release notes: [release/notes-v3.0.0.md](release/notes-v3.0.0.md).
 
 - **Candidate `3.0.0` built and verified from `3640c4da` (`dev`).** Push CI run `46211142313`
   passed `11/11` jobs; `Build release candidate` run `46211766955` passed `10/10` jobs (Windows
@@ -38,12 +40,11 @@ release notes draft: [release/notes-v3.0.0.md](release/notes-v3.0.0.md).
 - **Public privacy policy updated (`2026-11-28`).** Refreshed `sylin-org/website` (`3e3033c`) and
   verified `https://sylin.org/ghostlight/privacy/` serves the `3.0.0` privacy disclosures prior to
   store submission.
-- **`Ghostlight in Browser` `3.0.0` uploaded and staged (`PENDING_REVIEW`, `STAGED_PUBLISH`).**
-  Uploaded `ghostlight-extension-v3.0.0.zip` (SHA-256
-  `42011d9e9aebb9e351797e3c0203281eedf48f24fbd275ceb55191275e921767`) via Chrome Web Store API V2
-  (`SUCCEEDED`, draft `3.0.0`) and submitted with `STAGED_PUBLISH` (`PENDING_REVIEW`). Store feed
-  remains on `2.0.2` at 100% until Chrome Web Store review approves `3.0.0` and the owner runs the
-  coordinated `v3.0.0` cutover.
+- **Public cutover completed (`2026-11-28`).** Published `Ghostlight in Browser` `3.0.0` in the
+  Chrome Web Store at 100 percent (`42011d9e...` ZIP, `7f57fe10...` public CRX), GitHub release
+  `v3.0.0` (`latest`, 20 files), npm `ghostlight@3.0.0` (`48ea2cac...`), MCP Registry
+  `org.sylin/ghostlight 3.0.0`, fast-forwarded `main`, refreshed `sylin.org/ghostlight/`, and
+  prepared the validated `3.0.0` WinGet manifests locally.
 
 ## Landed on dev: co-pilot-3.1 (ADR-0210)
 

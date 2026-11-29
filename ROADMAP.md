@@ -1,14 +1,14 @@
 # Roadmap
 
-Ghostlight 2.0.3 is the latest published release (with `Ghostlight in Browser` 2.0.2 in the Chrome
-Web Store). The `dev` branch carries the 3.0 lean domain workspace ([ADR-0209](docs/adr/0209-the-3-0-lean-domain-architecture.md))
+Ghostlight 3.0.0 is the latest published release (with `Ghostlight in Browser` 3.0.0 in the Chrome
+Web Store), shipping the 3.0 lean domain workspace ([ADR-0209](docs/adr/0209-the-3-0-lean-domain-architecture.md))
 and the 3.1 co-pilot additions ([ADR-0210](docs/adr/0210-co-pilot-tab-lending-cli-scopes-and-progressive-trust.md)).
 
 The release steps are in [`docs/RELEASE.md`](docs/RELEASE.md), current branch state in
 [`docs/STATUS.md`](docs/STATUS.md), and the acceptance contract in
 [`docs/1.0/ACCEPTANCE.md`](docs/1.0/ACCEPTANCE.md).
 
-## On `dev` toward the next release
+## Shipped in 3.0.0
 
 - **Lean 5-crate Rust workspace and strict TypeScript `browser/` workspace (ADR-0209):**
   `crates/service` owns the 23 typed vertical `ops/` slices, single-source `agents.toml` catalog,

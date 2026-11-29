@@ -37,7 +37,7 @@ agent**.
    On Windows you can also deliver the binaries via `winget install Sylin.Ghostlight` (then run
    `ghostlight install` once) or via the Claude Desktop `.mcpb` bundle. WinGet currently serves
    2.0.2 until the newer manifest merges into `winget-pkgs`; the one-line installer and npm serve
-   2.0.3.
+   3.0.0.
 
 2. **Add `Ghostlight in Browser`** from the setup window. Click **Add** beside your browser to open
    the Chrome Web Store listing in that browser (Edge installs from the same listing), or **Open**
