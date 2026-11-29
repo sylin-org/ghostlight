@@ -88,14 +88,16 @@ pub(super) fn serve_mcp(
     let attribution =
         Attribution::accepted(IntakeChannel::of_opening(requested.channel.as_deref()));
     let observation = context.sources.read(connection.peer_process_id());
-    let declared_scope = match &marker {
-        Some(SessionMarker::Declared { key }) => Some(key.as_str()),
-        _ => None,
+    // Only a `--session <name>` scope on the command line is recorded. A declared key, such as
+    // `GHOSTLIGHT_SESSION`, identifies a session and never reaches audit (ADR-0210 Decision 2).
+    let named_scope = match attribution.channel {
+        IntakeChannel::Cli => marker.as_ref().and_then(SessionMarker::scope),
+        IntakeChannel::Mcp => None,
     };
     let accepted = Accepted {
         attribution: attribution
             .observed(observation.as_ref())
-            .with_session_scope(declared_scope),
+            .with_session_scope(named_scope),
         marker,
     };
     let mut reader =

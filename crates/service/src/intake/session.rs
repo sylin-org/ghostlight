@@ -135,8 +135,19 @@ pub enum SessionMarker {
     /// Environment is inherited through intermediaries, so a program that shells out through a
     /// throwaway shell can still gather its calls into one session.
     Declared {
-        /// Opaque caller-supplied key.
+        /// Opaque caller-supplied key. It identifies a session and is never written to audit.
         key: String,
+    },
+    /// A named command-line scope a person asked for with `--session <name>` (ADR-0210
+    /// Decision 2).
+    ///
+    /// Unlike a declared key, the name is a deliberate, validated label
+    /// (`[A-Za-z0-9._-]{1,64}`): it titles the scope's tab group and is recorded as
+    /// `provenance.session_scope` in audit. Only this variant, and only on the command-line
+    /// channel, reaches the durable record.
+    Scoped {
+        /// The validated scope name.
+        name: String,
     },
 }
 
@@ -149,6 +160,7 @@ impl SessionMarker {
                 pid, started_at, ..
             } => format!("process:{pid}:{started_at}"),
             Self::Declared { key } => format!("declared:{key}"),
+            Self::Scoped { name } => format!("scoped:{name}"),
         }
     }
 
@@ -157,7 +169,16 @@ impl SessionMarker {
     pub fn name(&self) -> Option<&str> {
         match self {
             Self::Process { name, .. } => Some(name),
-            Self::Declared { .. } => None,
+            Self::Declared { .. } | Self::Scoped { .. } => None,
+        }
+    }
+
+    /// The named scope this marker asks to record, only for a `--session <name>` caller.
+    #[must_use]
+    pub fn scope(&self) -> Option<&str> {
+        match self {
+            Self::Scoped { name } => Some(name),
+            Self::Process { .. } | Self::Declared { .. } => None,
         }
     }
 }

@@ -2126,8 +2126,8 @@ fn human_tab_lending_wakes_waiters_and_named_cli_scopes_isolate_attribution() {
 
     let ws = store.connect(
         evidence,
-        Some(SessionMarker::Declared {
-            key: "ui-verify".into(),
+        Some(SessionMarker::Scoped {
+            name: "ui-verify".into(),
         }),
     );
     {

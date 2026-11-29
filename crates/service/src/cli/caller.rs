@@ -43,8 +43,8 @@ pub fn marker() -> Option<SessionMarker> {
 /// [`SESSION_VARIABLE`] and ancestor process lineage (`ADR-0210 Decision 2`).
 #[must_use]
 pub fn marker_for(session: Option<&str>) -> Option<SessionMarker> {
-    if let Some(key) = session.and_then(crate::provenance::bounded_session_scope) {
-        return Some(SessionMarker::Declared { key });
+    if let Some(name) = session.and_then(crate::provenance::bounded_session_scope) {
+        return Some(SessionMarker::Scoped { name });
     }
     marker()
 }
@@ -253,8 +253,8 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        caller, caller_in, is_ghostlight, marker, nearest_foreign_ancestor, reported_name,
-        Ancestor, EDGE_EXECUTABLE_NAME, MARKER_TEXT_LIMIT, MAX_ANCESTORS_READ,
+        caller, caller_in, is_ghostlight, marker, marker_for, nearest_foreign_ancestor,
+        reported_name, Ancestor, EDGE_EXECUTABLE_NAME, MARKER_TEXT_LIMIT, MAX_ANCESTORS_READ,
         SERVICE_EXECUTABLE_NAME, SESSION_VARIABLE,
     };
     use crate::intake::session::SessionMarker;
@@ -513,6 +513,17 @@ mod tests {
             assert!(
                 !matches!(marker(), Some(SessionMarker::Declared { .. })),
                 "a blank key is not a key"
+            );
+            // `--session <name>` wins over the variable and is the only marker that asks to be
+            // recorded; the variable's key never names a scope.
+            std::env::set_var(SESSION_VARIABLE, "PRIVATE_KEY");
+            assert_eq!(
+                marker_for(Some("pr-42")).and_then(|m| m.scope().map(str::to_owned)),
+                Some("pr-42".to_owned())
+            );
+            assert_eq!(
+                marker_for(None).and_then(|m| m.scope().map(str::to_owned)),
+                None
             );
             std::env::remove_var(SESSION_VARIABLE);
         }
