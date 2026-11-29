@@ -54,12 +54,14 @@ at the owner's explicit direction ("Go for it!").
    `scripts/check-public-surfaces.ps1 -Online` confirmed that GitHub, npm, the Chrome update feed,
    the official MCP Registry, and `https://sylin.org/ghostlight/` agree on `3.0.0` with Chrome
    adapter `3.0.0`.
-7. WinGet: at publication WinGet served `2.0.2` while
-   [microsoft/winget-pkgs#479983](https://github.com/microsoft/winget-pkgs/pull/479983) (`2.0.3`)
-   remained open upstream. `scripts/prepare-winget-manifest.ps1` generated and validated the
-   `3.0.0` manifests locally under `dist/winget-manifest` against the public release asset
-   `ghostlight-v3.0.0-x86_64-pc-windows-msvc.zip` (SHA-256
-   `675024209e47945773caf3bca41f030710209e2f39fd0935669a7c814c4883c8`) for owner submission.
+7. WinGet: at publication WinGet served `2.0.3` (observed with `winget show`, after
+   [microsoft/winget-pkgs#479983](https://github.com/microsoft/winget-pkgs/pull/479983) merged). On
+   the owner's go the same day, the `3.0.0` manifests went to
+   [microsoft/winget-pkgs#492118](https://github.com/microsoft/winget-pkgs/pull/492118), generated
+   by `scripts/prepare-winget-manifest.ps1 -ValidateWinGet` from this release's own assets. The
+   installer hash in the manifest
+   (`675024209e47945773caf3bca41f030710209e2f39fd0935669a7c814c4883c8`) is the one in the public
+   release's `SHA256SUMS`. WinGet serves `2.0.3` until Microsoft merges it.
 
 ## Public consumer smoke
 

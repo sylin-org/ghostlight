@@ -10,9 +10,9 @@ Decisions live in [adr/](adr/README.md), standing preferences in [MEMORY.md](MEM
   `v3.0.0`, npm `ghostlight@3.0.0`, the Chrome Web Store extension 3.0.0 and the MCP Registry
   record `org.sylin/ghostlight 3.0.0` (`docs/public-status.json`, `server.json`,
   `compatibility.json`, and the custody record
-  [testing/release-3.0.0-2026-11-28.md](testing/release-3.0.0-2026-11-28.md)). WinGet serves 2.0.2
-  while [microsoft/winget-pkgs#479983](https://github.com/microsoft/winget-pkgs/pull/479983) awaits
-  review and the validated 3.0.0 manifest is prepared locally under `dist/winget-manifest`.
+  [testing/release-3.0.0-2026-11-28.md](testing/release-3.0.0-2026-11-28.md)). WinGet serves 2.0.3
+  while [microsoft/winget-pkgs#492118](https://github.com/microsoft/winget-pkgs/pull/492118) awaits
+  Microsoft's review.
 - 2.0.3 closed the 2.0 patch line on 2026-11-14 ([testing/release-2.0.3-2026-11-14.md](testing/release-2.0.3-2026-11-14.md));
   2.0.0 launched the 2.0 line on 2026-10-19 ([testing/release-2.0.0-2026-10-19.md](testing/release-2.0.0-2026-10-19.md));
   1.3.15 was never released (withdrawn on 2026-10-16; the `v1.3.15` tag stays as history).
@@ -44,7 +44,8 @@ release notes: [release/notes-v3.0.0.md](release/notes-v3.0.0.md).
   Chrome Web Store at 100 percent (`42011d9e...` ZIP, `7f57fe10...` public CRX), GitHub release
   `v3.0.0` (`latest`, 20 files), npm `ghostlight@3.0.0` (`48ea2cac...`), MCP Registry
   `org.sylin/ghostlight 3.0.0`, fast-forwarded `main`, refreshed `sylin.org/ghostlight/`, and
-  prepared the validated `3.0.0` WinGet manifests locally.
+  submitted the validated `3.0.0` WinGet manifests in
+  [microsoft/winget-pkgs#492118](https://github.com/microsoft/winget-pkgs/pull/492118).
 
 ## Landed on dev: co-pilot-3.1 (ADR-0210)
 
