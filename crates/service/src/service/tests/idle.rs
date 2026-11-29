@@ -293,7 +293,6 @@ fn a_start_that_arrives_while_the_service_is_leaving_on_idle_waits_for_it_and_se
     let directory = home.path().to_path_buf();
     let (began, beginning) = mpsc::channel();
     let starter = thread::spawn(move || {
-        let started = Instant::now();
         // The token check comes before the start first asks for the lock.
         let served = ServiceHost::start(
             &directory,
@@ -304,11 +303,17 @@ fn a_start_that_arrives_while_the_service_is_leaving_on_idle_waits_for_it_and_se
             }),
         )
         .map(drop);
-        (served, started.elapsed())
+        (served, Instant::now())
     });
     beginning.recv_timeout(PATIENCE).expect("the start began");
     drop(host);
-    let (served, waited) = starter.join().unwrap();
+    // Dropping the host joins its teardown, so the lock is free from here. The start is measured
+    // from this moment, not from its own beginning, so a slow teardown is not counted as waiting.
+    let released = Instant::now();
+    let (served, finished) = starter.join().unwrap();
     served.expect("the start takes the lock the old service released");
-    assert!(waited < crate::service::lifetime::LEAVING_LOCK_WAIT);
+    assert!(
+        finished.saturating_duration_since(released) < crate::service::lifetime::LEAVING_LOCK_WAIT,
+        "the start serves once the lock is released, without waiting out its window"
+    );
 }
