@@ -1,6 +1,6 @@
 # Ghostlight in Browser: Privacy Policy
 
-Last updated: 2026-10-29
+Last updated: 2026-11-28
 
 Canonical public URL: https://sylin.org/ghostlight/privacy/
 

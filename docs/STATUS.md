@@ -19,8 +19,31 @@ Decisions live in [adr/](adr/README.md), standing preferences in [MEMORY.md](MEM
 ## Branches
 
 Only `main` and `dev`, locally and on the remote (AGENTS.md, Branches). `main` holds the published
-2.0.3 product and its public state. `dev` holds all work toward the next release (`rebuild-3.0`,
-`deep-3.0`, and `co-pilot-3.1`). Older branch heads are kept as `archive/` tags.
+2.0.3 product and its public state. `dev` holds the verified `3.0.0` release candidate and staged
+`Ghostlight in Browser` `3.0.0` submission (`rebuild-3.0`, `deep-3.0`, and `co-pilot-3.1`). Older
+branch heads are kept as `archive/` tags.
+
+## Release in progress: 3.0.0 candidate verified and extension 3.0.0 staged (2026-11-28)
+
+Custody record: [testing/extension-3.0.0-store-submission-2026-11-28.md](testing/extension-3.0.0-store-submission-2026-11-28.md),
+release notes draft: [release/notes-v3.0.0.md](release/notes-v3.0.0.md).
+
+- **Candidate `3.0.0` built and verified from `3640c4da` (`dev`).** Push CI run `46211142313`
+  passed `11/11` jobs; `Build release candidate` run `46211766955` passed `10/10` jobs (Windows
+  x64, Linux GNU x64, Alpine musl x64, CycloneDX SBOMs for all 5 workspace crates, checksum-bound
+  `ghostlight-3.0.0.tgz`, `ghostlight-v3.0.0.mcpb`, WinGet manifest, keyless GitHub build-provenance
+  attestations, and clean-runner bundle install/MCP/uninstall journeys on Ubuntu 22.04, Ubuntu
+  24.04, and Alpine). Verified locally via `scripts/check-release-candidate.ps1` (`18` artifacts)
+  and `gh attestation verify`.
+- **Public privacy policy updated (`2026-11-28`).** Refreshed `sylin-org/website` (`3e3033c`) and
+  verified `https://sylin.org/ghostlight/privacy/` serves the `3.0.0` privacy disclosures prior to
+  store submission.
+- **`Ghostlight in Browser` `3.0.0` uploaded and staged (`PENDING_REVIEW`, `STAGED_PUBLISH`).**
+  Uploaded `ghostlight-extension-v3.0.0.zip` (SHA-256
+  `42011d9e9aebb9e351797e3c0203281eedf48f24fbd275ceb55191275e921767`) via Chrome Web Store API V2
+  (`SUCCEEDED`, draft `3.0.0`) and submitted with `STAGED_PUBLISH` (`PENDING_REVIEW`). Store feed
+  remains on `2.0.2` at 100% until Chrome Web Store review approves `3.0.0` and the owner runs the
+  coordinated `v3.0.0` cutover.
 
 ## Landed on dev: co-pilot-3.1 (ADR-0210)
 
