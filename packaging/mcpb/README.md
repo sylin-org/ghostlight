@@ -1,7 +1,7 @@
 # Ghostlight MCPB
 
 This directory is the source template for Ghostlight's Claude Desktop MCPB package. Release
-packaging adds the signed release binaries for Windows x64.
+packaging adds the checksum-verified release binaries for Windows x64.
 The package does not download code or send telemetry at runtime.
 
 The bundle contains the three images of one release: the edge `ghostlight` (the MCP relay and
@@ -18,8 +18,8 @@ runs the installed edge, and if that edge is gone it names the way back to a rel
 Claude Desktop remains the sole owner of its MCP configuration. Users must separately install
 Ghostlight in Browser from the Chrome Web Store.
 
-Version 2.0.0 is the final release of this channel (ADR-0197 Decision 16). MCPB runs its bundled
-installer on every Claude Desktop start, so the final bundle carries 2.0.
+The bundle ships with every release (ADR-0197 amendment of 2026-10-20). MCPB runs its bundled
+installer on every Claude Desktop start and installs only over an absent or older set.
 
 Build a package from one checked release candidate:
 

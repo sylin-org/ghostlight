@@ -5,7 +5,14 @@ All notable changes to Ghostlight are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.0.0] - Unreleased
+
+Ghostlight 3.0.0 turns Ghostlight into a full human-in-the-loop co-pilot across MCP agents and
+the terminal, backed by a consolidated 5-crate service architecture and Relay 6. Update with the
+same command you installed with (`irm https://sylin.org/ghostlight/get.ps1 | iex` on Windows,
+`curl -fsSL https://sylin.org/ghostlight/get.sh | sh` on Linux, or `npx -y ghostlight install`),
+and update Ghostlight in Browser to 3.0.0 from the Chrome Web Store for tab lending and inline
+popup approvals. The full release notes are in [docs/release/notes-v3.0.0.md](docs/release/notes-v3.0.0.md).
 
 ### Added
 

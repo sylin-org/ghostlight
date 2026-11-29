@@ -176,8 +176,13 @@ try {
         Run-Gate { cargo test --workspace } "workspace tests failed"
     } }
 
+    $stages += @{ Name = "browser build and typecheck"; Skip = ""; Action = {
+        Run-Gate { node scripts/build-browser.mjs } "browser build failed"
+        Run-Gate { npx --prefix browser tsc -p browser/tsconfig.json --noEmit } "browser typecheck failed"
+    } }
+
     $stages += @{ Name = "extension tests (npm test)"; Skip = ""; Action = {
-        Push-Location extension
+        Push-Location browser/extension
         try {
             Run-Gate { npm test } "extension tests failed"
         } finally { Pop-Location }
@@ -279,7 +284,7 @@ try {
         Run-Gate { node tests/policy-grammar.mjs } "policy grammar failed"
     } }
 
-    $stages += @{ Name = "JavaScript syntax (extension, orchestrator, preview server)"; Skip = ""; Action = {
+    $stages += @{ Name = "JavaScript syntax (extension, service, preview server)"; Skip = ""; Action = {
         $scripts = @(git ls-files 'browser/extension/*.js' 'crates/service/*.js') |
             Where-Object { $_ -notlike '*/tests/*' -and $_ -notlike '*/vendor/*' }
         foreach ($script in $scripts) {
