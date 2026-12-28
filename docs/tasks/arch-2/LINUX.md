@@ -779,11 +779,88 @@ registrations. No CLI or MCP clients remained. Removed temporary tools,
 captures and reports. Preserved the test tabs. Normal desktop logout,
 the final dispatch race and a live Store upgrade remain unverified.
 
+### Pop!_OS COSMIC Store acceptance on 2026-12-28
+
+L7, Pop!_OS 24.04 LTS, x86_64 glibc 2.39, COSMIC 0.1 on Wayland
+at 1920 by 1080. WebKitGTK 2.48.5 was present at launch. The three
+installed development images matched the [fleet build](#fleet-deployment-on-2026-12-28).
+Tests at 6d103dbc.
+
+The distribution's chromium-browser package leads to Snap, which cannot
+start the [native messaging relay](../../guides/installation.md). Installed
+the Linux Mint 22.3 native Chromium 159.0.8154.112 package for the same
+Ubuntu 24.04 base. Verified the signed Release file, package index and
+DEB hash. APT installed only Chromium. No Mint source or key was added
+to system APT. Future Chromium updates need a separately verified package.
+GIO kept Firefox as the default while xdg-settings later reported
+Chromium. Restored the original Firefox selection with xdg-mime for
+HTTP, HTTPS and HTML and verified that both tools agreed.
+
+- Observed the compositor's COSMIC toplevel protocol and the rendered
+  desktop. The Applications entry focused one installed workbench. The
+  title menu minimized it. CLI Open restored focus. Close returned to
+  the tray. Panel Open and eight concurrent Opens each settled on one
+  active, unminimized window with the setup page visible.
+- Eleven WebKit network processes remained after closing to the tray.
+  Tray Quit stopped the shell and service and removed the panel item.
+  A cold CLI Open restored focus. The workbench Add button launched
+  Chromium on the Store listing. Installed the published 3.0.0 extension
+  in the default profile without sign-in, a toggle or browser restart.
+  Verified the Store origin and published scripts. Only the manifest and
+  four icons differed from v3.0.0. Removed the unused unpacked staging
+  copy after matching all 44 files against d63b261a.
+- All four installed recovery phases passed. Registration repair, native
+  edge loss and service loss recovered with the same Chromium process.
+  The initialized MCP stream survived and the interrupted POST ran once.
+- All 15 live checks passed in 88 calls. Each of the 23 tools succeeded
+  at least once. Settlement passed all 44 calls in the two modes.
+- Lent separate loopback tabs from the toolbar. The CLI read and focused
+  its tab while its sibling listed none. Selected the named MCP session
+  among three recipients. The group matched. The truncated digest had
+  15 distinct control handles. An implicit read reached control 19 and
+  a second wait expired. A flow focused and marked B alone across two
+  workspaces. An implicit read outside the flow reported ambiguity.
+  The script sentinel appeared in text and structured output.
+- Navigation on stroke two invalidated the target. Two completed, one
+  remained, none uncertain. The landing received no key. The result
+  reported partial effect and unsafe retry. Close all kept both handles
+  and reported no effect.
+- As on [Void](#void-xfce-store-acceptance-on-2026-12-28), the popup
+  showed Ready during the visible credential prompt. It also named the
+  earlier recovery client as browsing after that test had exited.
+  Missing acknowledgement, cancellation, expiry and desktop Deny left
+  both fields untouched. The owner selected Allow once. The dummy values
+  matched exactly with 17 and 15 input events and no submission. No
+  script or input markers appeared in the audit. No separate diagnostic
+  logs were available.
+- Desktop Pause blocked the CLI read with `runtime_hold`. Resume restored
+  it. Popup End session blocked it with `session_ended`. Start a new
+  session restored Ready.
+
+COSMIC Store was independently updating the system. Six WebKit network
+processes remained after the second shell closed to the tray. When
+WebKitGTK and JavaScriptCore 2.52.6 replaced 2.48.5 on disk, the idle
+shell still mapped the deleted library. Stopped just that shell. The
+service restored a tray shell using the new library. Open focused one
+window. Clicking Status showed all four checks passing. The original
+Chromium process remained connected. The updated COSMIC session 1.12
+and compositor on disk were not launched. Results apply to the running
+session only.
+
+After close, the panel showed one Ghostlight icon. The notification
+watcher listed one live registration and 430 copies of the old path.
+D-Bus confirmed the old owner was gone. Investigate that stale list
+separately from window count. Doctor reported Ready with four current
+registrations. One shell, one service, one browser and no connected
+CLI or MCP clients remained. Stopped the temporary pointer and removed
+test helpers, downloads and captures. Preserved the test tabs. No
+desktop logout, live Store migration or final dispatch race was tested.
+
 ### Outstanding evidence
 
 Resume A on signed-in and awake desktops. Check L5 rendering, WebKit
-lifetime on L4 and L5, session exit, COSMIC and Sway. L2 still needs
-attended checks. L7 needs a native browser. Confirm a connected browser
+lifetime on L4, L5 and L7, the L7 tray watcher, session exit and Sway.
+L2 still needs attended checks. Confirm a connected browser
 before recovery, lending or inert credential decisions. B and C remain
 open. D needs live discovery, client removal and the remaining desktop
 checks. E requires a separate controlled release installation, exact
