@@ -49,7 +49,7 @@ against both scripted native ports. All four acknowledged heartbeat 113. The old
 worker stayed one-way and missed the canonical prompt against either fixture.
 The new worker displayed the canonical prompt and declined sharing without an
 echo. With the echo it waited for reservation and acceptance. The production
-reader and generation replacement tests also passed. The [Alpine Store run](LINUX.md#alpine-store-version-check-on-2026-12-28)
+reader and generation replacement tests also passed. The [Alpine Store rerun](LINUX.md#alpine-toolbar-handoff-on-2026-12-28)
 verified the published adapter with a development service, including
 reconnect and live tool use. Installed reload, the reverse pairing and
 negotiated popup checks remain in the [ledger](LEDGER.md).

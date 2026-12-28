@@ -369,16 +369,18 @@ version 2.0.1 and the Chrome Web Store update URL. Chromium was stopped.
 The [compatibility table](../../../compatibility.json) pairs that adapter
 with the 2.0 service block. The [Store listing](https://chromewebstore.google.com/detail/ghostlight-in-browser/lejccfmoeogmhemakeknjjdhkfkgncdl)
 offers 3.0.0. The owner selected this channel. Removed the 44 verified L2
-unpacked staging files. On normal browser launch, Chromium installed Store
-3.0.0 alongside the previous on-disk version. The native edge used the
-Store origin. Of 43 files compared outside the manifest, 39 matched the
-v3.0.0 golden byte for byte, including every packaged script. The four
-icon PNGs differed on disk. Decoded pixels matched at 128 px. The 16,
-32 and 48 px icons differed by at most one level per RGBA channel.
-The manifest identified version 3.0.0 with the Store update URL.
+unpacked staging files. On normal browser launch, Chromium downloaded
+3.0.0 alongside 2.0.1. The native edge used the Store origin. Of 43 files
+compared outside the manifest, 39 matched the v3.0.0 golden byte for byte,
+including every packaged script. The four icon PNGs differed on disk.
+Decoded pixels matched at 128 px. The 16, 32 and 48 px icons differed by
+at most one level per RGBA channel.
 
-Ran the installed tests from cc005b94 against the unchanged 83004966 musl
-images and the published adapter on Chromium 158.0.8127.107.
+Correction on 2026-12-28. The downloaded version and Store origin did not
+identify the active worker. The initial cc005b94 run on Chromium
+158.0.8127.107 used the unchanged 83004966 musl images. The missing
+handoff button led to inspecting Manage extension. It still showed 2.0.1.
+These results do not extend the supported 2.0 adapter range.
 
 - All four Linux recovery phases passed. Removed and restored the owned
   native registrations with the browser running. A crashed connector
@@ -393,9 +395,35 @@ images and the published adapter on Chromium 158.0.8127.107.
   screenshot regions and script progress. The browser interlock blocked
   the final close and the test preserved that tab as designed.
 - A separate named CLI scope waited five times for 30 seconds each. No
-  handoff arrived. The local test server stopped. Repeat with a person at
-  the toolbar before scoring a successful claim or arrival digest.
+  handoff arrived. The local test server stopped.
 
+### Alpine toolbar handoff on 2026-12-28
+
+The owner authorized desktop control. Used the signed-in session's
+accessibility controls on the existing browser. The popup showed Ready
+and Pause but no handoff on the focused HTTP test tab. Toggling only
+Ghostlight off and on applied the pending Store update. Manage extension
+then showed 3.0.0 enabled. No unpacked copy or browser restart was needed.
+
+- With one named CLI waiter, the popup offered Hand this tab to Ghostlight
+  without a session picker. Pressed it once. The wait returned the exact
+  loopback page. Chromium showed the Command line (Alpine) group. Read
+  and explicit focus succeeded. A sibling scope listed no tabs. This page
+  had no controls and no arrival digest.
+- Repeated all four recovery phases, the 40-call settlement test and the
+  live journey using the a3825d3a test tree with the v3.0.0 adapter source
+  for the live fingerprint. The service and shell remained the 83004966
+  build. All passed again, including 88 live calls, 15 checks and all
+  23 tools. The interlock again preserved the final demo tab.
+- With an initialized MCP waiter and a fresh 19-button loopback page,
+  pressed the same popup action. The claim returned that page with 15
+  distinct button target handles and truncation set. The session listed
+  just that handle. Read without a tab argument reached button 19. A
+  second wait expired without receiving the offer again. The browser
+  remained connected and Ready after the client exited.
+
+These were agent-operated toolbar gestures, not a user usability study.
+Check the enabled version in Manage extension before scoring future runs.
 The [published 3.0.0 worker](PAIRS.md) and dev worker have the same version
 string but differ in five packaged scripts. This is evidence for the
 published adapter with a development service. It cannot prove the new

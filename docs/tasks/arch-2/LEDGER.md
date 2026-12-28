@@ -13,7 +13,8 @@ directories are gone. Copy the current test helpers again before use.
 
 Continue one desktop at a time, starting with [L2](LINUX.md#alpine-plasma-retest-on-2026-12-28).
 The published Chrome Web Store adapter on L2 passed installed recovery,
-settlement and all 23 live tools. Continue attended B and C. Keep
+settlement, all 23 live tools and [toolbar handoff](LINUX.md#alpine-toolbar-handoff-on-2026-12-28)
+through CLI and MCP. Continue attended approvals and multi-tab checks. Keep
 negotiated popup checks separate from this published pairing.
 Run the [L5 focus check](../../../tests/linux/README.md#hyprland-focus)
 when the compositor reports unlocked and awake. Compare a local launcher
@@ -69,7 +70,7 @@ when superseding a result. Track individual journeys within a row.
 | ID | Planned coverage | Required evidence | State |
 | --- | --- | --- | --- |
 | L1 | CachyOS Plasma 6.8 | A B C D E | KWin retest passed. D Codex discovery passed. Stale browser process, no connection. |
-| L2 | Alpine Plasma 6.6 | A B C D E, musl | [KWin, tray and Applications passed](LINUX.md#alpine-plasma-retest-on-2026-12-28). Store 3.0.0 on Chromium 158. [Recovery and live tools passed](LINUX.md#alpine-store-version-check-on-2026-12-28). B and C partial. |
+| L2 | Alpine Plasma 6.6 | A B C D E, musl | [KWin, tray and Applications passed](LINUX.md#alpine-plasma-retest-on-2026-12-28). Store 3.0.0 on Chromium 158. [Recovery and live tools passed](LINUX.md#alpine-store-version-check-on-2026-12-28). CLI and MCP handoff passed. B and C partial. |
 | L3 | Bluefin GNOME 51 | A B C D E, host deployment | Installed MCP, D repair and Codex discovery passed. Needs login. |
 | L4 | Void Xfce 4.20 | A B C D E, X11 | Installed MCP passed. Needs WebKitGTK 4.1, browser and user X11 session. |
 | L5 | Omarchy Hyprland | A B C, recovery | Single window and recovery passed earlier. [Retest blocked by lock](LINUX.md#window-retest-on-2026-12-28). No browser connection. |
@@ -220,6 +221,13 @@ for the 2.0.1 to 3.0.0 update. The signed-in browser passed four recovery
 phases, 40 settlement calls and 23-tool coverage in the live journey.
 The browser interlock kept the final demo tab. No negotiated popup claim.
 
+2026-12-28. P5, P8 and P12, L2. Correction to a3825d3a. The downloaded
+Store update was pending. Manage extension showed 2.0.1 until toggling
+Ghostlight off and on. Verified 3.0.0 enabled and repeated the three
+installed suites successfully. [CLI and MCP toolbar checks](LINUX.md#alpine-toolbar-handoff-on-2026-12-28)
+passed on that version through agent-operated accessibility controls.
+No confirmation protocol is claimed for the published worker.
+
 ## Finding review
 
 These rows describe the evidence of this run. Each package retains its full
@@ -232,11 +240,11 @@ acceptance checklist. An unchecked combined criterion still lacks some proof.
 | GI-03, P3 | The broker reserves before the writer. Workbench HTTP and browser decisions share the result. Concurrent submission, abandonment, busy storage, cancellation and policy recheck cases passed. Saved and stopped have distinct outcomes. | Check both surfaces across an installed restart and a real permanent rule change in a controlled policy. |
 | GI-04, P6 | Reproduced the retired-recipient failure. Added reservation, placement, confirmation and status lookup tied to a connection. Worker tests cover stale selection, rejected placement, lost replies and group restoration. | Observe actual group, controlled set and workspace before and after a physical lend, reload and reconnect. |
 | GI-05, P5 | Session transitions now carry the selected or closed handle into flow. The focus, preference and ambiguity tests run against the same session store. | Repeat the concurrent handoff and flow sequence on two live workspaces. |
-| GI-06, P5 | Replaced periodic cancellation polling with a wake on cancellation. Session cases exercise expiry, cancellation before and during wait, overflow, latest notification, closed tab and browser gap. | L6 isolated simultaneous MCP and named CLI waits through cancellation and expiry. Verify a successful real claim and digest. |
+| GI-06, P5 | Replaced periodic cancellation polling with a wake on cancellation. Session cases exercise expiry, cancellation before and during wait, overflow, latest notification, closed tab and browser gap. | L6 isolated simultaneous MCP and named CLI waits through cancellation and expiry. L2 claimed a real CLI offer and a separate MCP offer with a bounded digest. Check replacement and expiry during concurrent claims. |
 | GI-07, P4 | Close freezes the selection and preflights it. Three-tab prefixes cover cancellation, wrong and lost receipts, and kept tabs. The result retains confirmed closes and suppresses unsafe retry advice. | Release at each receipt, Hold, preflight refusal and late lend passed. Repeat the partial sweep with real tabs. |
 | GI-08, P7 | Typed projections replace shape readers in MCP. Four revision fixtures, flow references, handle and field recovery, images and result goldens passed. Six real Linux edge journeys read the script sentinel from text with a simulated browser. Audit contained the operation without the value. | Verify actual browser values and installed client display. |
 | GI-09, P7 | Private page-change cause. Tests vary or omit public reason and count two dispatches for read, inspect, find and capture versus one for a key. Expired admission sent none. Hold, cancellation and a newly denied destination after the first call each stopped a second dispatch. | No open GI-09 fixture case. |
-| GI-10, P8 | Five variants, unchanged compact catalog, CLI and dispatch fixtures. Adding an unhandled Probe in a scratch copy failed both catalog and decode with E0004. Restoring it passed cargo check. | Installed L6 CLI aliases, raw calls, MCP and empty-workspace flows checked. Repeat on a real shared tab. |
+| GI-10, P8 | Five variants, unchanged compact catalog, CLI and dispatch fixtures. Adding an unhandled Probe in a scratch copy failed both catalog and decode with E0004. Restoring it passed cargo check. | Installed L6 CLI aliases, raw calls, MCP and empty-workspace flows checked. L2 shared tabs passed wait, list and focus. Repeat flow selection with two tabs. |
 | GI-11, P12 | Guarded dispatch is explicit. Delayed writer tests cover Hold, cancellation, deadlines, replacement, unsupported requests and lost receipts. The selector loop no longer dispatches past its deadline. | Repeat final Hold and End with an actual browser writer. |
 | GI-12, P9 | Shared inspection and repair inventory, including owned LaunchAgent removal. Three real GNU installs, second install, byte checks and doctor passed. | L6 removal and restoration and L3 doctor repair passed twice. Client removal, repair, Mac and Windows native checks remain open. |
 | GI-13, P10 | Typed roots, fallback and tile validation feed resolution. Roster, writer, guide and image checks passed without fixture churn. | L1, L2 and L3 Codex discovery and path and tile mutations passed. Other roster fields, clients and native OS reload checks remain open. |
