@@ -7,16 +7,19 @@ Started 2026-12-28 at 1b8f249a under accepted ADR-0211. Read [BOOTSTRAP](BOOTSTR
 
 The source changes for all 19 findings are in place. Acceptance is open. See
 [the finding review](#finding-review) for the checks behind each row and
-[the integrated run](LINUX.md#integrated-run-of-2026-12-28) before a new deployment.
-After unlock, run the [L5 focus check](../../../tests/linux/README.md#hyprland-focus)
-and compare a local launcher gesture. The L5 test window and service are
-stopped. The L1 unpacked archive is extracted and ready for manual loading.
-Confirm a browser connection in status before running recovery. Doctor can
-say Ready when only on-demand startup is available. Continue A through E
-with signed-in Plasma 6.6, GNOME and X11 sessions and the installed candidate
-extension. B and C require a normally launched connected browser, a human lending
-a test tab and an attended credential decision. Preserve existing release channels.
-Windows installation, controlled update and physical Mac evidence remain separate.
+[the fleet deployment](LINUX.md#fleet-deployment-on-2026-12-28) for installed
+hashes. All eight Linux desktops now use development builds. Staging
+directories are gone. Copy the current test helpers again before use.
+
+Run the [L5 focus check](../../../tests/linux/README.md#hyprland-focus)
+when the compositor reports unlocked and awake. Compare a local launcher
+gesture. Inspect L6 rendering after rapid reopen. Continue A through E with the signed-in
+desktop sessions and normally launched browsers. The unpacked candidate
+is staged on all eight. L1 needs a normal relaunch after the old launcher.
+Status must show an actual browser connection before recovery. B and C
+require a human lending a test tab and an attended credential decision.
+Use a separate designated release installation for E.
+Windows installation and physical Mac evidence remain separate.
 Do not count process fixtures as installed journeys or release this build from here.
 
 ## Package dependencies
@@ -61,15 +64,15 @@ when superseding a result. Track individual journeys within a row.
 
 | ID | Planned coverage | Required evidence | State |
 | --- | --- | --- | --- |
-| L1 | CachyOS Plasma 6.8 | A B C D E | A window, tray and recovery passed. [D client discovery](LINUX.md#installed-registration-checks-on-2026-12-28) passed. B, C, E open. |
-| L2 | Alpine Plasma 6.6 | A B C D E, musl | Preview and musl processes passed. Greeter only. |
-| L3 | Bluefin GNOME 51 | A B C D E, host deployment | Preview and GNU processes passed. Greeter only. |
-| L4 | Void Xfce 4.20 | A B C D E, X11 | Preview and GNU processes passed. Missing WebKitGTK and user X11 session. |
-| L5 | Omarchy Hyprland | A B C, recovery | A single window and recovery passed. Focus failed previously. [Retest blocked by lock](LINUX.md#hyprland-focus-investigation-on-2026-12-28). B and C blocked. |
-| L6 | Debian labwc | A B C, recovery | A focus and no-tray recovery passed. [C partial](LINUX.md#installed-tabs-checks-on-2026-12-28). B and real lend blocked. |
-| L7 | Pop!_OS COSMIC | Prerequisites and available journeys | Preview and GNU processes passed. No graphical login. |
-| L8a | Guix System | Loader and native registration, applicable journeys | Selector refused unknown runtime. No deployment. |
-| L8b | NixOS | Loader and native registration, applicable journeys | GNU loader stub refused before preview. |
+| L1 | CachyOS Plasma 6.8 | A B C D E | KWin retest passed. D Codex discovery passed. Stale browser process, no connection. |
+| L2 | Alpine Plasma 6.6 | A B C D E, musl | Installed musl MCP passed. Needs login and native browser. |
+| L3 | Bluefin GNOME 51 | A B C D E, host deployment | Installed MCP, D repair and Codex discovery passed. Needs login. |
+| L4 | Void Xfce 4.20 | A B C D E, X11 | Installed MCP passed. Needs WebKitGTK 4.1, browser and user X11 session. |
+| L5 | Omarchy Hyprland | A B C, recovery | Single window and recovery passed earlier. [Retest blocked by lock](LINUX.md#window-retest-on-2026-12-28). No browser connection. |
+| L6 | Debian labwc | A B C, recovery | Rapid reopen fixed. Five cold launches passed after one timeout. Check rendering. [C partial](LINUX.md#installed-tabs-checks-on-2026-12-28). Needs browser interaction. |
+| L7 | Pop!_OS COSMIC | Prerequisites and available journeys | Installed MCP passed. Needs login and native browser. |
+| L8a | Guix System Sway | Loader and native registration, applicable journeys | Host-specific loader and runpath. Installed MCP passed. Needs login. |
+| L8b | NixOS | Loader and native registration, applicable journeys | GNU loader stub refused. No desktop installed. |
 | L9 | Ubuntu and Debian | F, separate no-display records | F passed on both host and integrated builds. |
 | L10 | Debian i686 | F, unsupported selector only | Refused before transfer |
 
@@ -189,6 +192,17 @@ Windows. The service suite passed 403 tests on Windows and 402 in the GNU
 release build, two ignored on each. The final writer and no-op cases remain green. Workspace formatting, clippy
 and the test budget passed. The physical toolbar remains part of B.
 
+2026-12-28. Integration, P9 and P12, baseline f82bfd11 plus the desktop
+focus change here. The owner expanded scope to deploy development builds
+and clean obsolete installations on all desktop-enabled Linux systems.
+See [fleet results](LINUX.md#fleet-deployment-on-2026-12-28) and
+[window results](LINUX.md#window-retest-on-2026-12-28). All eight passed
+installed catalog and empty MCP list checks. L3 also passed owned repair
+and consumer discovery. No active browser connection on any system.
+Extended the lifecycle test for focus loss and close within the launch
+interval. Workspace fmt, clippy, test budget and Windows and GNU desktop
+tests passed. The L6 fix still needs an unlocked L5 comparison.
+
 ## Finding review
 
 These rows describe the evidence of this run. Each package retains its full
@@ -207,8 +221,8 @@ acceptance checklist. An unchecked combined criterion still lacks some proof.
 | GI-09, P7 | Private page-change cause. Tests vary or omit public reason and count two dispatches for read, inspect, find and capture versus one for a key. Expired admission sent none. Hold, cancellation and a newly denied destination after the first call each stopped a second dispatch. | No open GI-09 fixture case. |
 | GI-10, P8 | Five variants, unchanged compact catalog, CLI and dispatch fixtures. Adding an unhandled Probe in a scratch copy failed both catalog and decode with E0004. Restoring it passed cargo check. | Installed L6 CLI aliases, raw calls, MCP and empty-workspace flows checked. Repeat on a real shared tab. |
 | GI-11, P12 | Guarded dispatch is explicit. Delayed writer tests cover Hold, cancellation, deadlines, replacement, unsupported requests and lost receipts. The selector loop no longer dispatches past its deadline. | Repeat final Hold and End with an actual browser writer. |
-| GI-12, P9 | Shared inspection and repair inventory, including owned LaunchAgent removal. Three real GNU installs, second install, byte checks and doctor passed. | L6 owned browser registration removal and restoration passed twice. Client removal, repair, Mac and Windows native checks remain open. |
-| GI-13, P10 | Typed roots, fallback and tile validation feed resolution. Roster, writer, guide and image checks passed without fixture churn. | L1 Codex discovery and path and tile mutations passed. Other roster fields, clients and native OS reload checks remain open. |
+| GI-12, P9 | Shared inspection and repair inventory, including owned LaunchAgent removal. Three real GNU installs, second install, byte checks and doctor passed. | L6 removal and restoration and L3 doctor repair passed twice. Client removal, repair, Mac and Windows native checks remain open. |
+| GI-13, P10 | Typed roots, fallback and tile validation feed resolution. Roster, writer, guide and image checks passed without fixture churn. | L1 and L3 Codex discovery and path and tile mutations passed. Other roster fields, clients and native OS reload checks remain open. |
 | GI-14, P11 | Attempt-specific staging with conservative cleanup. Failed and overlapping stages exercised. Fixed-installation journeys on GNU and musl retained the waiting child and verified replacement with an active MCP client. | Windows detached child and a controlled installed release upgrade with a connected browser. |
 | GI-15, P12 | [Target matrix](../../1.0/ACCEPTANCE.md#target-matrix), launcher tests and native Windows, GNU and musl builds. Unknown libc and i686 refused. | Release-runner evidence remains distinct. No Mac distribution claim. |
 | GI-16, P12 | Generated approval choices, strict TypeScript frame checks and serialized Rust, worker and relay-opening tests passed. [Mixed peer results](PAIRS.md) cover the published worker and candidate archive. | Installed reload and real mixed service/extension pairs. |

@@ -255,11 +255,96 @@ integrated images above. No release channel changed.
   again reported four current registrations. Client states stayed unchanged
   and the service remained stopped until the separate CLI checks.
 
+### Fleet deployment on 2026-12-28
+
+The owner extended the development deployment to all desktop-enabled Linux
+systems in the lab. This supersedes keeping L2 and L3 on their old release
+channel. L1 through L7 and L8a now have development 3.0.0. L8b had no
+desktop session packages or active display manager. Server-only systems
+and the 32-bit target stayed outside this deployment.
+
+Built f82bfd11 with the desktop lifecycle change in this commit. Both
+builds used the same app.rs and window.rs as the tested checkout. SHA-256
+of the installed files, in edge, service and desktop order, follows.
+
+| Target | Edge | Service | Desktop |
+| --- | --- | --- | --- |
+| GNU, L1 and L3 through L7 | 4c73efb369cdd26320b1a1bc423933a2ffa7db7ee2e86a985b0ae94048f010f9 | d555a336c1038a7b9fb2487e9ddfac67e6b0adef7c082ecab50cc6b115667642 | 45c5fc951225024f8bed9b80f8794f05c7475ae9266e4bb0001eb127a6ed2bbf |
+| musl, L2 | f3940a1ab313a2bf2baf2d86483f96948138d5b9f6ad141dc02f835a9bbc470c | fa2fdab0e2dda88274e7984362f2edff5cb0393b325628c8cd15efd06fa936fc | 1f38b14f57b88a733ae72a556a5869cf230524ce3ff933b6e3ffd3c14094998c |
+| Guix, L8a only | 83854e326c6aa43c555bbacd58aa0d6e44d370f62143d47b010530582d7bcd87 | 3ff6ecaa5cdeb57e60ead20f9a296df164e91ee3e024d4d43483fa62403549b8 | 31b8952a40af1970768eb44a14f9718cb7651cbdcc1b645ebae6826d71dd38bb |
+
+L8a lacks the usual GNU interpreter. For this Sway installation only,
+patched the interpreter and runpath of the three GNU executables locally
+to use its existing Guix store. Two GC roots retain the WebKitGTK and
+indicator closures. The loader resolved all three files. They run directly
+through the same adapters. A future replacement needs matching loader and
+library paths. The generic selector still lacks Guix support.
+
+- Checked the target, hashes, deployment preview and idle connections.
+  Applied `ghostlight-service deployment install --development`. Verified
+  the three installed hashes, channel, command link, Applications entry,
+  four current native hosts per system and running service bytes on all
+  eight. L1 and L5 had matching tray processes. L6 reported no tray.
+  The other five reported no user display.
+- Retired obsolete launchers and wrappers on L1 and L2, including an
+  extracted browser shadowing the package command. Removed old build
+  targets, release artifacts and staging payloads on L1 through L3 and the
+  eight transfer directories. Preserved sources, reports, user settings
+  and browser profiles. Added native Chromium on L6 and ungoogled-chromium
+  via the user profile on L8a. Verified the same 44 unpacked extension files
+  on each system. The package has not changed since d63b261a.
+- All eight installed CLI catalogs listed 23 tools. A fresh stdio MCP
+  connection to each installed edge initialized, matched the complete Linux
+  catalog (32,986 compact characters), listed zero tabs and zero connected
+  browsers successfully and exited cleanly. A current manifest or a detected
+  browser does not prove a live connection.
+- L3, D. Previewed removal of the owned Chromium registration with clients
+  excluded. Removal also took out the command and Applications entry.
+  Doctor saw Chromium missing and the other three registrations current.
+  Preview showed no client changes. Ran `doctor --fix` twice. Both reports
+  returned to four current registrations. The final hashes of all four
+  manifests, command target and Applications entry matched the originals.
+  Client states stayed equal and Codex read the intended edge.
+
+### Window retest on 2026-12-28
+
+L6 exposed a separate failure. Twice, minimizing immediately after an
+Applications launch left the workbench minimized through a CLI Open and
+16 seconds of observation. A second Open restored it. The shell mistook
+the first Open for an answer to its own launch. An Applications launch
+can have no such answer. Losing focus on the current window now expires
+that expectation. Closing, renderer loss and destruction clear it too.
+
+The first L6 launch after deployment produced no observed window within
+16 seconds. The cause is open. Subsequent runs restored the window on
+the first Open. A short sample during eight Opens caught an intermediate
+replacement. With two seconds of stable observation after the burst, three
+consecutive runs passed. Each issued Open within 1.3 seconds of launch,
+restored focus, settled on one active window after eight Opens and closed
+to zero windows with the same service. L1 passed the five KWin phases
+again, including minimize, concurrent Opens and recovery without a window.
+
+Five more L6 Applications launches from a stopped service focused, restored
+and closed. The initial timeout did not recur. WebKit logged internal load
+errors in the first series with early close. In two follow-ups (early and
+late reopen), required both keyboard focus and an established loopback
+connection on the workbench port for five seconds before closing. Both
+passed with no WebKit errors and no connection after close. This does
+not establish visual correctness or explain the earlier warnings.
+
+L5 still returned locked with the monitor asleep. The installed check
+blocked before Open. Do not attribute the original Hyprland result to the
+L6 defect. Compare an unlocked run with a local Applications launch.
+
 ### Outstanding evidence
 
-A greeter cannot establish desktop acceptance. Resume the second Plasma, GNOME
-and X11 comparison after user login. Recheck L5 focus and finish B and C with
-attended lending and inert credentials. D still needs live browser discovery,
-repair and the remaining desktop and client removal checks. E still needs installed release replacement
-and browser reconnection. No personal profile, live browser settings or release
-channel was changed for these tests.
+Resume A on signed-in and awake desktops. Check L6 content visually,
+L5 focus, the second Plasma, GNOME, X11, COSMIC and Sway. L4 still needs
+WebKitGTK 4.1. L2, L4 and L7 need a native browser. L1 still had a running
+Chromium process started with a stale unpacked path. Have the user exit it
+and launch the packaged browser normally. Confirm a connected browser
+before recovery, lending or inert credential decisions. B and C remain
+open. D needs live discovery, client removal and the remaining desktop
+checks. E requires a separate controlled release installation, exact
+replacement and reconnection. These development deployments do not test
+the detached release updater.

@@ -11,8 +11,11 @@ The [architecture assessment](research/generic-invokers-specific-implementors.md
 The [arch-2 batch](tasks/arch-2/BOOTSTRAP.md) covers all 19 findings in 13 packages and
 includes [Linux desktop acceptance](tasks/arch-2/LINUX.md). Resume in the
 [ledger](tasks/arch-2/LEDGER.md). P1 and P12 started in parallel. All 19 findings
-have source changes. Acceptance remains open for Hyprland focus, signed-in desktop
-comparisons, attended browser journeys and native install and update checks.
+have source changes. The scope now includes removing obsolete installations and
+deploying development builds to all eight desktop-enabled Linux systems in the lab.
+See [fleet results](tasks/arch-2/LINUX.md#fleet-deployment-on-2026-12-28). Hyprland
+focus, signed-in desktop comparisons, attended browser journeys and native install
+and update checks remain open.
 
 ## Published
 

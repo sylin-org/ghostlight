@@ -763,6 +763,13 @@ impl Shell {
                     self.exiting = true;
                 }
             }
+            Event::WindowEvent {
+                window_id,
+                event: WindowEvent::Focused(false),
+                ..
+            } if self.window.as_ref().is_some_and(|w| w.id() == window_id) => {
+                self.apply(LifecycleEvent::FocusLost, target);
+            }
             // The shell reports the windows it drops itself. A report for the window it still holds
             // means that window ended some other way.
             Event::WindowEvent {

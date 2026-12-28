@@ -125,6 +125,8 @@ pub enum WindowState {
 pub enum LifecycleEvent {
     /// The service or the tray asked to show the window.
     OpenRequested,
+    /// The current window lost keyboard focus, including on minimize.
+    FocusLost,
     /// The user closed the window.
     CloseRequested,
     /// The window has been destroyed.
@@ -224,10 +226,19 @@ impl WindowLifecycle {
                     Some(WindowAct::Focus)
                 }
             }
+            (WindowState::Open, LifecycleEvent::FocusLost) => {
+                // A launcher Open may never get a follow-up show. Once the
+                // window loses focus the next show must bring it back, even
+                // inside the answer interval (a rapid minimize and reopen).
+                self.own_open = None;
+                None
+            }
             (WindowState::Open, LifecycleEvent::CloseRequested | LifecycleEvent::RendererLost) => {
+                self.own_open = None;
                 Some(WindowAct::Destroy)
             }
             (WindowState::Open, LifecycleEvent::Destroyed) => {
+                self.own_open = None;
                 self.state = WindowState::Absent;
                 None
             }
@@ -638,7 +649,7 @@ fn build_webview(builder: WebViewBuilder<'_>, window: &Window) -> Result<WebView
 #[cfg(test)]
 mod tests {
     use super::*;
-    use LifecycleEvent::{CloseRequested, Destroyed, OpenRequested, RendererLost};
+    use LifecycleEvent::{CloseRequested, Destroyed, FocusLost, OpenRequested, RendererLost};
 
     fn linux() -> WindowLifecycle {
         WindowLifecycle::new(true)
@@ -711,6 +722,22 @@ mod tests {
         assert_eq!(lifecycle.open_on_own(at), Some(WindowAct::Create));
         assert!(lifecycle.answers_own_open(at));
         assert_eq!(lifecycle.state(), WindowState::Open);
+
+        // An Applications launch on a desktop without a tray gets no reply.
+        // Minimize then Open inside the answer interval must restore it.
+        let mut lifecycle = linux();
+        assert_eq!(lifecycle.open_on_own(at), Some(WindowAct::Create));
+        assert_eq!(lifecycle.on(FocusLost), None);
+        assert!(!lifecycle.answers_own_open(at));
+        assert_eq!(lifecycle.on(OpenRequested), Some(WindowAct::Destroy));
+        assert_eq!(lifecycle.on(Destroyed), Some(WindowAct::Create));
+
+        let mut lifecycle = linux();
+        lifecycle.open_on_own(at);
+        lifecycle.on(CloseRequested);
+        lifecycle.on(Destroyed);
+        assert!(!lifecycle.answers_own_open(at));
+        assert_eq!(lifecycle.on(OpenRequested), Some(WindowAct::Create));
 
         // A window still open: Open replaces it, the show finds the replacement pending or built.
         let mut lifecycle = linux();
