@@ -5,9 +5,8 @@
 Started 2026-12-28 at 1b8f249a under accepted ADR-0211. Read [BOOTSTRAP](BOOTSTRAP.md) and
 [ADR-0211](../../adr/0211-generic-invokers-specific-implementors.md) before starting.
 
-In progress, [P1](P1.md). Trace the live broker through service assembly and reproduce
-cleanup against two workspaces. [P12](P12.md) can start independently with target and
-peer fixtures. Refresh [Linux inventory](LINUX.md) before reserving a desktop.
+P1's broker contract passed. P2 and P3 can now use it. P12 transport and target
+checks are active. P6 needs P3, P5 and P12 proof before changing the package.
 No change to publication or support claims.
 
 ## Package dependencies
@@ -20,14 +19,14 @@ two findings share a package.
 
 | Package | Work | Findings | Requires | State | Owner |
 | --- | --- | --- | --- | --- | --- |
-| [P1](P1.md) | Share one approval broker | GI-02 | - | Active | Approval |
-| [P2](P2.md) | Require assent for the live credential subject | GI-01 | P1 | Waiting | - |
-| [P3](P3.md) | Reserve permanent decisions once | GI-03 | P1 | Waiting | - |
+| [P1](P1.md) | Share one approval broker | GI-02 | - | Done | Approval |
+| [P2](P2.md) | Require assent for the live credential subject | GI-01 | P1 | Active | Approval |
+| [P3](P3.md) | Reserve permanent decisions once | GI-03 | P1 | Active | Approval |
 | [P4](P4.md) | Preserve progress in close and key sequences | GI-07 GI-18 | - | Active | Integration |
 | [P5](P5.md) | Own tab selection and wakeups in session | GI-05 GI-06 | - | Active | Integration |
 | [P6](P6.md) | Confirm handoff and popup outcomes | GI-04 GI-17 | P3 P5 P12 | Waiting | - |
 | [P7](P7.md) | Keep typed results through rendering | GI-08 GI-09 | - | Active | Integration |
-| [P8](P8.md) | Pilot common tabs input constraints | GI-10 | - | Active | Integration |
+| [P8](P8.md) | Pilot common tabs input constraints | GI-10 | - | Active | Transport |
 | [P9](P9.md) | Reconcile registration resources by intent | GI-12 | - | Active | Host |
 | [P10](P10.md) | Make roster data effective | GI-13 | P9 | Waiting | - |
 | [P11](P11.md) | Protect detached update attempts | GI-14 | - | Active | Host |
@@ -69,6 +68,13 @@ when superseding a result. Track individual journeys within a row.
 Append date, owner, package, GI, baseline and slice reference, criteria exercised,
 commands and result, evidence location, cleanup, blockers and next action. Include the
 [environment fields](LINUX.md#evidence-and-recovery) for lab runs. Keep raw logs out of Git.
+
+2026-12-28. P1, GI-02. The executor and workbench now borrow the workspace store's
+broker. The assembled workbench decision populated the executor grant. A held lease
+delayed cleanup and an independent graph saw no grant. Release, reset, reap, sibling
+isolation and late callback are covered by the broker and execution cases.
+Windows targeted service tests (verdict_ask and approval_broker) passed 2/2.
+P2 and P3 start from this contract. Integrated desktop B remains separate.
 
 2026-12-28. Owner accepted ADR-0211. Approval and transport start P1 and P12 in parallel. Integration owns the lab inventory, checks and commits.
 

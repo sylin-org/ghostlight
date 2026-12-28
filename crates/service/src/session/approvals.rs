@@ -398,18 +398,25 @@ impl ApprovalBroker {
             .collect()
     }
 
-    /// Drop cached session grants for `workspace` when its session ends or is released.
+    /// End waiting requests as well as cached grants. Refresh only outside both owner locks.
     pub fn clear_workspace(&self, workspace: &str) {
-        let mut state = lock(&self.inner.state);
-        state
-            .session_grants
-            .retain(|key, _| key.workspace != workspace);
+        self.clear_where(|key| key.workspace == workspace);
     }
 
-    /// Drop all cached session grants across every workspace.
     pub fn clear_all(&self) {
+        self.clear_where(|_| true);
+    }
+
+    fn clear_where(&self, released: impl Fn(&SessionGrantKey) -> bool) {
         let mut state = lock(&self.inner.state);
-        state.session_grants.clear();
+        state.session_grants.retain(|key, _| !released(key));
+        let before = state.pending.len();
+        state.pending.retain(|entry| !released(&entry.key));
+        if state.pending.len() != before {
+            drop(state);
+            self.inner.changed.notify_all();
+            self.notify_change();
+        }
     }
 }
 
@@ -537,5 +544,57 @@ mod tests {
         cancelled.store(true, Ordering::Release);
         assert_eq!(waiter.join().unwrap(), ApprovalChoice::Deny);
         assert!(broker.pending().is_empty());
+
+        for end in ["release", "reap", "reset"] {
+            use crate::intake::session::{IntakeChannel, SessionMarker};
+            let store = crate::session::WorkspaceStore::default();
+            let workspace = store.resume_or_admit(
+                "owner".into(),
+                IntakeChannel::Cli,
+                SessionMarker::Declared {
+                    key: "first".into(),
+                },
+            );
+            let sibling = store.admit("second".into(), IntakeChannel::Mcp);
+            let broker = store.approvals();
+            broker.set_ui_attached(true);
+            let request = |workspace: &crate::session::WorkspaceId, sensitive| {
+                let worker = broker.clone();
+                let mut req = sample_request(sensitive);
+                req.workspace = workspace.as_str().to_owned();
+                let waiter = std::thread::spawn(move || {
+                    worker.request_approval(req, Duration::from_secs(5), &|| false)
+                });
+                (wait_for_pending(broker), waiter)
+            };
+            for id in [&workspace, &sibling] {
+                let (item, waiter) = request(id, false);
+                assert!(broker.resolve(item.id.as_str(), ApprovalChoice::AllowSession));
+                assert_eq!(waiter.join().unwrap(), ApprovalChoice::AllowSession);
+            }
+            let (item, waiter) = request(&workspace, true);
+            match end {
+                "release" => {
+                    store.release(&workspace);
+                }
+                "reap" => {
+                    store.reap(&|_| false);
+                }
+                _ => store.forget_all(),
+            }
+            assert!(!broker.resolve(item.id.as_str(), ApprovalChoice::AllowSession));
+            assert_eq!(waiter.join().unwrap(), ApprovalChoice::Deny);
+            assert!(broker.pending().is_empty());
+            let cached = |workspace: &crate::session::WorkspaceId| {
+                let mut req = sample_request(false);
+                req.workspace = workspace.as_str().to_owned();
+                broker.request_approval(req, Duration::ZERO, &|| false)
+            };
+            assert_eq!(cached(&workspace), ApprovalChoice::Deny);
+            assert_eq!(
+                cached(&sibling) == ApprovalChoice::AllowSession,
+                end != "reset"
+            );
+        }
     }
 }

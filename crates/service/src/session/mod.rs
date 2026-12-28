@@ -1095,11 +1095,14 @@ impl WorkspaceStore {
             .map(|(id, _)| id.clone())
             .collect();
         let mut released = Vec::new();
-        for id in dead {
-            if let Some(workspace) = state.workspaces.remove(&id) {
+        for id in &dead {
+            if let Some(workspace) = state.workspaces.remove(id) {
                 state.remember_released(&workspace);
                 released.push(ReleasedTabs::from_state(workspace));
             }
+        }
+        drop(state);
+        for id in dead {
             self.approvals.clear_workspace(id.as_str());
         }
         released.retain(|release| !release.physical_ids.is_empty());
@@ -1127,8 +1130,9 @@ impl WorkspaceStore {
     /// open on its host from a session of the same agent only once `settle_released` reports
     /// that the browser kept it open (the person's preserve-tabs choice).
     pub fn release(&self, workspace: &WorkspaceId) -> ReleasedTabs {
+        let released = self.lock().release(workspace);
         self.approvals.clear_workspace(workspace.as_str());
-        self.lock().release(workspace)
+        released
     }
 
     /// Release `workspace` as [`Self::release`] does once no invocation holds its lease, waiting

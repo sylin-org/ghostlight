@@ -265,7 +265,6 @@ pub struct ApplicationExecutor {
     workbench: WorkbenchProjection,
     audit: Arc<crate::audit::AuditRecorder>,
     diagnostics: Arc<crate::audit::diagnostics::DiagnosticsHub>,
-    approvals: Arc<ApprovalBroker>,
     /// Whether any browser profile on this computer holds the Ghostlight extension. It is asked
     /// only while setup is incomplete and a refusal is about to send the person to a browser.
     extension_probe: ExtensionProbe,
@@ -304,15 +303,14 @@ impl ApplicationExecutor {
             workbench,
             audit,
             diagnostics,
-            approvals: Arc::new(ApprovalBroker::default()),
             extension_probe: Arc::new(extension_in_a_browser_profile),
         }
     }
 
     /// Access the step-up approval broker coordinating `Verdict::Ask` prompts (`ADR-0209`).
     #[must_use]
-    pub fn approvals(&self) -> &Arc<ApprovalBroker> {
-        &self.approvals
+    pub const fn approvals(&self) -> &ApprovalBroker {
+        self.workspaces.approvals()
     }
 
     /// Whether a refusal that sends the person to a browser should also say where the extension

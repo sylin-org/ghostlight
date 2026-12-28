@@ -435,13 +435,15 @@ impl ServiceHost {
             workspaces.clone(),
             browser_port.clone(),
         );
-        workbench.attach_approvals(Arc::clone(executor.approvals()));
+        workbench.refresh_live_parts();
         {
             let shells = quit.shells();
-            let ui_workbench = workbench.clone();
-            let ui_browser = Arc::clone(&browser);
+            let control_ui = workbench.control_ui_probe();
+            let ui_browser = Arc::downgrade(&browser);
             executor.approvals().attach_ui_probe(Arc::new(move || {
-                shells.has_attached() || ui_workbench.has_control_ui() || ui_browser.is_connected()
+                shells.has_attached()
+                    || control_ui()
+                    || ui_browser.upgrade().is_some_and(|port| port.is_connected())
             }));
         }
         let ending: presence::Ending = {

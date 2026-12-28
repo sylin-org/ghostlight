@@ -58,7 +58,7 @@ use crate::language::readiness;
 use crate::language::setup::{SetupAction, SetupView};
 use crate::language::workbench::{self as words, ConnectionCounts};
 use crate::provenance::ConnectionDetails;
-use crate::session::approvals::{ApprovalBroker, PendingApproval};
+use crate::session::approvals::PendingApproval;
 use crate::session::WorkspaceStore;
 use crate::sync::lock;
 
@@ -372,7 +372,6 @@ pub(super) struct Live {
     browser: Arc<dyn BrowserPort>,
     diagnostics: Arc<DiagnosticsHub>,
     diagnostics_cache: Mutex<CachedDiagnostics>,
-    approvals: Arc<Mutex<Arc<ApprovalBroker>>>,
     sse_probe: Mutex<Option<SseProbe>>,
     control_sse_probe: Mutex<Option<SseProbe>>,
     web: Arc<OnceLock<WebFacts>>,
@@ -392,17 +391,12 @@ impl Live {
     /// that every change of work or of saving health refreshes them.
     ///
     /// The projection holds only a weak reference, so dropping the facade drops this.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the live workbench reads one parameter per domain owner it projects"
-    )]
     pub fn new(
         projection: &WorkbenchProjection,
         workspaces: WorkspaceStore,
         governance: GovernanceFacade,
         browser: Arc<dyn BrowserPort>,
         diagnostics: Arc<DiagnosticsHub>,
-        approvals: Arc<Mutex<Arc<ApprovalBroker>>>,
         web: Arc<OnceLock<WebFacts>>,
         harnesses: HarnessRegistry,
     ) -> Arc<Self> {
@@ -433,7 +427,6 @@ impl Live {
             browser,
             diagnostics,
             diagnostics_cache: Mutex::new(initial_diagnostics),
-            approvals,
             sse_probe: Mutex::new(None),
             control_sse_probe: Mutex::new(None),
             web,
@@ -443,11 +436,13 @@ impl Live {
             tray: Mutex::new(None),
         });
         let weak = Arc::downgrade(&live);
-        projection.set_status_hook(Arc::new(move || {
+        let refresh: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
             if let Some(live) = weak.upgrade() {
                 live.refresh();
             }
-        }));
+        });
+        projection.set_status_hook(refresh.clone());
+        live.workspaces.approvals().on_change(refresh);
         live
     }
 
@@ -549,7 +544,7 @@ impl Live {
             agents_on_mcp: agents_on(IntakeChannel::Mcp),
             agents_on_cli: agents_on(IntakeChannel::Cli),
         });
-        let pending_approvals = Arc::clone(&lock(&self.approvals)).pending();
+        let pending_approvals = self.workspaces.approvals().pending();
         Gathered {
             runtime_note: self.runtime_note(runtime_state),
             policy: published.chip().clone(),

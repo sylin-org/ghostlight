@@ -222,7 +222,7 @@ impl ApplicationExecutor {
             Duration::ZERO
         };
         let choice = self
-            .approvals
+            .approvals()
             .request_approval(req, budget, &|| context.cancellation.is_cancelled());
         match choice {
             ApprovalChoice::AllowOnce

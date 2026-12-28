@@ -5219,18 +5219,25 @@ fn verdict_ask_blocks_unattended_and_succeeds_when_approved() {
     assert_eq!(blocked.effect, Effect::None);
     assert_eq!(browser.calls().len(), calls_before);
 
-    // Attached UI resolves the pending request via the executor's shared ApprovalBroker.
-    executor.approvals().set_ui_attached(true);
-    let approvals = Arc::clone(executor.approvals());
+    // The real facade, executor and workspace cleanup must share this service's broker.
+    let workbench = crate::workbench::WorkbenchFacade::new(
+        executor.workbench.clone(),
+        executor.workspaces.clone(),
+        executor.governance.clone(),
+        browser.clone(),
+        executor.diagnostics.clone(),
+    );
+    executor.workspaces.approvals().set_ui_attached(true);
     let approver = std::thread::spawn(move || {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         loop {
-            if let Some(item) = approvals.pending().into_iter().next() {
+            if let Some(item) = workbench.pending_approvals().into_iter().next() {
                 assert_eq!(item.host, "bank.example");
                 assert_eq!(item.tool, "browser_click");
-                assert!(
-                    approvals.resolve(item.id.as_str(), crate::session::ApprovalChoice::AllowOnce)
-                );
+                assert!(workbench.decide_approval(
+                    item.id.as_str(),
+                    crate::session::ApprovalChoice::AllowSession
+                ));
                 break;
             }
             assert!(
@@ -5254,6 +5261,34 @@ fn verdict_ask_blocks_unattended_and_succeeds_when_approved() {
     approver.join().expect("approver thread succeeds");
     assert_eq!(approved.status, Status::Succeeded, "{}", approved.summary);
     assert_eq!(approved.effect, Effect::Applied);
+    let grant = crate::session::ApprovalRequest {
+        workspace: workspace.as_str().to_owned(),
+        agent: "test".into(),
+        host: "bank.example".into(),
+        tool: "browser_click".into(),
+        summary: String::new(),
+        capabilities: vec![crate::authority::Capability::Action],
+        is_credential: false,
+        can_always_allow: false,
+    };
+    let cached = |store: &WorkspaceStore| {
+        store
+            .approvals()
+            .request_approval(grant.clone(), Duration::ZERO, &|| false)
+    };
+    use crate::session::ApprovalChoice::{AllowSession, Deny};
+    assert_eq!(cached(&WorkspaceStore::default()), Deny);
+    let store = &executor.workspaces;
+    let lease = store.acquire(&workspace).unwrap();
+    assert!(store
+        .release_unleased(&workspace, std::time::Instant::now())
+        .is_none());
+    assert_eq!(cached(store), AllowSession);
+    drop(lease);
+    assert!(store
+        .release_unleased(&workspace, std::time::Instant::now())
+        .is_some());
+    assert_eq!(cached(store), Deny);
 }
 
 /// ADR-0209 Decision 5: `browser_navigate` includes `facts.digest.controls` with immediately
