@@ -164,7 +164,7 @@ impl Operation {
 /// Model input for the cohesive tab controller.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct TabsRequest {
-    pub action: String,
+    pub action: choices::TabAction,
     #[serde(default)]
     pub tab: Option<String>,
     #[serde(default = "default_true")]

@@ -56,6 +56,29 @@ macro_rules! closed_choice {
 }
 
 closed_choice! {
+    /// Which workspace tab operation the caller requests.
+    TabAction("action") {
+        List => "list",
+        Focus => "focus",
+        Close => "close",
+        CloseAll => "close_all",
+        AwaitShared => "await_shared",
+    }
+}
+
+impl TabAction {
+    pub(crate) const DEFAULT: Self = Self::List;
+
+    pub(crate) const fn takes_tab(self) -> bool {
+        matches!(self, Self::Focus | Self::Close)
+    }
+
+    pub(crate) const fn takes_digest(self) -> bool {
+        matches!(self, Self::AwaitShared)
+    }
+}
+
+closed_choice! {
     /// What an inspection lists.
     InspectScope("scope") {
         /// The controls an agent can act on.

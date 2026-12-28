@@ -18,6 +18,7 @@ use super::bounds::{
     Range, DIAGNOSTIC_LIMIT, DOCUMENT_DEPTH, DURATION_MS, FIND_RESULTS, INSPECT_ITEMS, READ_CHARS,
     SCRIPT_RESULT_CHARS, WHEEL_TICKS,
 };
+use super::choices::TabAction;
 use super::{
     LanguageError, ScrollAmount, ScrollDirection, Tool, WaitCondition, MAX_TIMEOUT_MS,
     MIN_TIMEOUT_MS, NAMED_KEYS,
@@ -383,7 +384,7 @@ fn only_observes(tool: Tool, call: &Map<String, Value>) -> bool {
         | Tool::Wait
         | Tool::Diagnose
         | Tool::PolicyExplain => true,
-        Tool::Tabs => call.get("action").and_then(Value::as_str) == Some("list"),
+        Tool::Tabs => call.get("action").and_then(Value::as_str) == Some(TabAction::List.as_str()),
         _ => false,
     }
 }
@@ -708,9 +709,16 @@ fn set(call: &mut Map<String, Value>, reading: &mut Reading, field: &str, value:
 
 fn read_tabs(call: &mut Map<String, Value>, reading: &mut Reading) {
     if !call.contains_key("action") {
-        call.insert("action".into(), json!("list"));
+        call.insert("action".into(), json!(TabAction::DEFAULT.as_str()));
     }
-    drop_unless(call, reading, "tab", "action", &["focus", "close"]);
+    if !call
+        .get("action")
+        .and_then(Value::as_str)
+        .and_then(|word| TabAction::named(word).ok())
+        .is_some_and(TabAction::takes_tab)
+    {
+        drop_field(call, reading, "tab");
+    }
 }
 
 fn read_navigate(call: &mut Map<String, Value>, reading: &mut Reading) {

@@ -1,6 +1,7 @@
 //! Decoding and validation: one catalog call's JSON becomes a typed `Operation`, or the refusal
 //! that says what the call got wrong, before any work starts.
 
+use super::choices::TabAction;
 use super::*;
 
 const RETIRED_RESTRICTIONS: &[&str] = &["restrict_hosts", "restrict_capabilities"];
@@ -339,58 +340,44 @@ fn decode_tabs(input: Value) -> Result<Operation, LanguageError> {
         input,
         &["action", "tab", "digest", "timeout_ms"],
         |value: &TabsRequest| {
-            validate_choice(
-                &value.action,
-                &["list", "focus", "close", "close_all", "await_shared"],
-                "action",
-            )?;
             validate_timeout(value.timeout_ms)?;
-            if !value.digest && value.action != "await_shared" {
+            if !value.digest && !value.action.takes_digest() {
                 return Err(LanguageError::Invalid(
                     "digest applies only to action await_shared".into(),
                 ));
             }
-            match value.action.as_str() {
-                "focus" | "close" => validate_handle(
+            if value.action.takes_tab() {
+                validate_handle(
                     value.tab.as_deref().ok_or_else(|| {
                         LanguageError::Invalid(
-                        "action focus and action close need a tab: the handle of the tab to act on"
-                            .into(),
-                    )
+                            "action focus and action close need a tab: the handle of the tab to act on".into(),
+                        )
                     })?,
                     HandleKind::Tab,
-                )?,
-                "close_all" | "await_shared" if value.tab.is_some() => {
-                    return Err(LanguageError::Invalid(format!(
-                        "action {} does not take a tab handle",
-                        value.action
-                    )));
-                }
-                _ => {}
+                )?;
             }
             Ok(())
         },
     )?;
-    Ok(match value.action.as_str() {
-        "list" => Operation::ListTabs(ListTabs {
+    Ok(match value.action {
+        TabAction::List => Operation::ListTabs(ListTabs {
             timeout_ms: value.timeout_ms,
         }),
-        "focus" => Operation::ActivateTab(ActivateTab {
+        TabAction::Focus => Operation::ActivateTab(ActivateTab {
             tab: value.tab.expect("validated tab"),
             timeout_ms: value.timeout_ms,
         }),
-        "close" => Operation::CloseTab(CloseTab {
+        TabAction::Close => Operation::CloseTab(CloseTab {
             tab: value.tab.expect("validated tab"),
             timeout_ms: value.timeout_ms,
         }),
-        "close_all" => Operation::CloseAllTabs(CloseAllTabs {
+        TabAction::CloseAll => Operation::CloseAllTabs(CloseAllTabs {
             timeout_ms: value.timeout_ms,
         }),
-        "await_shared" => Operation::AwaitSharedTab(AwaitSharedTab {
+        TabAction::AwaitShared => Operation::AwaitSharedTab(AwaitSharedTab {
             digest: value.digest,
             timeout_ms: value.timeout_ms,
         }),
-        _ => unreachable!("validated action"),
     })
 }
 
@@ -784,7 +771,8 @@ pub(crate) fn decode_flow_step(
             Tool::Tabs => input
                 .get("action")
                 .and_then(Value::as_str)
-                .is_some_and(|action| matches!(action, "focus" | "close")),
+                .and_then(|word| TabAction::named(word).ok())
+                .is_some_and(TabAction::takes_tab),
             Tool::Record => input.get("action").and_then(Value::as_str) == Some("start"),
             Tool::Navigate => input.get("new_tab") != Some(&Value::Bool(true)),
             _ => true,

@@ -12,7 +12,7 @@ use anyhow::{anyhow, bail, Result};
 use serde_json::{json, Map, Value};
 
 use crate::cli::Rendering;
-use crate::language::choices::{FindScope, InspectScope};
+use crate::language::choices::{FindScope, InspectScope, TabAction};
 use crate::language::handle::HandleKind;
 use crate::language::tool::Tool;
 use crate::language::wait::WaitCondition;
@@ -809,44 +809,37 @@ fn parse_tabs(arguments: &[String]) -> Result<(Map<String, Value>, Rendering)> {
         Ok(true)
     })?;
     let mut map = Map::new();
-    match positionals.as_slice() {
-        [] if wait_shared => {
-            map.insert("action".into(), json!("await_shared"));
-        }
-        [] => {
-            map.insert("action".into(), json!("list"));
-        }
-        [action] if action == "wait" || action == "await_shared" => {
-            map.insert("action".into(), json!("await_shared"));
-        }
-        [action] if wait_shared => {
-            bail!("--wait-shared cannot be combined with tabs action `{action}`");
-        }
-        [action] if action == "list" => {
-            map.insert("action".into(), json!("list"));
-        }
-        [action] if action == "close-all" || action == "close_all" => {
-            map.insert("action".into(), json!("close_all"));
-        }
-        [action] if action == "focus" || action == "close" => {
-            bail!("ghostlight tabs {action} requires a <tab> handle");
-        }
-        [action, tab] if !wait_shared && (action == "focus" || action == "close") => {
-            map.insert("action".into(), Value::String(action.clone()));
-            map.insert("tab".into(), Value::String(tab.clone()));
-        }
-        [action, ..] if action == "list" || action == "close-all" || action == "close_all" => {
-            bail!("ghostlight tabs {action} takes no <tab> argument");
-        }
-        [action, ..] if action == "wait" || action == "await_shared" || wait_shared => {
+    let action = match positionals.first().map(String::as_str) {
+        None if wait_shared => TabAction::AwaitShared,
+        None => TabAction::DEFAULT,
+        Some("wait") => TabAction::AwaitShared,
+        Some("close-all") => TabAction::CloseAll,
+        Some(word) => TabAction::named(word).map_err(|_| {
+            anyhow!("unknown tabs action `{word}`; expected list, focus, close, close-all, or wait")
+        })?,
+    };
+    if wait_shared && action != TabAction::AwaitShared {
+        bail!(
+            "--wait-shared cannot be combined with tabs action `{}`",
+            action.as_str()
+        );
+    }
+    map.insert("action".into(), json!(action.as_str()));
+    if action.takes_tab() {
+        let [_, tab] = positionals.as_slice() else {
+            bail!(
+                "ghostlight tabs {} requires a <tab> handle",
+                action.as_str()
+            );
+        };
+        map.insert("tab".into(), Value::String(tab.clone()));
+    } else if positionals.len() > 1 {
+        if action == TabAction::AwaitShared {
             bail!("ghostlight tabs wait takes no positional arguments");
         }
-        [other, ..] => {
-            bail!("unknown tabs action `{other}`; expected list, focus, close, close-all, or wait");
-        }
+        bail!("ghostlight tabs {} takes no <tab> argument", positionals[0]);
     }
-    let is_await = map.get("action").and_then(Value::as_str) == Some("await_shared");
-    if no_digest && !is_await {
+    if no_digest && !action.takes_digest() {
         bail!("--no-digest on ghostlight tabs is only valid with `wait` or `--wait-shared`");
     }
     if no_digest {
@@ -901,6 +894,7 @@ mod tests {
 
     use super::{parse, usage, ParsedVerb, Verb, VerbCall, DEFAULT_SHOT_OUTPUT};
     use crate::cli::Rendering;
+    use crate::language::choices::TabAction;
 
     fn args(items: &[&str]) -> Vec<OsString> {
         items.iter().map(OsString::from).collect()
@@ -1097,7 +1091,40 @@ mod tests {
             json!({"condition": "selector_present", "selector": {"name": "Save"}})
         );
 
-        // 10. tabs
+        // 10. tabs. Every catalog action has the same requirements through the CLI,
+        // raw decode and a flow that supplies its local handle.
+        for &word in TabAction::WORDS {
+            let action = TabAction::named(word).unwrap();
+            let mut argv = vec!["tabs", word];
+            if action.takes_tab() {
+                argv.push("tab_10");
+            }
+            let (call, fields) = call_of(&argv);
+            let direct = crate::language::decode(call.tool, fields.clone()).unwrap();
+            let step = crate::language::decode_flow_step(
+                call.tool,
+                json!({"action":word}),
+                Some("tab_10"),
+            )
+            .unwrap();
+            assert_eq!(direct, step.operation, "{word}");
+            let variant = crate::language::capability_map::variants(call.tool)
+                .find(|v| v.variant == Some(word))
+                .expect("every action has requirements");
+            assert_eq!(
+                crate::language::capability_map::requirements(&direct),
+                variant.requirements
+            );
+            let mut with_digest = fields;
+            with_digest["digest"] = json!(false);
+            argv.push("--no-digest");
+            assert_eq!(parse(&args(&argv)).is_ok(), action.takes_digest());
+            assert_eq!(
+                crate::language::decode(call.tool, with_digest).is_ok(),
+                action.takes_digest()
+            );
+        }
+
         let (call, input) = call_of(&["tabs", "--session", "pr_check"]);
         assert_eq!(call.tool, "browser_tabs");
         assert_eq!(call.rendering.session.as_deref(), Some("pr_check"));

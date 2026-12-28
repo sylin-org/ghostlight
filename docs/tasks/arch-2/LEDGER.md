@@ -27,7 +27,7 @@ two findings share a package.
 | [P5](P5.md) | Own tab selection and wakeups in session | GI-05 GI-06 | - | Verifying | Integration |
 | [P6](P6.md) | Confirm handoff and popup outcomes | GI-04 GI-17 | P3 P5 P12 | Active | Transport |
 | [P7](P7.md) | Keep typed results through rendering | GI-08 GI-09 | - | Active | Integration |
-| [P8](P8.md) | Pilot common tabs input constraints | GI-10 | - | Active | Transport |
+| [P8](P8.md) | Pilot common tabs input constraints | GI-10 | - | Verifying | Transport |
 | [P9](P9.md) | Reconcile registration resources by intent | GI-12 | - | Verifying | Host |
 | [P10](P10.md) | Make roster data effective | GI-13 | P9 | Verifying | Host |
 | [P11](P11.md) | Protect detached update attempts | GI-14 | - | Verifying | Host |
@@ -102,6 +102,15 @@ The transferred GNU archive SHA-256 was
 
 2026-12-28. P12 GI-16. Baseline worker, relay openings and simulated peer pairs
 settled D7 before the P6 worker change. See [compatibility evidence](PAIRS.md).
+
+2026-12-28. P8 GI-10 on 49b71758. All five tab actions now have one closed
+vocabulary, default and tab/digest applicability. This replaces string lists in
+schema, decoding, inheritance, capabilities, normalization and CLI dispatch.
+Transport aliases, branch prose and leniency stay local. The targeted 23-test
+set passed, including CLI, catalog, values, authority and arrival cases. Compact
+catalog size remains 32,992 of 33,000 characters. Exhaustive dispatch and schema
+matches require new arms. Independent mutation and installed parity are outstanding.
+The pilot stops at tabs.
 
 ## Integration and close
 

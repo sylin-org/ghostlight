@@ -413,6 +413,19 @@ fn boundary_calls() -> Vec<(String, Value)> {
             ));
         }
     }
+    for &word in crate::language::choices::TabAction::WORDS {
+        let action = crate::language::choices::TabAction::named(word).unwrap();
+        for ms in [MIN_TIMEOUT_MS, MAX_TIMEOUT_MS] {
+            let mut args = json!({"action": word, "timeout_ms": ms});
+            if action.takes_tab() {
+                args["tab"] = json!("tab_10");
+            }
+            if action.takes_digest() {
+                args["digest"] = json!(false);
+            }
+            calls.push(("browser_tabs".into(), args));
+        }
+    }
     for tool in expecting_tools() {
         let expect =
             json!({"condition":"text_present","value":"x".repeat(MAX_POSTCONDITION_VALUE_CHARS)});

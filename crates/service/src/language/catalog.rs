@@ -20,7 +20,7 @@ use super::bounds::{
 };
 use super::choices::{
     DiagnosticDetail, DiagnosticSource, DialogAction, FindScope, HistoryDirection, InspectScope,
-    OnError, RecordAction, ScrollAmount, ScrollDirection,
+    OnError, RecordAction, ScrollAmount, ScrollDirection, TabAction,
 };
 use super::handle::HandleKind;
 use super::tool::Tool;
@@ -271,44 +271,42 @@ fn tool(tool: Tool, description: &str, input_schema: Value, hints: Hints) -> Too
 }
 
 fn tabs_schema() -> Value {
+    let branches = TabAction::WORDS
+        .iter()
+        .map(|word| {
+            let action = TabAction::named(word).expect("catalog choice");
+            let description = match action {
+                TabAction::List => "List session tabs (default).",
+                TabAction::Focus => "Focus the tab.",
+                TabAction::Close => "Close the tab.",
+                TabAction::CloseAll => "Close all session tabs.",
+                TabAction::AwaitShared => "Wait for a popup-shared tab.",
+            };
+            let mut fields = vec![("action", constant(word, description))];
+            let mut required = Vec::new();
+            if action != TabAction::DEFAULT {
+                required.push("action");
+            }
+            if action.takes_tab() {
+                let hint = if action == TabAction::Focus {
+                    "From browser_tabs list."
+                } else {
+                    ""
+                };
+                fields.push(("tab", handle(HandleKind::Tab, hint)));
+                required.push("tab");
+            }
+            if action.takes_digest() {
+                fields.push(("digest", boolean(true, "")));
+            }
+            object(fields, required)
+        })
+        .collect();
     union(
+        branches,
         vec![
-            object(
-                vec![("action", constant("list", "List session tabs (default)."))],
-                vec![],
-            ),
-            object(
-                vec![
-                    ("action", constant("focus", "Focus the tab.")),
-                    ("tab", handle(HandleKind::Tab, "From browser_tabs list.")),
-                ],
-                vec!["action", "tab"],
-            ),
-            object(
-                vec![
-                    ("action", constant("close", "Close the tab.")),
-                    ("tab", handle(HandleKind::Tab, "")),
-                ],
-                vec!["action", "tab"],
-            ),
-            object(
-                vec![("action", constant("close_all", "Close all session tabs."))],
-                vec!["action"],
-            ),
-            object(
-                vec![
-                    (
-                        "action",
-                        constant("await_shared", "Wait for a popup-shared tab."),
-                    ),
-                    ("digest", boolean(true, "")),
-                ],
-                vec!["action"],
-            ),
-        ],
-        vec![
-            json!({"action":"list"}),
-            json!({"action":"focus","tab":"tab_..."}),
+            json!({"action":TabAction::List.as_str()}),
+            json!({"action":TabAction::Focus.as_str(),"tab":"tab_..."}),
         ],
     )
 }

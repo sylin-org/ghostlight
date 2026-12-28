@@ -2,6 +2,7 @@
 
 use crate::authority::CapabilitySet;
 
+use super::choices::TabAction;
 use super::{DialogAction, Operation, RecordAction, Tool};
 
 const READ_WRITE: CapabilitySet = CapabilitySet::READ.union(CapabilitySet::WRITE);
@@ -37,35 +38,35 @@ const fn variant(
 
 const TABS_LIST: CapabilityVariant = variant(
     Tool::Tabs.name(),
-    Some("list"),
+    Some(TabAction::List.as_str()),
     CapabilitySet::READ,
     "List this workspace's bound tabs, read live from the browser.",
 );
 
 const TABS_FOCUS: CapabilityVariant = variant(
     Tool::Tabs.name(),
-    Some("focus"),
+    Some(TabAction::Focus.as_str()),
     CapabilitySet::EMPTY,
     "Focus one controlled tab.",
 );
 
 const TABS_CLOSE: CapabilityVariant = variant(
     Tool::Tabs.name(),
-    Some("close"),
+    Some(TabAction::Close.as_str()),
     CapabilitySet::ACTION,
     "Close one controlled tab.",
 );
 
 const TABS_CLOSE_ALL: CapabilityVariant = variant(
     Tool::Tabs.name(),
-    Some("close_all"),
+    Some(TabAction::CloseAll.as_str()),
     CapabilitySet::ACTION,
     "Close every controlled tab in this workspace.",
 );
 
 const TABS_AWAIT_SHARED: CapabilityVariant = variant(
     Tool::Tabs.name(),
-    Some("await_shared"),
+    Some(TabAction::AwaitShared.as_str()),
     CapabilitySet::EMPTY,
     "Wait for the user to hand a browser tab to this workspace.",
 );
