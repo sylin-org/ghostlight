@@ -673,15 +673,49 @@ effect.
 
 Remote access failed during the full live journey. New SSH connections
 timed out over IPv6 and IPv4. The local name then stopped resolving.
-The cause and the journey outcome are unknown. Check the saved results,
-current service and browser before repeating any work. Verify cleanup
-after reconnect. The unused unpacked copy matched all 44 files from
+The next connection found a new boot. The previous temporary report
+was gone. The last completed audit record was a control inspection
+on the local editor. The cause of the interruption remains unknown.
+
+Resumed with b3a35415 tests. The installed hashes still matched. A normal
+Chromium launch reconnected the Store extension with no manual toggle.
+Removed the unused unpacked copy after verifying all 44 files against
 d63b261a including the keyed development manifest.
+
+- Open rendered Ready. Minimize and Open restored focus. After eight
+  overlapping Opens, six consecutive samples showed one focused
+  workbench. Clicking Status showed a running service and a connected
+  Chromium. Closing the window left one browser connected and no tray.
+- The full installed journey passed all 15 checks in 88 calls with
+  successful coverage of all 23 tools. Settlement passed all 44 calls
+  with and without bounded waiting while the child frame kept navigating.
+- Used the Chromium toolbar to lend separate local pages. The CLI
+  received the URL, title, readiness and tab handle. It read and focused
+  its tab while a sibling listed none. Selected the named MCP waiter
+  among three recipients. Chromium showed its group. The claim returned
+  15 distinct control handles and reported truncation. An implicit read
+  reached control 19 and a second wait expired.
+- Two MCP workspaces stayed isolated. Focusing B inside a flow changed
+  only B. Outside the flow an implicit read reported ambiguity. A script
+  value appeared in both text and structured output.
+
+The connection dropped again during the keyboard navigation check. The
+owner reported that the machine freezes and accepted L6 as working on
+the evidence above. Testing stopped at the owner's direction. No cause
+was established. The interrupted key sequence and kept-tab sweep have
+no confirmed result. Runtime controls and attended credential approval
+were not exercised on L6. These checks remain outside the measured passes.
+
+The reboot cleared the first temporary test directory. The second run
+used a dedicated directory in the user's home so evidence could survive
+a reboot. The temporary Node binary, input tool, fixtures and reports
+there still need cleanup when the machine is stable. Test tabs were
+preserved. Final service health could not be checked.
 
 ### Outstanding evidence
 
-Resume A on signed-in and awake desktops. Check L6 content visually,
-L5 rendering and WebKit lifetime, GNOME session exit, X11, COSMIC and
+Resume A on signed-in and awake desktops. Check L5 rendering and
+WebKit lifetime, GNOME session exit, X11, COSMIC and
 Sway. L2 still needs attended checks. L4 still needs
 WebKitGTK 4.1. L4 and L7 need a native browser. Confirm a connected browser
 before recovery, lending or inert credential decisions. B and C remain

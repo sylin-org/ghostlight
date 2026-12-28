@@ -24,12 +24,12 @@ settlement, all 23 live tools and [toolbar handoff](LINUX.md#alpine-toolbar-hand
 through CLI and MCP. Continue attended approvals and multi-tab checks. Keep
 negotiated popup checks separate from this published pairing.
 L5 passed unlocked focus twice and the launcher check. Investigate the
-first burst stuck on Starting and retained WebKit children. Reconnect L6
-and inspect the live report before retrying. Check rendering after rapid
-reopen and remove the temporary helpers and old unpacked copy on L6.
-Continue A through E with the signed-in
-desktop sessions and normally launched browsers. The unpacked candidate
-remains staged on the other four desktops.
+first burst stuck on Starting and retained WebKit children. The owner
+accepted L6 as working after recurring freezes. Leave it out of further
+testing. Its temporary helper directory still needs cleanup when stable.
+Next is L4 for X11. Continue A through E with the signed-in desktop
+sessions and normally launched browsers. The unpacked candidate
+remains staged on the other three desktops.
 Status must show an actual browser connection before recovery. B and C
 require a human lending a test tab and an attended credential decision.
 Use a separate designated release installation for E.
@@ -83,7 +83,7 @@ when superseding a result. Track individual journeys within a row.
 | L3 | Bluefin GNOME 51 | A B C D E, host deployment | D repair, Codex, GNOME focus and [packaged update tests](LINUX.md#bluefin-update-check-on-2026-12-28) passed. [Store 3.0.0 on Chromium 159](LINUX.md#bluefin-store-acceptance-on-2026-12-28) passed recovery, all tools, handoff and workbench assent. Published popup missed the prompt. B and C partial. |
 | L4 | Void Xfce 4.20 | A B C D E, X11 | Installed MCP passed. Needs WebKitGTK 4.1, browser and user X11 session. |
 | L5 | Omarchy Hyprland | A B C, recovery | [Unlocked retest with Store 3.0.0 on Chrome 159](LINUX.md#omarchy-unlocked-retest-on-2026-12-28) passed focus, launcher, recovery, all tools, handoff and desktop assent. Popup missed the prompt. Rendering and WebKit lifetime need follow-up. B and C partial. |
-| L6 | Debian labwc | A B C, recovery | [Store 3.0.0 on Chromium 156](LINUX.md#debian-labwc-store-acceptance-on-2026-12-28) passed recovery. Lost contact during the live journey. Check rendering and finish browser checks. [C partial](LINUX.md#installed-tabs-checks-on-2026-12-28). |
+| L6 | Debian labwc | A B C, recovery | Owner accepted as working. [Store 3.0.0 on Chromium 156](LINUX.md#debian-labwc-store-acceptance-on-2026-12-28) passed recovery, rapid reopen with visible content, all tools, settlement and toolbar handoffs. B and C partial. |
 | L7 | Pop!_OS COSMIC | Prerequisites and available journeys | Installed MCP passed. Needs login and native browser. |
 | L8a | Guix System Sway | Loader and native registration, applicable journeys | Host-specific loader and runpath. Installed MCP passed. Needs login. |
 | L8b | NixOS | Loader and native registration, applicable journeys | GNU loader stub refused. No desktop installed. |
@@ -273,6 +273,13 @@ threshold once and passed all 44 calls on repeat.
 2026-12-28. [L6 installed run](LINUX.md#debian-labwc-store-acceptance-on-2026-12-28)
 on ed430f4c with 83004966 GNU images. Installed Store 3.0.0 in Chromium.
 All four recovery phases passed. Connection lost during the live run.
+
+2026-12-28. L6 resumed after reboot with b3a35415 tests. Removed verified
+staging. The workbench rendered and responded after eight Opens. All 23
+tools, settlement, CLI and MCP lends and two-workspace isolation passed.
+Lost contact during key navigation. The owner reported freezes and
+accepted the existing evidence. No L6 pass recorded for partial keys,
+kept-tab sweep, runtime controls or attended approval. Cleanup pending.
 
 ## Finding review
 
