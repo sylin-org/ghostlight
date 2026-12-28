@@ -440,7 +440,7 @@ async function onNativeMessage(frame, port) {
       return;
     }
     case FRAME.HELLO_ACCEPTED:
-      return accept(frame, port);
+      return duringActivity(() => accept(frame, port));
     case FRAME.COMMAND_CHUNK:
       await negotiation;
       if (!link.isCurrent(port)) return;
@@ -455,7 +455,7 @@ async function onNativeMessage(frame, port) {
       );
       return;
     case FRAME.REQUEST:
-      return runRequest(frame, port);
+      return duringActivity(() => runRequest(frame, port));
     case FRAME.CANCEL:
       if (typeof frame.correlation === "string") primitives.cancel(frame.correlation);
       return;
@@ -684,6 +684,50 @@ async function releaseDebuggerSessions() {
   await buffers.settle(STOP_REASON.BROWSER_DETACHED);
   await lifecycle.detachAll();
 }
+const UPDATE_QUIET_MS = 5e3;
+let updatePending = false;
+let updateTimer = null;
+let activeCalls = 0;
+async function duringActivity(work) {
+  if (updateTimer !== null) {
+    clearTimeout(updateTimer);
+    updateTimer = null;
+  }
+  activeCalls++;
+  try {
+    return await work();
+  } finally {
+    activeCalls--;
+    scheduleUpdate();
+  }
+}
+function updateBlocked() {
+  return activeCalls > 0 || liveState.pending_approval !== null || waitingTabs.size > 0 || managedIds().length > 0 || lifecycle.attachedCount() > 0 || !recording.status().notFound || commandChunks.stats().active > 0 || outstanding.size > 0;
+}
+function scheduleUpdate() {
+  if (!updatePending || activeCalls || updateTimer !== null) return;
+  const timer = setTimeout(async () => {
+    try {
+      if (updateBlocked()) return;
+      const popups = await chrome.runtime.getContexts({ contextTypes: ["POPUP"] });
+      if (timer !== updateTimer || popups.length || updateBlocked()) return;
+      chrome.runtime.reload();
+      updatePending = false;
+    } catch (error) {
+      recordError(error);
+    } finally {
+      if (timer === updateTimer) {
+        updateTimer = null;
+        scheduleUpdate();
+      }
+    }
+  }, UPDATE_QUIET_MS);
+  updateTimer = timer;
+}
+chrome.runtime.onUpdateAvailable.addListener(() => {
+  updatePending = true;
+  scheduleUpdate();
+});
 chrome.runtime.onInstalled.addListener((details) => {
   connectionLog.record(connectionEvents.EXTENSION_INSTALLED, { trigger: details?.reason });
   link.connect("installed");
@@ -830,7 +874,7 @@ async function handleUiMessage(message, sender) {
 }
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.target === globalThis.GhostlightMessages.OFFSCREEN.TARGET) return false;
-  handleUiMessage(message, sender).then((value) => sendResponse({ ok: true, value })).catch((error) => sendResponse({ ok: false, error: errorText(error) }));
+  duringActivity(() => handleUiMessage(message, sender)).then((value) => sendResponse({ ok: true, value })).catch((error) => sendResponse({ ok: false, error: errorText(error) }));
   return true;
 });
 link.connect();

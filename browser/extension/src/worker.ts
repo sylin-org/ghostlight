@@ -602,6 +602,7 @@ async function serviceLost(message: string, absent = false): Promise<void> {
 
 async function onNativeMessage(frame: NativeMessageFrame | null | undefined, port: NativePort): Promise<void> {
   if (!link.isCurrent(port)) return;
+  // Transport keepalives and repeated version refusals must not starve a pending update.
   switch (frame?.kind) {
     case FRAME.HEARTBEAT: {
       const acknowledgement = shared.heartbeatAcknowledgement(frame);
@@ -609,7 +610,7 @@ async function onNativeMessage(frame: NativeMessageFrame | null | undefined, por
       return;
     }
     case FRAME.HELLO_ACCEPTED:
-      return accept(frame, port);
+      return duringActivity(() => accept(frame, port));
     case FRAME.COMMAND_CHUNK:
       await negotiation;
       if (!link.isCurrent(port)) return;
@@ -622,7 +623,7 @@ async function onNativeMessage(frame: NativeMessageFrame | null | undefined, por
       );
       return;
     case FRAME.REQUEST:
-      return runRequest(frame, port);
+      return duringActivity(() => runRequest(frame, port));
     case FRAME.CANCEL:
       if (typeof frame.correlation === "string") primitives.cancel(frame.correlation);
       return;
@@ -876,7 +877,63 @@ async function releaseDebuggerSessions(): Promise<void> {
   await lifecycle.detachAll();
 }
 
+// Chrome has already downloaded the update. The native port keeps this worker alive, so waiting
+// for automatic suspension can strand it indefinitely. Never initiate an update check ourselves.
+const UPDATE_QUIET_MS = 5_000;
+let updatePending = false;
+let updateTimer: ReturnType<typeof setTimeout> | null = null;
+let activeCalls = 0;
+
+async function duringActivity<T>(work: () => Promise<T>): Promise<T> {
+  if (updateTimer !== null) {
+    clearTimeout(updateTimer);
+    updateTimer = null;
+  }
+  activeCalls++;
+  try {
+    return await work();
+  } finally {
+    activeCalls--;
+    scheduleUpdate();
+  }
+}
+
+function updateBlocked(): boolean {
+  // Extension reload clears storage.session. Do not abandon live custody or a transfer.
+  return activeCalls > 0 || liveState.pending_approval !== null || waitingTabs.size > 0
+    || managedIds().length > 0 || lifecycle.attachedCount() > 0 || !recording.status().notFound
+    || commandChunks.stats().active > 0 || outstanding.size > 0;
+}
+
+function scheduleUpdate(): void {
+  if (!updatePending || activeCalls || updateTimer !== null) return;
+  const timer = setTimeout(async () => {
+    try {
+      if (updateBlocked()) return;
+      const popups = await chrome.runtime.getContexts({ contextTypes: ["POPUP"] });
+      // Work may have started and finished while Chrome answered. Only the original quiet
+      // interval may commit, and a stale callback must not cancel its replacement.
+      if (timer !== updateTimer || popups.length || updateBlocked()) return;
+      chrome.runtime.reload();
+      updatePending = false;
+    } catch (error) {
+      recordError(error);
+    } finally {
+      if (timer === updateTimer) {
+        updateTimer = null;
+        scheduleUpdate();
+      }
+    }
+  }, UPDATE_QUIET_MS);
+  updateTimer = timer;
+}
+
 // ---- Chrome listeners ---------------------------------------------------------------------------
+
+chrome.runtime.onUpdateAvailable.addListener(() => {
+  updatePending = true;
+  scheduleUpdate();
+});
 
 chrome.runtime.onInstalled.addListener((details: { reason?: string }) => {
   connectionLog.record(connectionEvents.EXTENSION_INSTALLED, { trigger: details?.reason });
@@ -1044,7 +1101,7 @@ chrome.runtime.onMessage.addListener((
   // Encoder traffic belongs to the offscreen document. Answering it here would race the real
   // handler and turn a working encode into an unknown-message error.
   if (message?.target === globalThis.GhostlightMessages.OFFSCREEN.TARGET) return false;
-  handleUiMessage(message, sender)
+  duringActivity(() => handleUiMessage(message, sender))
     .then((value) => sendResponse({ ok: true, value }))
     .catch((error) => sendResponse({ ok: false, error: errorText(error) }));
   return true;

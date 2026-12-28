@@ -121,7 +121,23 @@ publishes, so a service that does not start is installed again on the next launc
 A browser restart is not a reload. Chromium keeps an unpacked extension's service worker script
 in the profile's cache across restarts and even a manifest version bump (Chromium 155 on Bluefin,
 `docs/testing/bluefin-dev-2.0.1-2026-10-20.md`), so only the reload button in `chrome://extensions`
-picks up new extension code. A store update installs a new version and is not affected.
+picks up new extension code.
+
+For the Store copy, check the enabled version in Chromium's Manage extension
+before and after an upgrade. A new directory on disk, a Store origin and a
+Ready service can all coexist with an old active worker. Record which
+version was running when the update arrived. For a worker containing the
+[update handler](adr/0211-generic-invokers-specific-implementors.md#d7-amendment-of-2026-12-28-apply-a-downloaded-store-update-when-idle),
+keep the normal browser running. Verify an in-flight operation finishes once.
+Release controlled tabs, finish any approval or recording and close the popup.
+Check for the new version, one connected native host and a successful
+browser task without toggling the extension. A fresh install or a scripted
+Chrome event cannot establish a real Store upgrade.
+
+Earlier workers, including the published 3.0.0 build, cannot run the new
+handler. If Chromium has downloaded an update but still shows an old version,
+finish browser work, fully exit Chromium and open it normally. Recheck the
+version. Record any assisted activation separately from automatic adoption.
 
 Do not restart a shore merely because an orchestrator feature changed. That is the fringe-stability
 contract, not an optimization.

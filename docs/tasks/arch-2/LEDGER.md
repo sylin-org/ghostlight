@@ -11,7 +11,9 @@ The source changes for all 19 findings are in place. Acceptance is open. See
 hashes. All eight Linux desktops now use development builds. Staging
 directories are gone. Copy the current test helpers again before use.
 
-Continue one desktop at a time, starting with [L2](LINUX.md#alpine-plasma-retest-on-2026-12-28).
+Continue one desktop at a time. Next is [L3](LINUX.md#bluefin-update-check-on-2026-12-28).
+Check the enabled Store version before live tests. The update handler is
+in dev only. To test the idle reload, the outgoing worker must have the handler.
 The published Chrome Web Store adapter on L2 passed installed recovery,
 settlement, all 23 live tools and [toolbar handoff](LINUX.md#alpine-toolbar-handoff-on-2026-12-28)
 through CLI and MCP. Continue attended approvals and multi-tab checks. Keep
@@ -71,7 +73,7 @@ when superseding a result. Track individual journeys within a row.
 | --- | --- | --- | --- |
 | L1 | CachyOS Plasma 6.8 | A B C D E | KWin retest passed. D Codex discovery passed. Stale browser process, no connection. |
 | L2 | Alpine Plasma 6.6 | A B C D E, musl | [KWin, tray and Applications passed](LINUX.md#alpine-plasma-retest-on-2026-12-28). Store 3.0.0 on Chromium 158. [Recovery and live tools passed](LINUX.md#alpine-store-version-check-on-2026-12-28). CLI and MCP handoff passed. B and C partial. |
-| L3 | Bluefin GNOME 51 | A B C D E, host deployment | Installed MCP, D repair and Codex discovery passed. Needs login. |
+| L3 | Bluefin GNOME 51 | A B C D E, host deployment | Installed MCP, D repair, Codex, GNOME focus and [packaged update tests](LINUX.md#bluefin-update-check-on-2026-12-28) passed. Live browser checks pending. |
 | L4 | Void Xfce 4.20 | A B C D E, X11 | Installed MCP passed. Needs WebKitGTK 4.1, browser and user X11 session. |
 | L5 | Omarchy Hyprland | A B C, recovery | Single window and recovery passed earlier. [Retest blocked by lock](LINUX.md#window-retest-on-2026-12-28). No browser connection. |
 | L6 | Debian labwc | A B C, recovery | Rapid reopen fixed. Five cold launches passed after one timeout. Check rendering. [C partial](LINUX.md#installed-tabs-checks-on-2026-12-28). Needs browser interaction. |
@@ -227,6 +229,14 @@ Ghostlight off and on. Verified 3.0.0 enabled and repeated the three
 installed suites successfully. [CLI and MCP toolbar checks](LINUX.md#alpine-toolbar-handoff-on-2026-12-28)
 passed on that version through agent-operated accessibility controls.
 No confirmation protocol is claimed for the published worker.
+
+2026-12-28. P12 and integration, baseline 26683321. Follow-up to the L2
+pending update. Added the [idle Store reload](../../adr/0211-generic-invokers-specific-implementors.md#d7-amendment-of-2026-12-28-apply-a-downloaded-store-update-when-idle).
+The regression failed first with no timer on notification. Browser build,
+strict TypeScript, 543 extension tests, connector and freeze guards passed.
+Only worker.js and the ZIP hash changed in the golden. Verified the
+[packaged worker on Bluefin](LINUX.md#bluefin-update-check-on-2026-12-28).
+No version bump, Store submission, publication or release-channel change.
 
 ## Finding review
 

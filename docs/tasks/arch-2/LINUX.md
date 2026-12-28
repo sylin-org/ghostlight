@@ -429,10 +429,33 @@ string but differ in five packaged scripts. This is evidence for the
 published adapter with a development service. It cannot prove the new
 popup reservation or decision confirmation.
 
+### Bluefin update check on 2026-12-28
+
+L3, Bluefin 45 GNOME Wayland, Chromium 159.0.8154.112, installed development
+images from 83004966. The signed-in desktop exposed one active workbench
+through AT-SPI. Minimize and CLI Open restored focus. Eight concurrent Opens
+settled on one focused window. Close returned to the tray with the same
+service. The Applications entry via GIO also focused one workbench.
+
+No previous Store extension was present in the default Chromium profile.
+Tested the candidate ZIP (SHA-256
+045780a0ade0ca53a66b8ab2c070f5f1b30dc965663c3d1b9561e143341ff934)
+in a temporary directory on Bluefin. Verified the archive and all 44 files
+against the golden. Node 22 ran the extracted worker with the scripted
+Chrome APIs. All 64 worker tests passed, including both Store event cases.
+No development extension was loaded into the user profile.
+
+An idle native link permits one reload. The checks hold a command across
+the popup query, keep the timer off during a share, block on custody,
+approval, a partial command or an open popup, and let heartbeats and
+incompatible-service retries continue. A live Store transition from a
+worker containing this fix remains outstanding. The currently published
+worker predates the listener.
+
 ### Outstanding evidence
 
 Resume A on signed-in and awake desktops. Check L6 content visually,
-L5 focus, GNOME, X11, COSMIC and Sway. L2 still needs attended checks. L4 still needs
+L5 focus, GNOME recovery, X11, COSMIC and Sway. L2 still needs attended checks. L4 still needs
 WebKitGTK 4.1. L4 and L7 need a native browser. L1 still had a running
 Chromium process started with a stale unpacked path. Have the user exit it
 and launch the packaged browser normally. Confirm a connected browser

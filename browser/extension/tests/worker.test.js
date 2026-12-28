@@ -134,6 +134,10 @@ async function boot({
         return port;
       },
       async sendMessage(message) { runtimeMessages.push(message); return { ok: true }; },
+      onUpdateAvailable: event(),
+      async getContexts() { return []; },
+      reloads: 0,
+      reload() { this.reloads++; },
       onInstalled: event(),
       onStartup: event(),
       onMessage: event()
@@ -255,6 +259,85 @@ async function connected(options) {
   await worker.request("p4_manage", "frames", goldenArgs("frames"));
   return worker;
 }
+
+test("a downloaded update reloads once across an idle native link, never through work or an open popup", async () => {
+  const worker = await boot();
+  const runtime = worker.chrome.runtime;
+  const quiet = 5_000;
+  try {
+    await worker.accept();
+    assert.equal(worker.timers.pending(quiet).length, 0);
+    const checking = gate();
+    runtime.getContexts = () => checking.promise;
+    runtime.onUpdateAvailable.emit({ version: "3.0.1" });
+    runtime.onUpdateAvailable.emit({ version: "3.0.1" });
+    assert.equal(worker.timers.pending(quiet).length, 1);
+    worker.timers.fire(quiet);
+    const held = blockNextFrameTree(worker);
+    await worker.request("update_race", "frames", goldenArgs("frames"));
+    checking.open([]);
+    await flush();
+    assert.equal(runtime.reloads, 0, "work arrived during the popup check");
+    assert.equal(worker.timers.pending(quiet).length, 0, "an unanswered request cannot time into a reload");
+    held.open();
+    await flush();
+    assert.equal(worker.receipts().filter(r => r.correlation === "update_race").length, 1);
+    runtime.getContexts = async () => [];
+    worker.timers.fire(quiet);
+    await flush();
+    assert.equal(runtime.reloads, 0, "a managed tab still belongs to the session");
+    worker.chrome.tabs.onRemoved.emit(TAB);
+    await worker.deliver(golden("frames/popup_context"));
+    worker.timers.fire(quiet);
+    await flush();
+    assert.equal(runtime.reloads, 0, "an approval is pending");
+    await worker.deliver({ kind: "popup_context", pending_approval: null, sessions: [] });
+    runtime.getContexts = async () => [{ contextType: "POPUP" }];
+    worker.timers.fire(quiet);
+    await flush();
+    assert.equal(runtime.reloads, 0);
+    runtime.getContexts = async () => [];
+    const [timer] = worker.timers.pending(quiet);
+    await worker.deliver({ kind: "heartbeat", sequence: 123 });
+    assert.equal(worker.timers.pending(quiet)[0], timer, "keepalives cannot postpone an update");
+    assert.equal(worker.port.posted.at(-1).sequence, 123);
+    worker.timers.fire(quiet);
+    await flush();
+    assert.equal(runtime.reloads, 1);
+    assert.equal(worker.timers.pending(quiet).length, 0);
+    assert.equal(worker.ports.length, 1, "Chrome replaces the worker, no second native link");
+  } finally { worker.dispose(); }
+});
+
+test("a Store update can outlast a partial transfer and a popup reply without needing a healthy service", async () => {
+  const worker = await boot();
+  const runtime = worker.chrome.runtime;
+  const quiet = 5_000;
+  try {
+    await worker.accept({ popup_protocol: 1 });
+    const answer = worker.ask({ kind: "share_tab" });
+    await flush();
+    runtime.onUpdateAvailable.emit({ version: "3.0.1" });
+    assert.equal(worker.timers.pending(quiet).length, 0, "wait for the popup result");
+    await replyPopup(worker, { status: "rejected" });
+    assert.equal((await answer).ok, false);
+    const chunk = golden("frames/command_chunk");
+    await worker.deliver({ ...chunk, count: 2, total_bytes: chunk.total_bytes * 2 });
+    worker.timers.fire(quiet);
+    await flush();
+    assert.equal(runtime.reloads, 0, "one more chunk is due");
+    await worker.close();
+    const [timer] = worker.timers.pending(quiet);
+    worker.timers.fire(3_000);
+    await flush();
+    await worker.deliver(golden("frames/error"));
+    assert.equal(worker.timers.pending(quiet)[0], timer, "a refusal cannot restart the quiet interval");
+    worker.timers.fire(quiet);
+    await flush();
+    assert.equal(runtime.reloads, 1);
+    assert.equal(worker.port.posted.filter(frame => frame.kind === "popup_request").length, 0);
+  } finally { worker.dispose(); }
+});
 
 test("the hello is the first frame and matches the golden hello", async () => {
   const worker = await boot();

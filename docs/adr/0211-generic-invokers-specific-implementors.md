@@ -177,6 +177,25 @@ fixture. The candidate reads that field, including explicit null, before the old
 undo a committed decision or trigger a retry. Packaged and installed checks remain
 required before making a public claim.
 
+### D7 amendment of 2026-12-28. Apply a downloaded Store update when idle
+
+The [Alpine run](../tasks/arch-2/LINUX.md#alpine-toolbar-handoff-on-2026-12-28)
+found an old worker still active after Chromium downloaded its replacement.
+A [native connection keeps the worker alive](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle).
+The browser owns update discovery, delivery and installation. The worker
+handles [onUpdateAvailable](https://developer.chrome.com/docs/extensions/develop/concepts/extensions-update-lifecycle)
+locally. It never requests an update check, fetches code or changes service
+update policy ([ADR-0206](0206-a-version-check-the-person-starts.md)).
+
+After a quiet interval, let Chromium reload the extension. Defer while
+requests, transfers, popup interactions, approvals, recordings, managed
+tabs or browser attachments need this worker. Reload clears
+[session storage](https://developer.chrome.com/docs/extensions/reference/api/storage).
+Recheck after querying open popups. Heartbeats and refusals cannot restart
+the interval. The replacement connects through the ordinary hello. Never
+replay prior commands. This requires the outgoing worker to contain the
+handler. Verify the enabled version and a browser action after reconnect.
+
 ## Consequences and alternatives
 
 Small private result types, reservations and per-attempt state add lifecycle tests. They

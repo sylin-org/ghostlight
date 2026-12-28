@@ -13,7 +13,9 @@ includes [Linux desktop acceptance](tasks/arch-2/LINUX.md). Resume in the
 [ledger](tasks/arch-2/LEDGER.md). P1 and P12 started in parallel. All 19 findings
 have source changes. The scope now includes removing obsolete installations and
 deploying development builds to all eight desktop-enabled Linux systems in the lab.
-See [fleet results](tasks/arch-2/LINUX.md#fleet-deployment-on-2026-12-28). Hyprland
+The [fleet checks](tasks/arch-2/LINUX.md#fleet-deployment-on-2026-12-28) also exposed a
+pending Store update. The [worker fix](tasks/arch-2/LINUX.md#bluefin-update-check-on-2026-12-28)
+is in dev and still needs a live Store upgrade. Hyprland
 focus, signed-in desktop comparisons, attended browser journeys and native install
 and update checks remain open.
 
