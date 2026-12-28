@@ -188,6 +188,25 @@ refused selection. On L8b NixOS 26.11 with glibc 2.44 the generic executable
 hit the distribution loader stub. No deployment was attempted past the failed
 preview. L10 Debian 12 i686 rejected selection before a binary transfer.
 
+### Hyprland focus investigation on 2026-12-28
+
+On L5 with the same installed images, a cold CLI Open and a reopen both
+mapped a single workbench. The previous application kept focus. A separate
+GTK 3 window also failed to take focus. The login manager reported an active
+unlocked session, but `hyprctl -j locked` returned true. The focused monitor
+reported DPMS off and LOCK. Hyprland [refuses ordinary keyboard focus during
+a session lock](https://github.com/hyprwm/Hyprland/blob/11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947/src/desktop/state/FocusState.cpp#L102-L119).
+The earlier runs did not sample that state, so their cause is unconfirmed.
+
+The [Hyprland check](../../../tests/linux/README.md#hyprland-focus) now
+blocks before Open in that state. It rechecks during observation and compares
+the active address to the replacement window, its PID to the installed shell
+and status to the actual window. The locked preflight blocked on L5. Local
+fixtures covered missing lock evidence, sleep, relock, stale and duplicate
+windows, focus failure and a successful sequence. No compositor settings or
+application focus policy changed. An unlocked run and a launcher gesture
+are still required.
+
 ### Outstanding evidence
 
 A greeter cannot establish desktop acceptance. Resume the second Plasma, GNOME

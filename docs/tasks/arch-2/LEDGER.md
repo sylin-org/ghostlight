@@ -8,7 +8,8 @@ Started 2026-12-28 at 1b8f249a under accepted ADR-0211. Read [BOOTSTRAP](BOOTSTR
 The source changes for all 19 findings are in place. Acceptance is open. See
 [the finding review](#finding-review) for the checks behind each row and
 [the integrated run](LINUX.md#integrated-run-of-2026-12-28) before a new deployment.
-Recheck Hyprland focus with a local launcher and user input. Continue A through E
+After unlock, run the [L5 focus check](../../../tests/linux/README.md#hyprland-focus)
+and compare a local launcher gesture. Continue A through E
 with signed-in Plasma 6.6, GNOME and X11 sessions and the installed candidate
 extension. B and C require a normally launched connected browser, a human lending
 a test tab and an attended credential decision. Preserve existing release channels.
@@ -61,7 +62,7 @@ when superseding a result. Track individual journeys within a row.
 | L2 | Alpine Plasma 6.6 | A B C D E, musl | Preview and musl processes passed. Greeter only. |
 | L3 | Bluefin GNOME 51 | A B C D E, host deployment | Preview and GNU processes passed. Greeter only. |
 | L4 | Void Xfce 4.20 | A B C D E, X11 | Preview and GNU processes passed. Missing WebKitGTK and user X11 session. |
-| L5 | Omarchy Hyprland | A B C, recovery | A single window and recovery passed. Focus failed. B and C blocked. |
+| L5 | Omarchy Hyprland | A B C, recovery | A single window and recovery passed. Focus failed previously. [Retest blocked by lock](LINUX.md#hyprland-focus-investigation-on-2026-12-28). B and C blocked. |
 | L6 | Debian labwc | A B C, recovery | A focus and no-tray recovery passed. B and C blocked. |
 | L7 | Pop!_OS COSMIC | Prerequisites and available journeys | Preview and GNU processes passed. No graphical login. |
 | L8a | Guix System | Loader and native registration, applicable journeys | Selector refused unknown runtime. No deployment. |
@@ -146,6 +147,12 @@ formatting, clippy with warnings denied and connector guards passed.
 changes together. They share the guarded dispatch signature, session transitions,
 worker fixtures and generated bundle. The P1 ownership proof preceded P2 and P3.
 P3 handler, P5 session and P12 peer checks preceded P6 worker integration.
+
+2026-12-28. Integration, P12, GI-15, baseline d63b261a. L5 repeated the
+focus symptom in both Ghostlight and a GTK control. The compositor confirmed
+a lock. Added and exercised the preflight and tested the focus verdict with
+fixtures. See [L5](LINUX.md#hyprland-focus-investigation-on-2026-12-28).
+Staged the matching unpacked worker on L1. Awaiting a browser connection.
 
 ## Finding review
 
