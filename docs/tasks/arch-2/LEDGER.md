@@ -27,12 +27,14 @@ through CLI and MCP. Continue attended approvals and multi-tab checks. Keep
 negotiated popup checks separate from this published pairing.
 L5 passed unlocked focus twice and the launcher check. L4 passed native
 X11 focus and tray checks. Investigate the first L5 burst stuck on
-Starting and retained WebKit children on L4, L5 and L7. The owner
+Starting and retained WebKit children on L4, L5, L7 and L8a. The owner
 accepted L6 as working after recurring freezes. Leave it out of further
 testing. Its temporary helper directory still needs cleanup when stable.
-Next is L8a for Sway. Continue A through E with the signed-in desktop
-sessions and normally launched browsers. The unpacked candidate
-remains staged on L8a.
+[L8a](LINUX.md#guix-sway-store-acceptance-on-2026-12-28) passed Sway
+focus and Store recovery with Chromium on XWayland. Investigate the
+blank cross-origin frame, settlement, Swaybar and native Wayland startup.
+The popup missed the prompt. The desktop one-time decision was automated.
+Continue A through E with signed-in desktops and normally launched browsers.
 Status must show an actual browser connection before recovery. B and C
 require a human lending a test tab and an attended credential decision.
 Use a separate designated release installation for E.
@@ -88,7 +90,7 @@ when superseding a result. Track individual journeys within a row.
 | L5 | Omarchy Hyprland | A B C, recovery | [Unlocked retest with Store 3.0.0 on Chrome 159](LINUX.md#omarchy-unlocked-retest-on-2026-12-28) passed focus, launcher, recovery, all tools, handoff and desktop assent. Popup missed the prompt. Rendering and WebKit lifetime need follow-up. B and C partial. |
 | L6 | Debian labwc | A B C, recovery | Owner accepted as working. [Store 3.0.0 on Chromium 156](LINUX.md#debian-labwc-store-acceptance-on-2026-12-28) passed recovery, rapid reopen with visible content, all tools, settlement and toolbar handoffs. B and C partial. |
 | L7 | Pop!_OS COSMIC | Prerequisites and available journeys | [COSMIC and Store 3.0.0 on Chromium 159](LINUX.md#pop_os-cosmic-store-acceptance-on-2026-12-28) passed focus, tray, recovery, all tools, settlement, handoffs and desktop assent. Popup missed the prompt. B and C partial. |
-| L8a | Guix System Sway | Loader and native registration, applicable journeys | Host-specific loader and runpath. Installed MCP passed. Needs login. |
+| L8a | Guix System Sway 1.11 | Loader and native registration, applicable journeys | [Store 3.0.0 on Guix Chromium 140](LINUX.md#guix-sway-store-acceptance-on-2026-12-28) passed recovery, handoffs, focus and automated desktop approval. Full live, settlement and tray checks remain open. |
 | L8b | NixOS | Loader and native registration, applicable journeys | GNU loader stub refused. No desktop installed. |
 | L9 | Ubuntu and Debian | F, separate no-display records | F passed on both host and integrated builds. |
 | L10 | Debian i686 | F, unsupported selector only | Refused before transfer |
@@ -302,6 +304,14 @@ During the system update, refreshed the idle shell for WebKitGTK 2.52.6
 and verified the workbench. One icon remained visible. Check stale tray
 registrations and retest after a fresh login to the updated COSMIC session.
 
+2026-12-28. [L8a installed run](LINUX.md#guix-sway-store-acceptance-on-2026-12-28)
+on 388618e0 with the Guix-adjusted 83004966 images. Confirmed Sway
+activation, eight Opens, exported tray actions, Store origin, recovery,
+CLI and MCP lends, isolation, partial keys, kept tabs and runtime controls.
+All 23 tools succeeded across separate runs. The cross-origin case failed
+twice. Chromium used XWayland. The owner started the session. Desktop
+control exercised Allow once with inert inputs and no submission.
+
 ## Finding review
 
 These rows describe the evidence of this run. Each package retains its full
@@ -324,10 +334,10 @@ acceptance checklist. An unchecked combined criterion still lacks some proof.
 | GI-13, P10 | Typed roots, fallback and tile validation feed resolution. Roster, writer, guide and image checks passed without fixture churn. | L1, L2 and L3 Codex discovery and path and tile mutations passed. Other roster fields, clients and native OS reload checks remain open. |
 | GI-14, P11 | Attempt-specific staging with conservative cleanup. Failed and overlapping stages exercised. Fixed-installation journeys on GNU and musl retained the waiting child and verified replacement with an active MCP client. | Windows detached child and a controlled installed release upgrade with a connected browser. |
 | GI-15, P12 | [Target matrix](../../1.0/ACCEPTANCE.md#target-matrix), launcher tests and native Windows, GNU and musl builds. Unknown libc and i686 refused. | Release-runner evidence remains distinct. No Mac distribution claim. |
-| GI-16, P12 | Generated approval choices, strict TypeScript frame checks and serialized Rust, worker and relay-opening tests passed. [Mixed peer results](PAIRS.md) cover the published worker and candidate archive. | L1 through L7 passed installed recovery with the published 3.0.0 worker and dev service. Reverse pairing and negotiated popup reload remain open. |
-| GI-17, P6 | A blocked line no longer starves a healthy one. Tests cover publication retry, generation replacement, stale prompts, failed save and lost replies. A send alone cannot report success. | L1, L3, L4, L5 and L7 published popups missed the visible workbench prompt. Compare negotiated peers through reconnect. |
+| GI-16, P12 | Generated approval choices, strict TypeScript frame checks and serialized Rust, worker and relay-opening tests passed. [Mixed peer results](PAIRS.md) cover the published worker and candidate archive. | L1 through L7 and L8a passed installed recovery with the published 3.0.0 worker and dev service. Reverse pairing and negotiated popup reload remain open. |
+| GI-17, P6 | A blocked line no longer starves a healthy one. Tests cover publication retry, generation replacement, stale prompts, failed save and lost replies. A send alone cannot report success. | L1, L3, L4, L5, L7 and L8a published popups missed the visible workbench prompt. Compare negotiated peers through reconnect. |
 | GI-18, P4 | Key sequences settle each stroke and recheck the binding. Prefix tests cover a middle navigation, interlock and an uncertain last receipt. Counts and repeat safety survive failure. | Target document replacement, denied landing and cancellation after two strokes passed. L3 stopped at a real second-stroke navigation. Real cancellation remains open. |
-| GI-19, P13 | Service assembly owns the observer. The concurrent Hold and End test, no-op intents, late attach, reconnect and writer veto passed with existing wire names. | L4, L5 and L7 verified desktop Pause and Resume and popup End and Start against a live browser. The final dispatch race remains open. |
+| GI-19, P13 | Service assembly owns the observer. The concurrent Hold and End test, no-op intents, late attach, reconnect and writer veto passed with existing wire names. | L4, L5, L7 and L8a verified desktop Pause and Resume and popup End and Start against a live browser. The final dispatch race remains open. |
 
 Windows fmt, clippy, workspace tests, JS syntax, page-runtime, workbench, launcher,
 budget, connector and freeze checks passed. The extension suite passed 541 cases

@@ -856,10 +856,83 @@ CLI or MCP clients remained. Stopped the temporary pointer and removed
 test helpers, downloads and captures. Preserved the test tabs. No
 desktop logout, live Store migration or final dispatch race was tested.
 
+### Guix Sway Store acceptance on 2026-12-28
+
+L8a ran the Guix-adjusted 83004966 GNU images with 388618e0 tests. The
+greeter showed only a cursor. The owner signed in on a local console and
+started Sway 1.11 with a session bus. Sway inherited an incompatible
+i3 tiling drag directive. Validated a separate Sway config for next login.
+Left i3 unchanged. The greeter itself remains unverified.
+
+- Ghostlight used native Wayland. The Applications entry opened a focused
+  setup window. CLI Open restored visibility and focus from the scratchpad.
+  Close returned to the tray. Eight simultaneous Opens produced one
+  responsive window. Ten WebKit network processes remained after close.
+- Swaybar displayed two placeholder icons. Neither opened a menu.
+  The watcher listed one Ghostlight registration. Invoking Open and Quit
+  on the exported D-Bus menu worked. With no clients, Quit removed the
+  service, shell, tray registration and WebKit children.
+- The user profile already had Guix ungoogled-chromium 140.0.7339.207-1.
+  The listing disabled Add. Installed the signed 3.0.0 package from the
+  Store update endpoint through Chromium's confirmation dialog. Restored
+  the extension MIME setting to Default. The installed scripts matched
+  v3.0.0. Only the manifest and four icons differed. Removed the unused
+  d63b261a staging directory after verifying all 44 files.
+- Native Wayland Chromium opened once and then crashed on startup, even
+  with the MIME setting restored. The per-user Applications entry now
+  launches the Guix profile binary through XWayland. It reopened the
+  same profile and connected the Store origin.
+- All four installed recovery phases passed with the same browser
+  process. The initialized MCP stream survived service loss. The POST
+  ran once. Chromium later displayed an error page on the recovery tab.
+- Two unmodified live runs passed six checks and stopped at the same
+  cross-origin child. The parent was readable and the child was blank.
+  An independent loopback page displayed a child across the same origins.
+  In a diagnostic run the child request reached the fixture but an
+  explicit wait still failed. A separate run of the remaining checks
+  passed keyboard and drag, attachment bytes, dialogs, diagnostics,
+  zoom, scrolling, recording, history and the framed demo form with
+  captures. These runs do not constitute a full live pass.
+- Settlement stopped twice at screenshot with `tab_not_showing`.
+  With a visible fixture the first mode passed its effects checks,
+  then the second mode timed out during fill. A final run with the
+  other windows on a separate workspace timed out on the first fill.
+  Both timeouts reported unknown effect. No settlement pass.
+- Lent separate loopback tabs to the CLI and to Guix handoff among
+  three recipients. Verified the group, CLI read and focus, empty
+  sibling listing, 15 distinct handles in the truncated MCP digest,
+  implicit read through control 19 and expiry of a second wait. A flow
+  marked B alone across two workspaces. An implicit read outside it
+  reported ambiguity. The script result appeared in both output forms.
+  Across the live runs and this flow all 23 tools succeeded at least once.
+- Navigation on stroke two left two completed, one remaining and none
+  uncertain. The stale target had partial effect and unsafe retry. The
+  landing received zero keys. Close all kept both tabs with no effect.
+- Desktop Pause blocked the CLI read with `runtime_hold`. Resume restored
+  it. The published popup showed Ready during the desktop prompt. It
+  earlier named the disconnected recovery client as browsing. Missing
+  acknowledgement, cancellation, expiry and desktop Deny left both
+  fields untouched. Desktop automation selected Allow once for the
+  loopback fixture. Both dummy values matched with 17 and 15 input
+  events and no submission. This did not test human assent.
+- Popup End session blocked the CLI read with `session_ended`. Start
+  a new session restored Ready. No input or script marker appeared in
+  the audit. No separate diagnostics were available.
+
+Doctor reported Ready with four current registrations. Verified the
+original three installed hashes and unchanged browser process since
+the XWayland launcher check. One service, one tray shell, seven WebKit
+network processes and one browser connection remained. No command-line
+or MCP clients remained connected. Removed the test helpers and temporary
+downloads. Preserved the test tabs. Session exit, Store migration and
+the final dispatch race remain open.
+
 ### Outstanding evidence
 
 Resume A on signed-in and awake desktops. Check L5 rendering, WebKit
-lifetime on L4, L5 and L7, the L7 tray watcher, session exit and Sway.
+lifetime on L4, L5, L7 and L8a, the L7 tray watcher and session exit.
+L8a needs native browser startup, cross-origin frames, settlement and
+Swaybar interaction retested.
 L2 still needs attended checks. Confirm a connected browser
 before recovery, lending or inert credential decisions. B and C remain
 open. D needs live discovery, client removal and the remaining desktop
