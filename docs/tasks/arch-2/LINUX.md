@@ -75,8 +75,8 @@ Use Windows native journeys too. A Linux pass cannot close Windows or physical M
 
 ## Evidence and recovery
 
-- On KWin use `python3 tests/linux/installed/desktop-check.py` when `qdbus6` and the
-  user journal are available. On other systems observe actual windows and focus with
+- On KWin use `python3 tests/linux/installed/desktop-check.py` with `qdbus6` and either
+  the user journal or the KWin session log. On other systems observe actual windows and focus with
   compositor facilities, X11 window state or an attended desktop check. Record the method
   and any hidden-window limitation. A PID, HTTP response or script exit alone proves
   neither visibility nor focus. Use condition-based waits for new checks.
@@ -336,11 +336,37 @@ L5 still returned locked with the monitor asleep. The installed check
 blocked before Open. Do not attribute the original Hyprland result to the
 L6 defect. Compare an unlocked run with a local Applications launch.
 
+### Alpine Plasma retest on 2026-12-28
+
+L2, Alpine 3.24.4 x86_64 musl, Plasma and KWin 6.6.6 Wayland, WebKitGTK
+2.48.7 and native Chromium 158.0.8127.107. All installed hashes match the
+[fleet development build](#fleet-deployment-on-2026-12-28) at 83004966.
+The service initially reported no display. CLI Open from the signed-in
+desktop session brought up the workbench without reinstalling or manually
+restarting the service.
+
+- A. Alpine has no user journal. Used the [KWin session log option](../../../tests/linux/README.md#running)
+  to read fresh tagged compositor replies. Two runs passed all five phases.
+  In the final run, eight Opens settled on the same active, unminimized
+  installed window across ten samples. Service loss with the window closed
+  recovered to one tray shell and one service without opening a window.
+- Tray Open focused the workbench. After close, tray Quit stopped both
+  processes and neither respawned during three seconds of observation.
+  Launching the installed Applications entry via GIO focused the workbench.
+  Close returned to the tray. Both running images matched the installed
+  files. No desktop logout was performed.
+- D. Plasma found the standard command and packaged browser. All four native
+  registrations were current. Install preview proposed no client changes.
+  Codex read the enabled stdio edge with its sole mcp argument. Verified 43
+  packaged files and the unpacked development manifest with its key. The
+  Chromium registration allows that origin. Doctor still reported no live
+  connection. This run did not exercise the browser.
+
 ### Outstanding evidence
 
 Resume A on signed-in and awake desktops. Check L6 content visually,
-L5 focus, the second Plasma, GNOME, X11, COSMIC and Sway. L4 still needs
-WebKitGTK 4.1. L2, L4 and L7 need a native browser. L1 still had a running
+L5 focus, GNOME, X11, COSMIC and Sway. L2 still needs browser acceptance. L4 still needs
+WebKitGTK 4.1. L4 and L7 need a native browser. L1 still had a running
 Chromium process started with a stale unpacked path. Have the user exit it
 and launch the packaged browser normally. Confirm a connected browser
 before recovery, lending or inert credential decisions. B and C remain

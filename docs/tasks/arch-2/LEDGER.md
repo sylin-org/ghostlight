@@ -11,6 +11,8 @@ The source changes for all 19 findings are in place. Acceptance is open. See
 hashes. All eight Linux desktops now use development builds. Staging
 directories are gone. Copy the current test helpers again before use.
 
+Continue one desktop at a time, starting with [L2](LINUX.md#alpine-plasma-retest-on-2026-12-28).
+Wait for a user-launched Chromium connection before installed recovery.
 Run the [L5 focus check](../../../tests/linux/README.md#hyprland-focus)
 when the compositor reports unlocked and awake. Compare a local launcher
 gesture. Inspect L6 rendering after rapid reopen. Continue A through E with the signed-in
@@ -65,7 +67,7 @@ when superseding a result. Track individual journeys within a row.
 | ID | Planned coverage | Required evidence | State |
 | --- | --- | --- | --- |
 | L1 | CachyOS Plasma 6.8 | A B C D E | KWin retest passed. D Codex discovery passed. Stale browser process, no connection. |
-| L2 | Alpine Plasma 6.6 | A B C D E, musl | Installed musl MCP passed. Needs login and native browser. |
+| L2 | Alpine Plasma 6.6 | A B C D E, musl | [KWin, tray and Applications passed](LINUX.md#alpine-plasma-retest-on-2026-12-28). Codex and native Chromium detected. Awaiting browser connection. |
 | L3 | Bluefin GNOME 51 | A B C D E, host deployment | Installed MCP, D repair and Codex discovery passed. Needs login. |
 | L4 | Void Xfce 4.20 | A B C D E, X11 | Installed MCP passed. Needs WebKitGTK 4.1, browser and user X11 session. |
 | L5 | Omarchy Hyprland | A B C, recovery | Single window and recovery passed earlier. [Retest blocked by lock](LINUX.md#window-retest-on-2026-12-28). No browser connection. |
@@ -202,6 +204,12 @@ and consumer discovery. No active browser connection on any system.
 Extended the lifecycle test for focus loss and close within the launch
 interval. Workspace fmt, clippy, test budget and Windows and GNU desktop
 tests passed. The L6 fix still needs an unlocked L5 comparison.
+
+2026-12-28. Integration, P9 and P12, baseline 83004966. L2 lacks a user
+journal. Added an opt-in KWin session log path with tagged replies and
+condition-based observations. [Alpine results](LINUX.md#alpine-plasma-retest-on-2026-12-28)
+cover two window runs, tray, Applications, service recovery and Codex
+registration. Browser recovery, attended B and C and logout remain open.
 
 ## Finding review
 
