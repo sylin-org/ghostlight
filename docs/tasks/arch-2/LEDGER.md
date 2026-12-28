@@ -131,6 +131,12 @@ workbench with and without a browser and Hold/End before and after dispatch.
 The same observer feeds the existing attach/reconnect path. Physical toolbar
 validation still depends on a connected installed browser.
 
+2026-12-28. P12 GI-11. Twice the edge wake test observed the new stream
+before its reader recorded the held hello. Wait for receipt before comparing
+bytes. The separate one-second wake bound is unchanged. The Windows workspace
+then passed 477 tests, two ignored, including all 20 edge tests. Workspace
+formatting, clippy with warnings denied and connector guards passed.
+
 ## Integration and close
 
 - [ ] Reconcile every linked GI checklist with implementation and evidence. List any

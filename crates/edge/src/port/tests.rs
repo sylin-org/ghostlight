@@ -630,6 +630,9 @@ fn a_wake_makes_the_browser_edge_look_at_once() {
         woken.elapsed() < Duration::from_secs(1),
         "the edge connected without waiting for its next scheduled attempt"
     );
+    // The fake publishes its browser stream before the reader records the held hello.
+    // Keep the wake deadline above independent from scheduling that reader.
+    harness.wait(|| !harness.fake.received(0).is_empty());
     assert_eq!(harness.fake.received(0), [b"hello".to_vec()]);
 
     harness.fake.go_down();
