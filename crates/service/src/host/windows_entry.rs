@@ -93,22 +93,20 @@ pub fn plan(layout: &Layout, version: &str) -> io::Result<WindowsEntryChange> {
     let mut change = WindowsEntryChange::default();
     if let Some(shortcut) = shortcut_path() {
         let target = shortcut_target(layout);
-        let list = ghostlight_win_peer::item_id_list(&target)?;
-        let bytes = shortcut_bytes(&list, &target, layout.home());
-        change.shortcut = fs::read(&shortcut).ok().as_deref() != Some(bytes.as_slice());
+        change.shortcut = match optional(fs::read(&shortcut))? {
+            Some(existing) if target.try_exists()? => {
+                let list = ghostlight_win_peer::item_id_list(&target)?;
+                existing != shortcut_bytes(&list, &target, layout.home())
+            }
+            _ => true,
+        };
     }
     let uninstall = uninstall_command(&executable);
-    let current = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(UNINSTALL_KEY, KEY_READ);
-    let recorded: Option<String> = current
-        .as_ref()
-        .ok()
-        .and_then(|key| key.get_value(value::UNINSTALL_STRING).ok());
+    let recorded = CurrentUserKey.value(value::UNINSTALL_STRING)?;
     change.other_removed = recorded
         .as_ref()
         .is_some_and(|recorded| *recorded != uninstall);
-    let version_recorded: Option<String> = current
-        .ok()
-        .and_then(|key| key.get_value(value::DISPLAY_VERSION).ok());
+    let version_recorded = CurrentUserKey.value(value::DISPLAY_VERSION)?;
     change.uninstall_key =
         change.other_removed || recorded.is_none() || version_recorded.as_deref() != Some(version);
     Ok(change)
@@ -205,13 +203,19 @@ fn settle_shortcut(layout: &Layout, path: Option<&Path>, apply: bool) -> EntryFa
 
 /// The Uninstall key is removed when its command or its location points into the home.
 fn settle_key(layout: &Layout, key: &dyn UninstallKey, apply: bool) -> EntryFate {
-    if !key.exists() {
-        return EntryFate::Absent;
+    match key.exists() {
+        Ok(false) => return EntryFate::Absent,
+        Err(error) => return EntryFate::Failed(error.to_string()),
+        Ok(true) => {}
     }
-    let own = [value::UNINSTALL_STRING, value::INSTALL_LOCATION]
-        .into_iter()
-        .filter_map(|name| key.value(name))
-        .any(|recorded| is_inside(&recorded, layout.home()));
+    let mut own = false;
+    for name in [value::UNINSTALL_STRING, value::INSTALL_LOCATION] {
+        match key.value(name) {
+            Ok(Some(recorded)) => own |= is_inside(&recorded, layout.home()),
+            Ok(None) => {}
+            Err(error) => return EntryFate::Failed(error.to_string()),
+        }
+    }
     if !own {
         return EntryFate::Kept;
     }
@@ -227,11 +231,21 @@ fn settle_key(layout: &Layout, key: &dyn UninstallKey, apply: bool) -> EntryFate
 /// The per-user Uninstall key, behind a seam so a test needs no registry.
 trait UninstallKey {
     /// Whether the key exists.
-    fn exists(&self) -> bool;
+    fn exists(&self) -> io::Result<bool>;
     /// The string value `name`, when the key holds one.
-    fn value(&self, name: &str) -> Option<String>;
+    fn value(&self, name: &str) -> io::Result<Option<String>>;
     /// Delete the key with everything below it. A key that is already gone is not an error.
     fn delete(&self) -> io::Result<()>;
+}
+
+/// Only an absent file, key or value means missing. Access and decoding
+/// errors leave the registration alone and are reported to the caller.
+fn optional<T>(value: io::Result<T>) -> io::Result<Option<T>> {
+    match value {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// The Uninstall key of the current user.
@@ -244,12 +258,12 @@ impl CurrentUserKey {
 }
 
 impl UninstallKey for CurrentUserKey {
-    fn exists(&self) -> bool {
-        Self::open().is_ok()
+    fn exists(&self) -> io::Result<bool> {
+        optional(Self::open()).map(|key| key.is_some())
     }
 
-    fn value(&self, name: &str) -> Option<String> {
-        Self::open().ok()?.get_value(name).ok()
+    fn value(&self, name: &str) -> io::Result<Option<String>> {
+        optional(Self::open().and_then(|key| key.get_value(name)))
     }
 
     fn delete(&self) -> io::Result<()> {
@@ -728,17 +742,17 @@ mod tests {
     }
 
     impl UninstallKey for FakeKey {
-        fn exists(&self) -> bool {
-            self.values.borrow().is_some()
+        fn exists(&self) -> io::Result<bool> {
+            Ok(self.values.borrow().is_some())
         }
 
-        fn value(&self, name: &str) -> Option<String> {
-            self.values
-                .borrow()
-                .as_ref()?
-                .iter()
-                .find(|(recorded, _)| *recorded == name)
-                .map(|(_, text)| text.clone())
+        fn value(&self, name: &str) -> io::Result<Option<String>> {
+            Ok(self.values.borrow().as_ref().and_then(|entries| {
+                entries
+                    .iter()
+                    .find(|(recorded, _)| *recorded == name)
+                    .map(|(_, text)| text.clone())
+            }))
         }
 
         fn delete(&self) -> io::Result<()> {
@@ -766,6 +780,11 @@ mod tests {
     /// and a path lies inside a directory by whole components, without regard to case.
     #[test]
     fn uninstall_removes_only_this_homes_shortcut_and_key() {
+        assert!(super::optional::<()>(Err(io::ErrorKind::PermissionDenied.into())).is_err());
+        assert_eq!(
+            super::optional::<()>(Err(io::ErrorKind::NotFound.into())).unwrap(),
+            None
+        );
         {
             let target =
                 Path::new("C:\\Users\\Zoe \u{e9}\\.ghostlight\\bin\\ghostlight-service.exe");
@@ -872,12 +891,15 @@ mod tests {
             let planned = settle(&layout, Some(&shortcut), &key, false);
             assert_eq!(planned.shortcut, EntryFate::Removed);
             assert_eq!(planned.uninstall_key, EntryFate::Removed);
-            assert!(shortcut.is_file() && key.exists(), "a plan changes nothing");
+            assert!(
+                shortcut.is_file() && key.exists().unwrap(),
+                "a plan changes nothing"
+            );
 
             let removed = settle(&layout, Some(&shortcut), &key, true);
             assert_eq!(removed.shortcut, EntryFate::Removed);
             assert_eq!(removed.uninstall_key, EntryFate::Removed);
-            assert!(!shortcut.exists() && !key.exists());
+            assert!(!shortcut.exists() && !key.exists().unwrap());
 
             let again = settle(&layout, Some(&shortcut), &key, true);
             assert_eq!(again.shortcut, EntryFate::Absent);
@@ -946,7 +968,7 @@ mod tests {
             assert_eq!(removal.shortcut, EntryFate::Kept);
             assert_eq!(removal.uninstall_key, EntryFate::Kept);
             assert_eq!(fs::read(&shortcut).unwrap(), before);
-            assert!(key.exists());
+            assert!(key.exists().unwrap());
             fs::write(&shortcut, b"garbage").unwrap();
             assert_eq!(
                 settle_shortcut(&layout, Some(&shortcut), true),
@@ -964,7 +986,7 @@ mod tests {
             let location = layout.bin().to_string_lossy().into_owned();
             let key = FakeKey::with(&[(value::INSTALL_LOCATION, &location)]);
             assert_eq!(settle_key(&layout, &key, true), EntryFate::Removed);
-            assert!(!key.exists());
+            assert!(!key.exists().unwrap());
         }
     }
 }

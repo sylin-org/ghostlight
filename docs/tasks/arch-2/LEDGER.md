@@ -5,9 +5,10 @@
 Started 2026-12-28 at 1b8f249a under accepted ADR-0211. Read [BOOTSTRAP](BOOTSTRAP.md) and
 [ADR-0211](../../adr/0211-generic-invokers-specific-implementors.md) before starting.
 
-P1's broker contract passed. P2 and P3 can now use it. P12 transport and target
-checks are active. P6 needs P3, P5 and P12 proof before changing the package.
-No change to publication or support claims.
+P1 supplied the shared broker. P3, P5 and P12 supplied the handler, session and
+mixed-peer contracts for P6. Check the integrated worker and service together next.
+The host changes have GNU process proof. Installed, musl and physical desktop checks
+remain open. No change to publication.
 
 ## Package dependencies
 
@@ -20,16 +21,16 @@ two findings share a package.
 | Package | Work | Findings | Requires | State | Owner |
 | --- | --- | --- | --- | --- | --- |
 | [P1](P1.md) | Share one approval broker | GI-02 | - | Done | Approval |
-| [P2](P2.md) | Require assent for the live credential subject | GI-01 | P1 | Active | Approval |
-| [P3](P3.md) | Reserve permanent decisions once | GI-03 | P1 | Active | Approval |
-| [P4](P4.md) | Preserve progress in close and key sequences | GI-07 GI-18 | - | Active | Integration |
-| [P5](P5.md) | Own tab selection and wakeups in session | GI-05 GI-06 | - | Active | Integration |
-| [P6](P6.md) | Confirm handoff and popup outcomes | GI-04 GI-17 | P3 P5 P12 | Waiting | - |
+| [P2](P2.md) | Require assent for the live credential subject | GI-01 | P1 | Verifying | Approval |
+| [P3](P3.md) | Reserve permanent decisions once | GI-03 | P1 | Verifying | Approval |
+| [P4](P4.md) | Preserve progress in close and key sequences | GI-07 GI-18 | - | Verifying | Integration |
+| [P5](P5.md) | Own tab selection and wakeups in session | GI-05 GI-06 | - | Verifying | Integration |
+| [P6](P6.md) | Confirm handoff and popup outcomes | GI-04 GI-17 | P3 P5 P12 | Active | Transport |
 | [P7](P7.md) | Keep typed results through rendering | GI-08 GI-09 | - | Active | Integration |
 | [P8](P8.md) | Pilot common tabs input constraints | GI-10 | - | Active | Transport |
-| [P9](P9.md) | Reconcile registration resources by intent | GI-12 | - | Active | Host |
-| [P10](P10.md) | Make roster data effective | GI-13 | P9 | Waiting | - |
-| [P11](P11.md) | Protect detached update attempts | GI-14 | - | Active | Host |
+| [P9](P9.md) | Reconcile registration resources by intent | GI-12 | - | Verifying | Host |
+| [P10](P10.md) | Make roster data effective | GI-13 | P9 | Verifying | Host |
+| [P11](P11.md) | Protect detached update attempts | GI-14 | - | Verifying | Host |
 | [P12](P12.md) | Prove target, writer and wire contracts | GI-11 GI-15 GI-16 | - | Active | Transport and integration |
 | [P13](P13.md) | Bind control observation in assembly | GI-19 | - | Active | Integration |
 
@@ -60,7 +61,7 @@ when superseding a result. Track individual journeys within a row.
 | L7 | Pop!_OS COSMIC | Prerequisites and available journeys | Unrun |
 | L8a | Guix System | Loader and native registration, applicable journeys | Unrun |
 | L8b | NixOS | Loader and native registration, applicable journeys | Unrun |
-| L9 | Ubuntu and Debian | F, separate no-display records | Unrun |
+| L9 | Ubuntu and Debian | F, separate no-display records | Concurrent startup passed on each. Ask and idle pending. |
 | L10 | Debian i686 | F, unsupported selector only | Unrun |
 
 ## Execution log
@@ -77,6 +78,27 @@ Windows targeted service tests (verdict_ask and approval_broker) passed 2/2.
 P2 and P3 start from this contract. Integrated desktop B remains separate.
 
 2026-12-28. Owner accepted ADR-0211. Approval and transport start P1 and P12 in parallel. Integration owns the lab inventory, checks and commits.
+
+2026-12-28. P1 at 6c10d7ce passed fmt and workspace clippy. The isolated
+Windows service suite passed 401 tests with two ignored and one recovery timing
+failure under load. That recovery case passed on its own without a code change.
+
+2026-12-28. P9 GI-12, P10 GI-13, P11 GI-14 on 6c10d7ce. Inspection and repair
+now share registration decisions. The roster supplies validated roots, tiles and
+fallbacks. CLI and workbench use private attempts and startup reclaims only proven
+abandonment. Windows host, doctor, setup, deployment and image selection passed
+56 cases with one ignored. Writer, guide and icon checks required no fixture changes.
+Full native registration, real login, detached Windows and physical Mac evidence remain open.
+
+GNU host slice f886d2a6 (source tree) on L9, Debian 13 glibc 2.41 and Ubuntu
+24.04.5 glibc 2.39 over SSH without a display. The first Debian transfer omitted
+Cargo.toml, so the fixture could not construct a control opening. With the manifest,
+both passed startup-recovery, fixed-installation-journey and process-journey. Four
+clients converged on one service. The detached child preserved a waiting attempt,
+reclaimed completed staging and retained an MCP session across replacement.
+Temporary homes used simulated browser peers. No installed browser evidence.
+The transferred GNU archive SHA-256 was
+60b956e1858b5a4c9145d0c345e3338cf3ef3f5ef3077ff95dfa312939f588c6.
 
 2026-12-28. P12 GI-16. Baseline worker, relay openings and simulated peer pairs
 settled D7 before the P6 worker change. See [compatibility evidence](PAIRS.md).

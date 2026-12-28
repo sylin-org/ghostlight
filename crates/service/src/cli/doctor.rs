@@ -46,6 +46,8 @@ pub struct DoctorObservation {
     command_path: crate::host::command_path::CommandPathReport,
     user_assets: crate::host::user_assets::UserAssetReport,
     desktop: crate::host::desktop_entry::DesktopIntegrationReport,
+    login: crate::host::macos_entry::MacOsLaunchAgentReport,
+    windows: crate::host::reconcile::PendingWindowsEntries,
     harnesses: Vec<crate::host::HarnessSummary>,
     /// Every catalog agent and the icon the service's cache holds for it. Doctor reads the cache
     /// and looks at no app.
@@ -94,8 +96,8 @@ fn installed_binaries(layout: &Layout) -> Vec<(PathBuf, bool)> {
 
 /// Observe complete local system state for diagnostic reporting.
 pub fn observe_doctor() -> anyhow::Result<DoctorObservation> {
-    use crate::host::desktop_entry::DesktopIntegration;
     use crate::host::native_host::NativeHostRegistry;
+    use crate::host::reconcile::{PlatformIntent, Registrations};
     use crate::host::HarnessRegistry;
 
     let layout = Layout::current()?;
@@ -112,8 +114,16 @@ pub fn observe_doctor() -> anyhow::Result<DoctorObservation> {
     };
     let diagnostics = crate::audit::diagnostics::observe(layout.home());
     let strays = stray_processes(&layout, runtime.status.as_ref().map(|status| status.pid));
+    let platform = PlatformIntent::Inspect.run(&container::Residence::detect());
+    let installed = InstallRecord::read(&layout.install_record())?;
+    let version = installed
+        .as_ref()
+        .map_or(env!("CARGO_PKG_VERSION"), |record| {
+            record.service_version.as_str()
+        });
+    let windows = Registrations::discover().pending_windows_entries(&layout, version)?;
     Ok(DoctorObservation {
-        installed: InstallRecord::read(&layout.install_record())?,
+        installed,
         home: layout.home().to_path_buf(),
         // Same module as the install summary, so the two can never describe this machine
         // differently.
@@ -121,9 +131,11 @@ pub fn observe_doctor() -> anyhow::Result<DoctorObservation> {
         binaries,
         sibling_set_ready,
         native_host: NativeHostRegistry::discover().check()?,
-        command_path: crate::host::command_path::CommandPath::discover().check()?,
-        user_assets: crate::host::user_assets::UserAssets::discover().check()?,
-        desktop: DesktopIntegration::discover().check()?,
+        command_path: platform.command?.report,
+        user_assets: platform.assets?.report,
+        desktop: platform.desktop?.report,
+        login: platform.login?.report,
+        windows,
         harnesses: HarnessRegistry::discover().summaries(),
         icons: IconCache::open(layout.icons(), IconPlaces::system(), None).agents(),
         runtime,
@@ -202,6 +214,15 @@ pub fn run_doctor(fix: bool, json: bool) -> anyhow::Result<()> {
         );
     }
     print_desktop_integration_report(&observation.desktop);
+    if observation.login.plist.is_some() {
+        println!("{}", observation.login.detail);
+    }
+    for line in super::setup::pending_entry_lines(
+        &observation.windows,
+        &Layout::new(observation.home.clone()),
+    ) {
+        println!("{line}");
+    }
     for harness in &observation.harnesses {
         if harness.private_view {
             println!(
@@ -286,6 +307,8 @@ pub fn doctor_document(observation: &DoctorObservation) -> serde_json::Value {
         "command": observation.command_path,
         "documentation": observation.user_assets,
         "applications": observation.desktop,
+        "launch_agent": observation.login,
+        "windows_entries": observation.windows,
         "mcp_clients": observation.harnesses,
         "agent_icons": observation.icons.iter().map(icon_document).collect::<Vec<_>>(),
         "service": runtime_document(&observation.runtime),
@@ -385,6 +408,12 @@ mod tests {
                 desktop_entry: None,
                 icon: None,
             },
+            login: crate::host::macos_entry::MacOsLaunchAgentReport {
+                state: crate::host::macos_entry::MacOsLaunchAgentState::NotApplicable,
+                detail: String::new(),
+                plist: None,
+            },
+            windows: crate::host::reconcile::PendingWindowsEntries::default(),
             harnesses: Vec::new(),
             icons: Vec::new(),
             runtime: crate::cli::status::RuntimeObservation {
@@ -506,7 +535,18 @@ mod tests {
             use crate::host::container::AppContainer;
 
             let mut observed = observation(Vec::new());
+            observed.login.state = crate::host::macos_entry::MacOsLaunchAgentState::Updatable;
+            observed.login.plist = Some(PathBuf::from("Library/LaunchAgents/example.plist"));
+            observed
+                .windows
+                .kept_private
+                .push("Start-menu shortcut".to_owned());
             let open = doctor_document(&observed);
+            assert_eq!(open["launch_agent"]["state"], "updatable");
+            assert_eq!(
+                open["windows_entries"]["kept_private"][0],
+                "Start-menu shortcut"
+            );
             assert_eq!(open["browsers"][0]["state"], "needs_attention");
             assert!(
                 crate::cli::setup::browser_report_lines(&observed.native_host)[0]

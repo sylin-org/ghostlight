@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;
-use std::io;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -72,8 +72,11 @@ const SUMS_ASSET: &str = "SHA256SUMS";
 const COMPONENTS: [&str; 3] = ["ghostlight", "ghostlight-service", "ghostlight-desktop"];
 /// The staged service, among [`COMPONENTS`].
 const SERVICE_COMPONENT: &str = "ghostlight-service";
-/// The folder of the home a release is staged in, one subfolder per version.
-pub const STAGING_DIRECTORY: &str = "updates";
+/// Each attempt lives under the private update root, independently of its version.
+const STAGING_DIRECTORY: &str = "updates";
+const ATTEMPT_PREFIX: &str = "install-";
+const LEASE: &str = ".ghostlight-lease";
+const HANDOFF: &str = ".awaiting-installer";
 
 /// A stable release version, `major.minor.patch`.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -330,24 +333,67 @@ pub const fn this_target() -> Option<&'static str> {
         target_env = "musl"
     )) {
         Some("x86_64-unknown-linux-musl")
-    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+    } else if cfg!(all(
+        target_os = "linux",
+        target_arch = "x86_64",
+        target_env = "gnu"
+    )) {
         Some("x86_64-unknown-linux-gnu")
     } else {
         None
     }
 }
 
-/// A release staged in a folder of the home, ready for its own `deployment install`.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Staged {
-    /// The folder holding the three images.
-    pub directory: PathBuf,
-    /// The staged service.
-    pub service: PathBuf,
+/// The producer owns this lease until detached spawn. A handoff marker then protects
+/// the gap before the installer has opened the same lock on its own handle.
+#[derive(Debug)]
+struct Staged {
+    directory: PathBuf,
+    service: PathBuf,
+    _lease: fs::File,
+}
+
+impl Staged {
+    fn launch(self, spawn: impl FnOnce(&Path, &Path) -> io::Result<u32>) -> io::Result<u32> {
+        let marker = self.directory.join(HANDOFF);
+        fs::File::create_new(&marker)?.sync_all()?;
+        match spawn(&self.service, &self.directory) {
+            Ok(pid) => Ok(pid),
+            Err(error) => {
+                // Only a definitive spawn failure permits withdrawal by the producer.
+                let _ = fs::remove_file(marker);
+                Err(error)
+            }
+        }
+    }
+}
+
+/// Common command/window handoff. Eligibility remains with the caller, which
+/// knows whether it has evidence from each connected browser.
+pub fn install(
+    fetch: &dyn Fetch,
+    release: &Release,
+    layout: &super::layout::Layout,
+) -> Result<u32, UpdateError> {
+    let target = this_target().ok_or(UpdateError::NoImages)?;
+    let staged = stage(
+        fetch,
+        release,
+        target,
+        cfg!(windows),
+        &layout.home().join(STAGING_DIRECTORY),
+    )?;
+    Ok(staged.launch(|service, directory| {
+        ghostlight_relay::os::spawn_detached(
+            service,
+            &[OsStr::new("deployment"), OsStr::new("install")],
+            directory,
+        )
+    })?)
 }
 
 /// Download `release`'s checksum list and its three images for `target`, check each against the
-/// list, and write them into a fresh `staging/<version>` folder under the names the installer
+/// list, and write them into a fresh attempt folder under the names the installer
 /// reads. Nothing is written until every image matched.
 ///
 /// # Errors
@@ -355,7 +401,7 @@ pub struct Staged {
 /// [`UpdateError::NoImages`] when the release lacks one, [`UpdateError::Checksum`] for an image
 /// that does not match, the transport's failure, and [`UpdateError::Staging`] when the folder
 /// cannot be written.
-pub fn stage(
+fn stage(
     fetch: &dyn Fetch,
     release: &Release,
     target: &str,
@@ -374,33 +420,140 @@ pub fn stage(
         }
         images.push((component, bytes));
     }
-    let directory = staging.join(release.version.to_string());
-    match fs::remove_dir_all(&directory) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
-        _ => {}
+    ghostlight_relay::private::create_dir_all(staging)?;
+    if !staging.symlink_metadata()?.is_dir() {
+        return Err(io::Error::other("The update directory must be a real directory").into());
     }
-    fs::create_dir_all(&directory)?;
+    recover_attempts(staging, windows);
+    let name = format!("{ATTEMPT_PREFIX}{}", uuid::Uuid::new_v4().simple());
+    let directory = staging.join(&name);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new()
+            .mode(ghostlight_relay::private::DIRECTORY_MODE)
+            .create(&directory)?;
+    }
+    #[cfg(not(unix))]
+    fs::create_dir(&directory)?;
+    let mut lease = fs::File::create_new(directory.join(LEASE))?;
+    lease.lock()?;
+    lease.write_all(name.as_bytes())?;
+    lease.sync_all()?;
     for (component, bytes) in &images {
         let path = directory.join(program_file_name(component, windows));
-        fs::write(&path, bytes)?;
+        let mut file = super::files::create_private(&path)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
         executable(&path)?;
     }
-    prune_stale_staging(staging, &directory);
     Ok(Staged {
         service: directory.join(program_file_name(SERVICE_COMPONENT, windows)),
         directory,
+        _lease: lease,
     })
 }
 
-/// Remove older staged version directories so `~/.ghostlight/updates` retains only the current one.
-fn prune_stale_staging(staging: &Path, keep: &Path) {
+/// Match only our own immediate staging children and never traverse a link.
+fn attempt_name(directory: &Path) -> Option<&str> {
+    let name = directory.file_name()?.to_str()?;
+    let token = name.strip_prefix(ATTEMPT_PREFIX)?;
+    (token.len() == 32 && token.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(name)
+}
+
+fn open_lease(directory: &Path) -> io::Result<fs::File> {
+    let path = directory.join(LEASE);
+    if !directory.symlink_metadata()?.is_dir() || !path.symlink_metadata()?.is_file() {
+        return Err(io::Error::other("Unexpected update attempt location"));
+    }
+    fs::OpenOptions::new().read(true).write(true).open(path)
+}
+
+fn owned_lease(directory: &Path, lease: &fs::File) -> io::Result<bool> {
+    let Some(name) = attempt_name(directory) else {
+        return Ok(false);
+    };
+    let mut owner = String::new();
+    lease
+        .take(name.len() as u64 + 1)
+        .read_to_string(&mut owner)?;
+    Ok(owner == name)
+}
+
+/// Claim custody before reading any siblings or acquiring the installation lock.
+/// An unconfirmed handoff stays untouched, even across parent death. A completed
+/// or crashed installer releases its OS lock and can be collected next time.
+pub(super) fn claim_attempt(home: &Path, directory: &Path) -> io::Result<Option<fs::File>> {
+    if attempt_name(directory).is_none() {
+        return Ok(None);
+    }
+    let Some(parent) = directory.parent() else {
+        return Ok(None);
+    };
+    let staging = home.join(STAGING_DIRECTORY);
+    if !staging.try_exists()? || fs::canonicalize(parent)? != fs::canonicalize(&staging)? {
+        return Ok(None);
+    }
+    let lease = open_lease(directory)?;
+    lease.lock()?;
+    if !owned_lease(directory, &lease)? {
+        return Err(io::Error::other("Unrecognized update attempt"));
+    }
+    fs::remove_file(directory.join(HANDOFF))?;
+    Ok(Some(lease))
+}
+
+/// Local-only cleanup on service admission. Never fetch or probe for releases.
+pub(crate) fn recover(home: &Path) {
+    let staging = home.join(STAGING_DIRECTORY);
+    if staging.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+        recover_attempts(&staging, cfg!(windows));
+    }
+}
+
+/// Only a positively identified, unlocked attempt with no outstanding handoff
+/// can be reclaimed. Never recursively remove another application's directory.
+fn recover_attempts(staging: &Path, windows: bool) {
     let Ok(entries) = fs::read_dir(staging) else {
         return;
     };
     for entry in entries.flatten() {
-        let path = entry.path();
-        if path != keep && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            let _ = fs::remove_dir_all(path);
+        let directory = entry.path();
+        if attempt_name(&directory).is_none() {
+            continue;
+        }
+        let Ok(lease) = open_lease(&directory) else {
+            continue;
+        };
+        if lease.try_lock().is_err() || !owned_lease(&directory, &lease).unwrap_or(false) {
+            continue;
+        }
+        let Ok(mut files) = fs::read_dir(&directory) else {
+            continue;
+        };
+        // The handoff marker and every unknown entry forbid removal. Also
+        // reject links, nested directories, and failed inspections.
+        let images: Vec<_> = COMPONENTS
+            .iter()
+            .map(|name| directory.join(program_file_name(name, windows)))
+            .collect();
+        let marker = directory.join(LEASE);
+        if !files.all(|file| {
+            file.is_ok_and(|f| {
+                f.file_type().is_ok_and(|kind| kind.is_file())
+                    && (f.path() == marker || images.contains(&f.path()))
+            })
+        }) {
+            continue;
+        }
+        if images.iter().all(|image| match fs::remove_file(image) {
+            Ok(()) => true,
+            Err(error) => error.kind() == io::ErrorKind::NotFound,
+        }) {
+            drop(lease);
+            let _ = fs::remove_file(marker);
+            let _ = fs::remove_dir(directory);
         }
     }
 }
@@ -419,7 +572,7 @@ fn bound_checksum(sums: &str, name: &str) -> Option<String> {
 #[cfg(unix)]
 fn executable(path: &Path) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755))
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700))
 }
 
 #[cfg(not(unix))]
@@ -440,20 +593,6 @@ pub fn installed_channel(layout: &super::layout::Layout) -> Channel {
         Ok(Some(record)) => record.channel,
         _ => Channel::Development,
     }
-}
-
-/// Start the staged service's `deployment install`, detached, so it outlives the service it
-/// replaces. Returns its process id.
-///
-/// # Errors
-///
-/// The failure to start it.
-pub fn start(staged: &Staged) -> io::Result<u32> {
-    ghostlight_relay::os::spawn_detached(
-        &staged.service,
-        &[OsStr::new("deployment"), OsStr::new("install")],
-        &staged.directory,
-    )
 }
 
 /// Refuse `url` unless it is HTTPS on one of the allowed hosts.
@@ -734,8 +873,11 @@ mod tests {
         fs::create_dir_all(&stale).unwrap();
 
         let staged = stage(&downloads(None), &release, TARGET, false, &staging).unwrap();
-        assert_eq!(staged.directory, staging.join("2.0.3"));
-        assert!(!stale.exists(), "older staged versions are pruned");
+        assert_eq!(staged.directory.parent().unwrap(), staging);
+        assert!(
+            stale.exists(),
+            "legacy and unrelated folders are not ours to reclaim"
+        );
         assert_eq!(staged.service, staged.directory.join("ghostlight-service"));
         for component in COMPONENTS {
             assert_eq!(
@@ -744,7 +886,61 @@ mod tests {
             );
         }
 
-        fs::remove_dir_all(&staging).unwrap();
+        let first = staged.directory.clone();
+        // Delay the first installer across a second check from the other surface.
+        // Cover a duplicate patch, another version, and the pre-claim spawn gap.
+        let second = std::thread::scope(|scope| {
+            let (started, ready) = std::sync::mpsc::sync_channel(0);
+            let (release_spawn, resume) = std::sync::mpsc::sync_channel(0);
+            let producer = scope.spawn(move || {
+                staged.launch(|_, _| {
+                    started.send(()).unwrap();
+                    resume.recv().unwrap();
+                    Ok(1)
+                })
+            });
+            ready.recv().unwrap();
+            let second = stage(&downloads(None), &release, TARGET, false, &staging).unwrap();
+            assert_ne!(first, second.directory);
+            assert!(first.join(SERVICE_COMPONENT).is_file());
+            release_spawn.send(()).unwrap();
+            producer.join().unwrap().unwrap();
+            second
+        });
+        let failed = second.directory.clone();
+        assert!(second
+            .launch(|_, _| Err(io::Error::other("spawn failed")))
+            .is_err());
+        let mut other = latest(&latest_is(tag, &json!({}))).unwrap();
+        other.version = version("2.0.4");
+        let third = stage(&downloads(None), &other, TARGET, false, &staging).unwrap();
+        assert!(!failed.exists());
+        assert!(first.join(SERVICE_COMPONENT).is_file());
+        let installer = claim_attempt(root.path(), &first).unwrap().unwrap();
+        let third_path = third.directory.clone();
+        drop(third); // parent died before attempting spawn
+        recover_attempts(&staging, false);
+        assert!(!third_path.exists());
+        assert!(first.join(SERVICE_COMPONENT).is_file());
+        drop(installer); // successful consumption or installer exit
+        recover_attempts(&staging, false);
+        assert!(!first.exists());
+        assert!(stale.exists());
+
+        let foreign = stage(&downloads(None), &release, TARGET, false, &staging).unwrap();
+        let keep = foreign.directory.join("unrelated");
+        fs::write(&keep, b"keep").unwrap();
+        drop(foreign);
+        recover_attempts(&staging, false);
+        assert_eq!(fs::read(&keep).unwrap(), b"keep");
+
+        let staging = root.path().join("rejected");
+        let mut partial = downloads(None);
+        partial.0.remove(&asset_url(tag, &images[1].0));
+        assert!(matches!(
+            stage(&partial, &release, TARGET, false, &staging),
+            Err(UpdateError::Unreachable(_))
+        ));
         let tampered = format!("ghostlight-desktop-{TARGET}");
         assert!(matches!(
             stage(&downloads(Some(&tampered)), &release, TARGET, false, &staging),

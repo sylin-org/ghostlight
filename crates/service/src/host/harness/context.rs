@@ -17,7 +17,7 @@ pub(in crate::host) struct HarnessContext {
     /// The directory agents keep their per-user settings in: `%APPDATA%` on Windows and
     /// `$XDG_CONFIG_HOME`, or `~/.config`, elsewhere.
     pub(in crate::host) config_root: PathBuf,
-    pub(in crate::host) codex_config: PathBuf,
+    pub(in crate::host) codex_home: Option<PathBuf>,
     /// The directory [`CLAUDE_CONFIG_VARIABLE`] names, when this process or the person's stored
     /// environment sets it ([`claude_config_dir`]): Claude Code reads its `.claude.json`
     /// there in place of the home.
@@ -99,7 +99,7 @@ impl HarnessContext {
         Self {
             home,
             config_root: roots.config_root,
-            codex_config: roots.codex_config,
+            codex_home: roots.codex_home,
             claude_config_dir: claude_config_dir(
                 env::var_os(CLAUDE_CONFIG_VARIABLE),
                 stored_variable(CLAUDE_CONFIG_VARIABLE),
@@ -189,7 +189,7 @@ pub(in crate::host) struct HarnessRoots {
     /// The directory agents keep their per-user settings in: `%APPDATA%` on Windows and
     /// `$XDG_CONFIG_HOME`, or `~/.config`, elsewhere.
     pub(in crate::host) config_root: PathBuf,
-    pub(in crate::host) codex_config: PathBuf,
+    pub(in crate::host) codex_home: Option<PathBuf>,
 }
 
 pub(in crate::host) fn harness_roots(
@@ -204,11 +204,8 @@ pub(in crate::host) fn harness_roots(
     } else {
         xdg_config_home.unwrap_or_else(|| home.join(".config"))
     };
-    let codex_config = codex_home
-        .unwrap_or_else(|| home.join(".codex"))
-        .join("config.toml");
     HarnessRoots {
         config_root,
-        codex_config,
+        codex_home,
     }
 }

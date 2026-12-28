@@ -286,16 +286,8 @@ impl WorkbenchFacade {
                 UpdateView::of(&finding, installed, 0).sentence,
             ));
         };
-        let target = update::this_target().ok_or(UpdateError::NoImages)?;
         let layout = Layout::current().map_err(UpdateError::from)?;
-        let started = update::stage(
-            &update::Https::new(),
-            &release,
-            target,
-            cfg!(windows),
-            &layout.home().join(update::STAGING_DIRECTORY),
-        )
-        .and_then(|staged| update::start(&staged).map_err(UpdateError::from));
+        let started = update::install(&update::Https::new(), &release, &layout);
         self.note_update(
             crate::audit::diagnostics::sink::event::UPDATE_STARTED,
             &format!(

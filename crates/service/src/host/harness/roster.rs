@@ -7,7 +7,7 @@ use toml_edit::{InlineTable, Value as TomlValue};
 
 use super::*;
 
-/// Declarative catalog manifest of every supported agent harness (ADR-0209 Decision 8).
+/// Declarative catalog manifest of every supported agent harness (ADR-0209 Decision 10).
 const AGENTS_MANIFEST: &str = include_str!("agents.toml");
 
 /// One roster row as it stands on one computer: the row, and what this look resolved for it.
@@ -70,6 +70,21 @@ impl ResolvedHarness {
     }
 }
 
+/// A directory variable selects the declared child file. A file variable
+/// already names it. Only the context knows about stored user environments.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::host) enum Override {
+    CodexHome(&'static str),
+    ClaudeDirectory(&'static str),
+    CrushFile,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::host) enum Root {
+    Home,
+    Config,
+}
+
 /// How a harness resolves its default configuration path on a computer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::host) enum ConfigPathRule {
@@ -79,9 +94,11 @@ pub(in crate::host) enum ConfigPathRule {
         windows: &'static str,
         unix: &'static str,
     },
-    CodexConfig,
-    ClaudeCode(&'static str),
-    CrushConfig(&'static str),
+    Environment {
+        source: Override,
+        root: Root,
+        relative: &'static str,
+    },
 }
 
 impl ConfigPathRule {
@@ -96,16 +113,25 @@ impl ConfigPathRule {
                     context.config_root.join(unix)
                 }
             }
-            Self::CodexConfig => context.codex_config.clone(),
-            Self::ClaudeCode(file) => context
-                .claude_config_dir
-                .as_ref()
-                .unwrap_or(&context.home)
-                .join(file),
-            Self::CrushConfig(relative) => context
-                .crush_config
-                .clone()
-                .unwrap_or_else(|| context.home.join(relative)),
+            Self::Environment {
+                source,
+                root,
+                relative,
+            } => {
+                let named = match source {
+                    Override::CodexHome(file) => {
+                        context.codex_home.as_ref().map(|dir| dir.join(file))
+                    }
+                    Override::ClaudeDirectory(file) => {
+                        context.claude_config_dir.as_ref().map(|dir| dir.join(file))
+                    }
+                    Override::CrushFile => context.crush_config.clone(),
+                };
+                named.unwrap_or_else(|| match root {
+                    Root::Home => context.home.join(relative),
+                    Root::Config => context.config_root.join(relative),
+                })
+            }
         }
     }
 }
@@ -503,8 +529,8 @@ fn inline_required_str(table: &InlineTable, key: &str, context: &str) -> Result<
         .ok_or_else(|| format!("{context}: missing or empty string '{key}'"))
 }
 
-fn monogram_for_tile(tile: &str) -> Monogram {
-    match tile {
+fn monogram_for_tile(tile: &str) -> Result<Monogram, String> {
+    Ok(match tile {
         "antigravity.svg" => monogram!("antigravity.svg"),
         "claude-code.svg" => monogram!("claude-code.svg"),
         "claude-desktop.svg" => monogram!("claude-desktop.svg"),
@@ -524,8 +550,8 @@ fn monogram_for_tile(tile: &str) -> Monogram {
         "windsurf.svg" => monogram!("windsurf.svg"),
         "zcode.svg" => monogram!("zcode.svg"),
         "zed.svg" => monogram!("zed.svg"),
-        unknown => panic!("unknown monogram tile '{unknown}' in agents.toml"),
-    }
+        unknown => return Err(format!("unknown monogram tile '{unknown}' in agents.toml")),
+    })
 }
 
 fn parse_dialect(dialect: &str, context: &str, id: &str) -> Result<ConfigDialect, String> {
@@ -552,42 +578,71 @@ fn parse_config_path(table: &Table, context: &str) -> Result<ConfigPathRule, Str
         .and_then(Item::as_table)
         .ok_or_else(|| format!("{context}: missing [harness.config_path] table"))?;
     let kind = required_str(config_path, "kind", context)?;
+    let keys: &[&str] = match kind.as_str() {
+        "home" | "config_root" => &["relative"],
+        "config_root_os" => &["windows", "unix"],
+        "env_dir_file" => &["env", "default_root", "relative", "file"],
+        "env_file" => &["env", "default_root", "relative"],
+        other => return Err(format!("{context}: unsupported config_path.kind '{other}'")),
+    };
+    for (key, _) in config_path.iter() {
+        if key != "kind" && !keys.contains(&key) {
+            return Err(format!(
+                "{context}: config_path.{key} does not apply to {kind}"
+            ));
+        }
+    }
+    let part = |key: &str| {
+        let value = required_str(config_path, key, context)?;
+        if value.contains(['\\', ':'])
+            || value
+                .split('/')
+                .any(|piece| matches!(piece, "" | "." | ".."))
+            || (key == "file" && value.contains('/'))
+        {
+            return Err(format!(
+                "{context}: config_path.{key} must name a relative {} below its root",
+                if key == "file" { "file" } else { "path" }
+            ));
+        }
+        Ok(leak_str(value))
+    };
     match kind.as_str() {
-        "home" => Ok(ConfigPathRule::HomeRelative(leak_str(required_str(
-            config_path,
-            "relative",
-            context,
-        )?))),
-        "config_root" => Ok(ConfigPathRule::ConfigRootRelative(leak_str(required_str(
-            config_path,
-            "relative",
-            context,
-        )?))),
+        "home" => Ok(ConfigPathRule::HomeRelative(part("relative")?)),
+        "config_root" => Ok(ConfigPathRule::ConfigRootRelative(part("relative")?)),
         "config_root_os" => Ok(ConfigPathRule::ConfigRootOs {
-            windows: leak_str(required_str(config_path, "windows", context)?),
-            unix: leak_str(required_str(config_path, "unix", context)?),
+            windows: part("windows")?,
+            unix: part("unix")?,
         }),
-        "env_dir_file" => {
+        _ => {
+            let root = match required_str(config_path, "default_root", context)?.as_str() {
+                "home" => Root::Home,
+                "config_root" => Root::Config,
+                other => {
+                    return Err(format!(
+                        "{context}: unsupported config_path.default_root '{other}'"
+                    ))
+                }
+            };
             let env = required_str(config_path, "env", context)?;
-            let _default_root = required_str(config_path, "default_root", context)?;
-            let _relative = required_str(config_path, "relative", context)?;
-            let file = required_str(config_path, "file", context)?;
-            match env.as_str() {
-                CODEX_HOME_VARIABLE => Ok(ConfigPathRule::CodexConfig),
-                CLAUDE_CONFIG_VARIABLE => Ok(ConfigPathRule::ClaudeCode(leak_str(file))),
-                other => Err(format!("{context}: unsupported config_path.env '{other}'")),
-            }
+            let source = match (kind.as_str(), env.as_str()) {
+                ("env_dir_file", CODEX_HOME_VARIABLE) => Override::CodexHome(part("file")?),
+                ("env_dir_file", CLAUDE_CONFIG_VARIABLE) => {
+                    Override::ClaudeDirectory(part("file")?)
+                }
+                ("env_file", CRUSH_CONFIG_VARIABLE) => Override::CrushFile,
+                _ => {
+                    return Err(format!(
+                        "{context}: unsupported config_path.env '{env}' for {kind}"
+                    ))
+                }
+            };
+            Ok(ConfigPathRule::Environment {
+                source,
+                root,
+                relative: part("relative")?,
+            })
         }
-        "env_file" => {
-            let env = required_str(config_path, "env", context)?;
-            let _default_root = required_str(config_path, "default_root", context)?;
-            let relative = required_str(config_path, "relative", context)?;
-            match env.as_str() {
-                CRUSH_CONFIG_VARIABLE => Ok(ConfigPathRule::CrushConfig(leak_str(relative))),
-                other => Err(format!("{context}: unsupported config_path.env '{other}'")),
-            }
-        }
-        other => Err(format!("{context}: unsupported config_path.kind '{other}'")),
     }
 }
 
@@ -677,10 +732,12 @@ fn parse_agents_manifest(source: &str) -> Result<Vec<HarnessRow>, String> {
             .get("monogram")
             .and_then(Item::as_table)
             .ok_or_else(|| format!("{context} ({id}): missing [harness.monogram] table"))?;
-        let _letters = required_str(monogram_table, "letters", &context)?;
-        let _palette = required_str(monogram_table, "palette", &context)?;
+        if let Some((key, _)) = monogram_table.iter().find(|(key, _)| *key != "tile") {
+            return Err(format!("{context} ({id}): unknown monogram field '{key}'"));
+        }
         let tile = required_str(monogram_table, "tile", &context)?;
-        let monogram = monogram_for_tile(&tile);
+        let monogram =
+            monogram_for_tile(&tile).map_err(|error| format!("{context} ({id}): {error}"))?;
         let dialect = parse_dialect(&required_str(table, "dialect", &context)?, &context, &id)?;
         let config_path = parse_config_path(table, &context)?;
         let app_places = parse_app_places(table, &context)?;
@@ -710,7 +767,8 @@ fn parse_agents_manifest(source: &str) -> Result<Vec<HarnessRow>, String> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::roster;
+    use super::{parse_agents_manifest, roster, AGENTS_MANIFEST};
+    use std::path::Path;
 
     #[test]
     fn agents_toml_loads_all_harnesses_cleanly() {
@@ -718,5 +776,77 @@ mod tests {
         assert_eq!(rows.len(), 23);
         let ids: BTreeSet<&str> = rows.iter().map(|row| row.id).collect();
         assert_eq!(ids.len(), rows.len(), "harness ids must be unique");
+        let base = Path::new("fixture");
+        let mut context = super::super::isolated_context(base, base, base);
+        let example = AGENTS_MANIFEST.split("[[harness]]").nth(1).unwrap();
+        let fixture = format!("[[harness]]{example}").replace("id = \"codex\"", "id = \"example\"");
+        let path = |source: &str, context: &super::HarnessContext| {
+            parse_agents_manifest(source).unwrap()[0].resolve_path(context)
+        };
+        assert_eq!(path(&fixture, &context), base.join("codex/config.toml"));
+        assert_eq!(
+            path(
+                &fixture.replace("file = \"config.toml\"", "file = \"another.toml\""),
+                &context
+            ),
+            base.join("codex/another.toml")
+        );
+        context.codex_home = None;
+        assert_eq!(
+            path(&fixture, &context),
+            base.join("home/.codex/config.toml")
+        );
+        assert_eq!(
+            path(
+                &fixture.replace(".codex/config.toml", "elsewhere/example.toml"),
+                &context
+            ),
+            base.join("home/elsewhere/example.toml")
+        );
+        assert_eq!(
+            path(
+                &fixture.replace("default_root = \"home\"", "default_root = \"config_root\""),
+                &context
+            ),
+            base.join("config/.codex/config.toml")
+        );
+        context.claude_config_dir = Some(base.join("override"));
+        assert_eq!(
+            path(
+                &fixture.replace("CODEX_HOME", "CLAUDE_CONFIG_DIR"),
+                &context
+            ),
+            base.join("override/config.toml")
+        );
+        for (from, to, expected) in [
+            ("codex.svg", "missing.svg", "monogram tile"),
+            ("CODEX_HOME", "NOT_AN_OVERRIDE", "config_path.env"),
+            (".codex/config.toml", "../escape", "relative"),
+            (
+                "default_root = \"home\"",
+                "default_root = \"unknown\"",
+                "default_root",
+            ),
+            ("env_dir_file", "env_file", "does not apply"),
+        ] {
+            let Err(error) = parse_agents_manifest(&fixture.replace(from, to)) else {
+                panic!("accepted invalid {to}");
+            };
+            assert!(error.contains(expected), "{error}");
+        }
+        // All rows resolve on both desktop Unix contexts, independent of
+        // Codex's Linux-only session forwarding in its writer.
+        for overrides in [false, true] {
+            context.windows = false;
+            context.codex_home = overrides.then(|| base.join("codex"));
+            context.claude_config_dir = overrides.then(|| base.join("claude"));
+            context.crush_config = overrides.then(|| base.join("crush.json"));
+            for row in rows {
+                context.linux = true;
+                let linux = row.resolve_path(&context);
+                context.linux = false;
+                assert_eq!(row.resolve_path(&context), linux, "{}", row.id);
+            }
+        }
     }
 }

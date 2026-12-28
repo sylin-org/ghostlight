@@ -117,7 +117,7 @@ impl Platform {
         HarnessContext {
             home,
             config_root: roots.config_root,
-            codex_config: roots.codex_config,
+            codex_home: roots.codex_home,
             claude_config_dir: overrides
                 .then(|| PathBuf::from(self.variable(CLAUDE_CONFIG_VARIABLE))),
             crush_config: overrides.then(|| PathBuf::from(self.variable(CRUSH_CONFIG_VARIABLE))),

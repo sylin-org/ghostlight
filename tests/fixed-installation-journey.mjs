@@ -6,16 +6,38 @@
 //     session and the same catalog.
 // This proves executable custody and relay continuity, not an installed browser journey.
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { EDGE_NAME, SERVICE_NAME, binaryDirectory, copyImages, JourneyHome, startReason, until } from "./lib/home.mjs";
+import { EDGE_NAME, SERVICE_NAME, binaryDirectory, copyImages, JourneyHome, startReason, until, within } from "./lib/home.mjs";
 import { McpEdge } from "./lib/peers.mjs";
 
 const digest = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
 const leftover = (name) => name.endsWith(".new") || name.includes(".old-");
 const home = new JourneyHome({ label: "fixed" });
 const stage = join(home.area, "download");
+
+// The Rust staging suite verifies each checksum and the producer lock.
+// This fixture exercises the other side of the handoff in a detached process.
+function stagedAttempt() {
+  const name = `install-${randomUUID().replaceAll("-", "")}`;
+  const directory = home.file("updates", name);
+  copyImages(stage, directory);
+  const marker = join(directory, ".awaiting-installer");
+  writeFileSync(join(directory, ".ghostlight-lease"), name);
+  writeFileSync(marker, "");
+  return { directory, marker, service: join(directory, SERVICE_NAME) };
+}
+
+async function consume(attempt, extra = []) {
+  const child = home.start(attempt.service, ["deployment", "install", ...extra], {
+    stdio: ["ignore", "ignore", "pipe"],
+    spawn: { cwd: attempt.directory, detached: true }
+  });
+  const exit = await within(child.exited, 120_000, "detached installer exit");
+  assert.equal(exit.code, 0, child.failure?.message || child.output || "detached installer failed");
+  assert.ok(!existsSync(attempt.marker), "the installer accepted custody");
+}
 
 try {
   copyImages(binaryDirectory(), stage);
@@ -55,8 +77,17 @@ try {
   // install of the same intact version compares versions and the recorded hash, not the payload
   // bytes, so it changes nothing; --development always swaps the service.
   appendFileSync(carrierService, Buffer.from("\nfixed-installation-service-update\n"));
-  const replaced = home.run(carrierService, ["deployment", "install", "--development"], { timeout: 120_000 });
-  assert.equal(replaced.status, 0, replaced.stderr || replaced.stdout);
+  const firstAttempt = stagedAttempt();
+  const replacing = stagedAttempt();
+  const waiting = stagedAttempt();
+  await consume(firstAttempt);
+  assert.equal((await home.status()).instance, status.instance, "same release stays in place");
+  await consume(replacing, ["--development"]);
+  assert.ok(!existsSync(firstAttempt.directory), "startup recovered the finished attempt");
+  assert.ok(existsSync(waiting.marker), "a pending handoff survived a sibling update");
+  assert.equal(digest(waiting.service), digest(carrierService));
+  assert.equal(digest(replacing.service), digest(carrierService), "startup respected the active lease");
+  console.log("PASS detached installation preserves waiting and active attempts and reclaims finished staging");
   assert.equal(digest(home.service), digest(carrierService), "the service image is replaced in bin");
   await until(async () => {
     const now = await home.status();

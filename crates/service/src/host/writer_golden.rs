@@ -411,7 +411,7 @@ impl Run {
         let context = HarnessContext {
             home,
             config_root: roots.config_root,
-            codex_config: roots.codex_config,
+            codex_home: roots.codex_home,
             claude_config_dir: None,
             crush_config: None,
             edge,

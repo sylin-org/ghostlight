@@ -28,18 +28,17 @@ use crate::cli::parse::{NativeHostCommand, SetupOptions};
 use crate::host::command_path::{CommandPath, CommandPathState, PATH_ENTRY_REGISTRATION};
 use crate::host::container::{AppContainer, Residence};
 use crate::host::deployment::{stop_found_strays, StrayStop, SystemProcessControl};
-use crate::host::desktop_entry::{
-    DesktopIntegration, DesktopIntegrationReport, DesktopIntegrationState,
-};
+use crate::host::desktop_entry::{DesktopIntegrationReport, DesktopIntegrationState};
 use crate::host::layout::Layout;
 use crate::host::native_host::{
     BrowserRegistration, NativeHostRegistry, NativeHostReport, NativeHostState,
 };
 use crate::host::reconcile::{
-    windows_entries_failure, PendingWindowsEntries, ReconcileReport, Registrations, WindowsRemoval,
+    windows_entries_failure, PendingWindowsEntries, PlatformIntent, ReconcileReport, Registrations,
+    WindowsRemoval,
 };
 use crate::host::record::InstallRecord;
-use crate::host::user_assets::{UserAssetReport, UserAssetState, UserAssets};
+use crate::host::user_assets::{UserAssetReport, UserAssetState};
 use crate::host::{harness_ids, setup_state};
 use crate::host::{
     HarnessAction, HarnessActionResult, HarnessRegistry, HarnessState, HarnessSummary,
@@ -332,37 +331,7 @@ fn install_steps(options: &SetupOptions, said: &mut Said) -> anyhow::Result<Coll
         ));
     }
 
-    let command_path = CommandPath::discover();
-    if options.dry_run {
-        said.line(deployment_words::command_line(&command_path.check()?));
-    } else {
-        let result = command_path.install()?;
-        let state = result.report.state;
-        if state == CommandPathState::NeedsAttention {
-            said.line(deployment_words::command_line(&result.report));
-        }
-        if state == CommandPathState::PrivateView {
-            if kept_private.container.is_none() {
-                kept_private.container = Residence::detect().container().cloned();
-            }
-            kept_private
-                .registrations
-                .push(PATH_ENTRY_REGISTRATION.to_owned());
-        }
-        collected.path_written = result.needs_new_terminal;
-        collected.command_off_path = result.off_path.clone();
-    }
-
-    if !options.dry_run {
-        say_user_assets(&UserAssets::discover().install()?.report, said);
-    }
-
-    let desktop = DesktopIntegration::discover();
-    if options.dry_run {
-        said.lines(desktop_integration_lines(&desktop.check()?));
-    } else {
-        say_desktop_attention(&desktop.install()?.report, said);
-    }
+    platform_steps(direction, options, &mut kept_private, &mut collected, said)?;
 
     reconcile_windows_entries(options, &mut kept_private, said)?;
 
@@ -399,7 +368,7 @@ fn uninstall_steps(options: &SetupOptions, said: &mut Said) -> anyhow::Result<Co
     let direction = Direction::Uninstall;
     let mut look = FirstLook::take()?;
     look.check_named_clients(direction, options)?;
-    let kept_private = KeptPrivate::default();
+    let mut kept_private = KeptPrivate::default();
     let mut collected = Collected::default();
 
     if options.dry_run {
@@ -421,32 +390,7 @@ fn uninstall_steps(options: &SetupOptions, said: &mut Said) -> anyhow::Result<Co
         }
     }
 
-    let command_path = CommandPath::discover();
-    if options.dry_run {
-        match command_path.removable()? {
-            Some(entry) => said.line(deployment_words::command_entry_would_remove(&entry)),
-            None => said.line(deployment_words::command_line(&command_path.check()?)),
-        }
-    } else {
-        let result = command_path.uninstall()?;
-        if result.report.state == CommandPathState::NeedsAttention {
-            said.line(deployment_words::command_line(&result.report));
-        }
-        collected.path_written = result.needs_new_terminal;
-        collected.command_off_path = result.off_path.clone();
-        collected.command_removed = result.changed;
-    }
-
-    if !options.dry_run {
-        say_user_assets(&UserAssets::discover().uninstall()?.report, said);
-    }
-
-    let desktop = DesktopIntegration::discover();
-    if options.dry_run {
-        said.lines(desktop_integration_lines(&desktop.check()?));
-    } else {
-        say_desktop_attention(&desktop.uninstall()?.report, said);
-    }
+    platform_steps(direction, options, &mut kept_private, &mut collected, said)?;
 
     remove_windows_entries(options, said)?;
 
@@ -466,6 +410,101 @@ fn uninstall_steps(options: &SetupOptions, said: &mut Said) -> anyhow::Result<Co
         collected,
         said,
     )
+}
+
+/// Apply the host's inventory in both directions. Keep failures separate so an
+/// unreadable desktop entry cannot hide progress on another registration.
+fn platform_steps(
+    direction: Direction,
+    options: &SetupOptions,
+    kept_private: &mut KeptPrivate,
+    collected: &mut Collected,
+    said: &mut Said,
+) -> anyhow::Result<()> {
+    use crate::host::macos_entry::MacOsLaunchAgentState;
+    let intent = match (options.dry_run, direction) {
+        (true, _) => PlatformIntent::Inspect,
+        (false, Direction::Install) => PlatformIntent::Install,
+        (false, Direction::Uninstall) => PlatformIntent::Remove,
+    };
+    let residence = Residence::detect();
+    let entries = intent.run(&residence);
+    let mut failures = Vec::new();
+    match entries.command {
+        Ok(result) if options.dry_run => {
+            let removal = if direction.installs() {
+                None
+            } else {
+                CommandPath::in_residence(&residence).removable()?
+            };
+            said.line(match removal {
+                Some(entry) => deployment_words::command_entry_would_remove(&entry),
+                None => deployment_words::command_line(&result.report),
+            });
+        }
+        Ok(result) => {
+            match result.report.state {
+                CommandPathState::NeedsAttention => {
+                    said.line(deployment_words::command_line(&result.report))
+                }
+                CommandPathState::PrivateView if direction.installs() => {
+                    if kept_private.container.is_none() {
+                        kept_private.container = residence.container().cloned();
+                    }
+                    kept_private
+                        .registrations
+                        .push(PATH_ENTRY_REGISTRATION.to_owned());
+                }
+                _ => {}
+            }
+            collected.path_written = result.needs_new_terminal;
+            collected.command_off_path = result.off_path;
+            collected.command_removed = !direction.installs() && result.changed;
+        }
+        Err(error) => failures.push(error.to_string()),
+    }
+    match entries.assets {
+        Ok(result) if options.dry_run && result.report.state != UserAssetState::NotApplicable => {
+            said.line(deployment_words::documentation_line(
+                result.report.state,
+                &result.report.detail,
+            ))
+        }
+        Ok(result) => say_user_assets(&result.report, said),
+        Err(error) => failures.push(error.to_string()),
+    }
+    match entries.desktop {
+        Ok(result) if options.dry_run => said.lines(desktop_integration_lines(&result.report)),
+        Ok(result) => say_desktop_attention(&result.report, said),
+        Err(error) => failures.push(error.to_string()),
+    }
+    match entries.login {
+        Ok(result) if options.dry_run => match (direction, result.report.state) {
+            (_, MacOsLaunchAgentState::NotApplicable) => {}
+            (
+                Direction::Install,
+                MacOsLaunchAgentState::Missing | MacOsLaunchAgentState::Updatable,
+            ) => said.line(deployment_words::platform_entry_would_update(
+                deployment_words::LAUNCH_AGENT,
+            )),
+            (
+                Direction::Uninstall,
+                MacOsLaunchAgentState::Current | MacOsLaunchAgentState::Updatable,
+            ) => said.line(deployment_words::platform_entry_would_remove(
+                deployment_words::LAUNCH_AGENT,
+            )),
+            _ => said.line(result.report.detail),
+        },
+        Ok(result) if result.report.state == MacOsLaunchAgentState::NeedsAttention => {
+            said.line(result.report.detail)
+        }
+        Ok(_) => {}
+        Err(error) => failures.push(error.to_string()),
+    }
+    if !failures.is_empty() {
+        anyhow::bail!("{}", failures.join("\n"));
+    }
+    Ok(())
 }
 
 /// What a dry run says first: which run it is, then each browser's registration.
@@ -737,7 +776,7 @@ fn reconcile_windows_entries(
 
 /// What a dry run says of the Windows entries: each one it would update, or, inside an app
 /// container, each one it would leave unwritten and the command that finishes them.
-fn pending_entry_lines(pending: &PendingWindowsEntries, layout: &Layout) -> Vec<String> {
+pub(super) fn pending_entry_lines(pending: &PendingWindowsEntries, layout: &Layout) -> Vec<String> {
     let mut lines: Vec<String> = pending
         .would_update
         .iter()

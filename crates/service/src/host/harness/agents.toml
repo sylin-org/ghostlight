@@ -1,4 +1,4 @@
-# Declarative catalog of every agent harness Ghostlight sets up (ADR-0209 Decision 8).
+# Declarative catalog of every agent harness Ghostlight sets up (ADR-0209 Decision 10).
 # Single source of truth for the harness catalog loaded by harness/roster.rs.
 
 [[harness]]
@@ -15,8 +15,6 @@ executables = ["codex"]
 runs_inside = []
 
 [harness.monogram]
-letters = "CX"
-palette = "slate"
 tile = "codex.svg"
 
 [harness.config_path]
@@ -45,8 +43,6 @@ icon_family = "claude-desktop"
 runs_inside = ["claude-desktop"]
 
 [harness.monogram]
-letters = "CC"
-palette = "amber"
 tile = "claude-code.svg"
 
 [harness.config_path]
@@ -70,8 +66,6 @@ own_package = "Claude"
 runs_inside = []
 
 [harness.monogram]
-letters = "CD"
-palette = "amber"
 tile = "claude-desktop.svg"
 
 [harness.config_path]
@@ -100,8 +94,6 @@ executables = ["cursor", "cursor-agent"]
 runs_inside = []
 
 [harness.monogram]
-letters = "CR"
-palette = "indigo"
 tile = "cursor.svg"
 
 [harness.config_path]
@@ -133,8 +125,6 @@ executables = ["code"]
 runs_inside = []
 
 [harness.monogram]
-letters = "VS"
-palette = "blue"
 tile = "vscode.svg"
 
 [harness.config_path]
@@ -167,8 +157,6 @@ executables = ["windsurf"]
 runs_inside = []
 
 [harness.monogram]
-letters = "WS"
-palette = "teal"
 tile = "windsurf.svg"
 
 [harness.config_path]
@@ -200,8 +188,6 @@ executables = ["devin", "devin-desktop", "surf"]
 runs_inside = []
 
 [harness.monogram]
-letters = "DV"
-palette = "teal"
 tile = "windsurf.svg"
 
 [harness.config_path]
@@ -222,8 +208,6 @@ executables = ["zed", "zeditor"]
 runs_inside = []
 
 [harness.monogram]
-letters = "ZD"
-palette = "cyan"
 tile = "zed.svg"
 
 [harness.config_path]
@@ -255,8 +239,6 @@ executables = ["zcode"]
 runs_inside = []
 
 [harness.monogram]
-letters = "ZC"
-palette = "emerald"
 tile = "zcode.svg"
 
 [harness.config_path]
@@ -277,8 +259,6 @@ executables = ["opencode", "opencode2"]
 runs_inside = []
 
 [harness.monogram]
-letters = "OC"
-palette = "violet"
 tile = "opencode.svg"
 
 [harness.config_path]
@@ -299,8 +279,6 @@ executables = ["crush"]
 runs_inside = []
 
 [harness.monogram]
-letters = "CR"
-palette = "pink"
 tile = "crush.svg"
 
 [harness.config_path]
@@ -323,8 +301,6 @@ executables = ["copilot"]
 runs_inside = []
 
 [harness.monogram]
-letters = "CP"
-palette = "sky"
 tile = "copilot-cli.svg"
 
 [harness.config_path]
@@ -345,8 +321,6 @@ executables = ["cline"]
 runs_inside = []
 
 [harness.monogram]
-letters = "CL"
-palette = "emerald"
 tile = "cline.svg"
 
 [harness.config_path]
@@ -367,8 +341,6 @@ executables = []
 runs_inside = ["vscode"]
 
 [harness.monogram]
-letters = "CL"
-palette = "emerald"
 tile = "cline.svg"
 
 [harness.config_path]
@@ -389,8 +361,6 @@ executables = []
 runs_inside = ["cursor"]
 
 [harness.monogram]
-letters = "CL"
-palette = "emerald"
 tile = "cline.svg"
 
 [harness.config_path]
@@ -411,8 +381,6 @@ executables = []
 runs_inside = ["windsurf"]
 
 [harness.monogram]
-letters = "CL"
-palette = "emerald"
 tile = "cline.svg"
 
 [harness.config_path]
@@ -433,8 +401,6 @@ executables = ["kiro", "kiro-cli"]
 runs_inside = []
 
 [harness.monogram]
-letters = "KR"
-palette = "purple"
 tile = "kiro.svg"
 
 [harness.config_path]
@@ -466,8 +432,6 @@ executables = ["qwen"]
 runs_inside = []
 
 [harness.monogram]
-letters = "QW"
-palette = "indigo"
 tile = "qwen-code.svg"
 
 [harness.config_path]
@@ -488,8 +452,6 @@ executables = ["junie"]
 runs_inside = []
 
 [harness.monogram]
-letters = "JN"
-palette = "green"
 tile = "junie.svg"
 
 [harness.config_path]
@@ -510,8 +472,6 @@ executables = ["kilo"]
 runs_inside = []
 
 [harness.monogram]
-letters = "KC"
-palette = "orange"
 tile = "kilo-code.svg"
 
 [harness.config_path]
@@ -532,8 +492,6 @@ executables = ["goose"]
 runs_inside = []
 
 [harness.monogram]
-letters = "GS"
-palette = "slate"
 tile = "goose.svg"
 
 [harness.config_path]
@@ -554,8 +512,6 @@ executables = ["cn"]
 runs_inside = []
 
 [harness.monogram]
-letters = "CN"
-palette = "slate"
 tile = "continue.svg"
 
 [harness.config_path]
@@ -576,8 +532,6 @@ executables = ["agy"]
 runs_inside = []
 
 [harness.monogram]
-letters = "AG"
-palette = "blue"
 tile = "antigravity.svg"
 
 [harness.config_path]

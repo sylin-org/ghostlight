@@ -109,7 +109,8 @@ struct MacOsLaunchAgentContext {
 impl MacOsLaunchAgentContext {
     fn system() -> Self {
         Self {
-            macos: cfg!(target_os = "macos"),
+            macos: cfg!(target_os = "macos")
+                && std::env::var_os(ghostlight_relay::home::TEST_HOME_VARIABLE).is_none(),
             executable: super::layout::Layout::current()
                 .map(|layout| layout.service_executable())
                 .unwrap_or_default(),
@@ -238,10 +239,11 @@ fn apply_uninstall(
         remove_file(&plist)?;
         changed = true;
     }
-    Ok(MacOsLaunchAgentActionResult {
-        changed,
-        report: inspect(context)?,
-    })
+    let report = inspect(context)?;
+    if changed && report.state != MacOsLaunchAgentState::Missing {
+        return Err(MacOsLaunchAgentError::VerificationFailed);
+    }
+    Ok(MacOsLaunchAgentActionResult { changed, report })
 }
 
 fn render_plist(executable: &Path) -> String {
@@ -387,6 +389,40 @@ mod tests {
 
     #[test]
     fn macos_launch_agent_install_checks_ownership_and_uninstalls() {
+        use crate::host::reconcile::PlatformIntent;
+        let (_root, lifecycle) = context("shared-lifecycle", true);
+        let agent = super::MacOsLaunchAgent { context: lifecycle };
+        for (intent, changed, expected) in [
+            (
+                PlatformIntent::Inspect,
+                false,
+                MacOsLaunchAgentState::Missing,
+            ),
+            (
+                PlatformIntent::Install,
+                true,
+                MacOsLaunchAgentState::Current,
+            ),
+            (
+                PlatformIntent::Install,
+                false,
+                MacOsLaunchAgentState::Current,
+            ),
+            (
+                PlatformIntent::Inspect,
+                false,
+                MacOsLaunchAgentState::Current,
+            ),
+            (PlatformIntent::Remove, true, MacOsLaunchAgentState::Missing),
+            (
+                PlatformIntent::Remove,
+                false,
+                MacOsLaunchAgentState::Missing,
+            ),
+        ] {
+            let result = intent.login(&agent).unwrap();
+            assert_eq!((result.changed, result.report.state), (changed, expected));
+        }
         {
             let (_root, context) = context("not-macos", false);
             assert_eq!(

@@ -81,6 +81,11 @@ pub enum NativeHostState {
 }
 
 impl NativeHostState {
+    /// An explicit install may reclaim a stale owned registration.
+    pub(super) const fn install_candidate(self) -> bool {
+        matches!(self, Self::Missing | Self::Updatable | Self::OwnedElsewhere)
+    }
+
     /// Whether the registration is one a Ghostlight manifest makes, which an uninstall removes.
     #[must_use]
     pub const fn owned(self) -> bool {
@@ -1038,12 +1043,7 @@ fn apply_install_for_mode(
                     registration_io
                         .write_file(&browser_manifest_path(context, browser), &contents)?;
                 }
-                changed |= matches!(
-                    state,
-                    NativeHostState::Missing
-                        | NativeHostState::Updatable
-                        | NativeHostState::OwnedElsewhere
-                );
+                changed |= state.install_candidate();
             }
         }
     }
@@ -1058,12 +1058,7 @@ fn apply_install_for_mode(
             return false;
         }
         match mode {
-            InstallMode::InstallOrUpdate => matches!(
-                observed.state,
-                NativeHostState::Missing
-                    | NativeHostState::Updatable
-                    | NativeHostState::OwnedElsewhere
-            ),
+            InstallMode::InstallOrUpdate => observed.state.install_candidate(),
             InstallMode::OwnedRepair => observed.state != NativeHostState::Current,
         }
     }) {

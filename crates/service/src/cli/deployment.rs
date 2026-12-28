@@ -122,6 +122,9 @@ fn service_line(outcome: &InstallOutcome, layout: &Layout) -> Option<Line> {
 /// person to act must not go there.
 fn registration_lines(report: &ReconcileReport, layout: &Layout) -> Vec<Line> {
     let mut lines = Vec::new();
+    if report.replanned {
+        lines.push(Line::output(words::REGISTRATIONS_RECHECKED.to_owned()));
+    }
     if !report.browsers.is_empty() {
         lines.push(Line::output(words::browsers_registered(&report.browsers)));
     }
@@ -177,7 +180,7 @@ mod tests {
             restart: true,
             record: None,
             processes_to_stop: Vec::new(),
-            registrations_to_rewrite: Vec::new(),
+            registration_plan: crate::host::reconcile::RegistrationPlan::default(),
         }
     }
 

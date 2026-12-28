@@ -1447,6 +1447,13 @@ pub fn harness_checked(label: &str) -> String {
     format!("{label} was checked without changing configuration.")
 }
 
+/// Login entry for the current macOS user.
+pub const LAUNCH_AGENT: &str = "macOS LaunchAgent";
+
+/// Deployment rechecked ownership under the installation lock.
+pub const REGISTRATIONS_RECHECKED: &str =
+    "Registration state changed. Ghostlight rechecked the affected entries before continuing.";
+
 #[cfg(test)]
 mod tests {
     use super::*;

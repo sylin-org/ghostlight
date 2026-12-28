@@ -469,6 +469,7 @@ export class JourneyHome {
       APPDATA: join(user, "roaming"),
       LOCALAPPDATA: join(user, "local"),
       XDG_CONFIG_HOME: join(user, "config"),
+      XDG_DATA_HOME: join(user, ".local", "share"),
       XDG_STATE_HOME: join(user, "state"),
       CODEX_HOME: join(user, "codex")
     };

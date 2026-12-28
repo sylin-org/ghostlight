@@ -19,16 +19,24 @@ use std::sync::OnceLock;
 use ghostlight_relay::home::TEST_HOME_VARIABLE;
 use serde::Serialize;
 
-use super::command_path::{CommandPath, CommandPathState, PATH_ENTRY_REGISTRATION};
+use super::command_path::{
+    CommandPath, CommandPathActionResult, CommandPathError, CommandPathState,
+    PATH_ENTRY_REGISTRATION,
+};
 use super::container::{AppContainer, Residence};
-use super::desktop_entry::DesktopIntegration;
+use super::desktop_entry::{
+    DesktopIntegration, DesktopIntegrationActionResult, DesktopIntegrationError,
+    DesktopIntegrationState,
+};
 use super::layout::Layout;
-use super::macos_entry::MacOsLaunchAgent;
+use super::macos_entry::{
+    MacOsLaunchAgent, MacOsLaunchAgentActionResult, MacOsLaunchAgentError, MacOsLaunchAgentState,
+};
 use super::native_host::{NativeHostRegistry, NativeHostState, NATIVE_HOST_DIR_VARIABLE};
-use super::user_assets::UserAssets;
+use super::user_assets::{UserAssetActionResult, UserAssetError, UserAssetState, UserAssets};
 #[cfg(windows)]
 use super::windows_entry::{EntryFate, WindowsEntryChange, WindowsEntryRemoval};
-use super::{HarnessAction, HarnessRegistry, HarnessState};
+use super::{Attention, HarnessRegistry, HarnessState};
 use crate::language::deployment as words;
 #[cfg(windows)]
 use crate::language::deployment::{
@@ -43,9 +51,45 @@ pub enum RegistrationKind {
     NativeHost,
     /// An MCP client configuration entry.
     McpClient,
+    /// A per-user shell or login resource.
+    Platform,
 }
 
-/// A registration the next reconcile will write.
+/// A single installation preview. Keep changes, deliberate skips and failed checks
+/// distinct so the caller can tell a clean installation from one it could not inspect.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+pub struct RegistrationPlan {
+    pub registrations_to_rewrite: Vec<PendingRegistration>,
+    pub registrations_skipped: Vec<PendingRegistration>,
+    pub registration_failures: Vec<String>,
+    /// Compare resolved locations internally. Never publish client paths in deployment output.
+    #[serde(skip)]
+    targets: std::collections::BTreeMap<String, String>,
+}
+
+impl RegistrationPlan {
+    fn platform(&mut self, id: &str, inspection: Result<(&str, bool), impl std::fmt::Display>) {
+        match inspection {
+            Ok((state, write)) => self.record(RegistrationKind::Platform, id.into(), state, write),
+            Err(error) => self.registration_failures.push(format!("{id}: {error}")),
+        }
+    }
+
+    fn record(&mut self, kind: RegistrationKind, id: String, state: &str, write: bool) {
+        let entry = PendingRegistration {
+            kind,
+            id,
+            state: state.to_owned(),
+        };
+        if write {
+            self.registrations_to_rewrite.push(entry);
+        } else {
+            self.registrations_skipped.push(entry);
+        }
+    }
+}
+
+/// One observed registration and the reason for its disposition.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct PendingRegistration {
     /// What kind of registration this is.
@@ -69,6 +113,8 @@ pub struct UnchangedEntry {
 /// What one reconcile changed and what it left for a person.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 pub struct ReconcileReport {
+    /// A fresh inspection under the installation lock changed the proposed work.
+    pub replanned: bool,
     /// Browsers whose native-host registration was written.
     pub browsers: Vec<String>,
     /// Clients whose Ghostlight entry was rewritten to start the installed edge.
@@ -90,7 +136,7 @@ pub struct ReconcileReport {
 }
 
 /// The Windows entries a reconcile would write, as a dry run reports them.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 pub struct PendingWindowsEntries {
     /// Entries a reconcile would write, in the words the reconcile reports them.
     pub would_update: Vec<String>,
@@ -110,6 +156,75 @@ pub struct WindowsRemoval {
     pub kept: Vec<String>,
     /// Entries that could not be read or removed, each with its reason.
     pub failures: Vec<String>,
+}
+
+/// The same per-user resources serve doctor, setup, removal and deployment.
+/// Each native adapter checks ownership again at mutation and returns the observed result.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PlatformIntent {
+    Inspect,
+    Install,
+    Remove,
+}
+
+pub(crate) struct PlatformReport {
+    pub command: Result<CommandPathActionResult, CommandPathError>,
+    pub assets: Result<UserAssetActionResult, UserAssetError>,
+    pub desktop: Result<DesktopIntegrationActionResult, DesktopIntegrationError>,
+    pub login: Result<MacOsLaunchAgentActionResult, MacOsLaunchAgentError>,
+}
+
+impl PlatformIntent {
+    pub(crate) fn run(self, residence: &Residence) -> PlatformReport {
+        let command = CommandPath::in_residence(residence);
+        let assets = UserAssets::discover();
+        let desktop = DesktopIntegration::discover();
+        PlatformReport {
+            command: match self {
+                Self::Inspect => command.check().map(|report| CommandPathActionResult {
+                    report,
+                    changed: false,
+                    needs_new_terminal: false,
+                    off_path: None,
+                }),
+                Self::Install => command.install(),
+                Self::Remove => command.uninstall(),
+            },
+            assets: match self {
+                Self::Inspect => assets.check().map(|report| UserAssetActionResult {
+                    report,
+                    changed: false,
+                }),
+                Self::Install => assets.install(),
+                Self::Remove => assets.uninstall(),
+            },
+            desktop: match self {
+                Self::Inspect => desktop
+                    .check()
+                    .map(|report| DesktopIntegrationActionResult {
+                        report,
+                        changed: false,
+                    }),
+                Self::Install => desktop.install(),
+                Self::Remove => desktop.uninstall(),
+            },
+            login: self.login(&MacOsLaunchAgent::discover()),
+        }
+    }
+
+    pub(super) fn login(
+        self,
+        agent: &MacOsLaunchAgent,
+    ) -> Result<MacOsLaunchAgentActionResult, MacOsLaunchAgentError> {
+        match self {
+            Self::Inspect => agent.check().map(|report| MacOsLaunchAgentActionResult {
+                report,
+                changed: false,
+            }),
+            Self::Install => agent.install(),
+            Self::Remove => agent.uninstall(),
+        }
+    }
 }
 
 /// The registrations of this user that name the installation, and which of them the installer
@@ -169,61 +284,181 @@ impl Registrations {
             .map(|clients| clients.get_or_init(HarnessRegistry::discover))
     }
 
-    /// The registrations a reconcile would write now. Nothing is changed.
-    #[must_use]
-    pub fn pending(&self) -> Vec<PendingRegistration> {
-        let mut pending = Vec::new();
-        if let Some(report) = self
-            .native_hosts
-            .as_ref()
-            .and_then(|hosts| hosts.check().ok())
-        {
-            pending.extend(
-                report
-                    .browsers
-                    .into_iter()
-                    .filter(|browser| {
-                        matches!(
-                            browser.state,
-                            NativeHostState::Missing
-                                | NativeHostState::Updatable
-                                | NativeHostState::OwnedElsewhere
-                        )
-                    })
-                    .map(|browser| PendingRegistration {
-                        kind: RegistrationKind::NativeHost,
-                        id: browser.id,
-                        state: words::browser_state(browser.state).to_owned(),
-                    }),
-            );
+    /// Inspect each independent resource for an ordinary deployment. No registration
+    /// from this snapshot authorizes a write on its own.
+    pub fn pending(&self, layout: &Layout, version: &str) -> RegistrationPlan {
+        let mut plan = RegistrationPlan::default();
+        if let Some(hosts) = &self.native_hosts {
+            match hosts.check() {
+                Ok(report) => {
+                    for browser in report.browsers {
+                        let candidate = browser.state.install_candidate();
+                        let private = candidate && report.private_view.is_some();
+                        plan.record(
+                            RegistrationKind::NativeHost,
+                            browser.id,
+                            if private {
+                                "shared manifest only, registry private"
+                            } else {
+                                words::browser_state(browser.state)
+                            },
+                            candidate,
+                        );
+                    }
+                }
+                Err(error) => plan
+                    .registration_failures
+                    .push(words::browser_connections_failed(&error)),
+            }
         }
         if let Some(clients) = self.harnesses() {
-            pending.extend(
-                clients
-                    .summaries()
-                    .into_iter()
-                    .filter(|summary| summary.state == HarnessState::Updatable)
-                    .map(|summary| PendingRegistration {
-                        kind: RegistrationKind::McpClient,
-                        id: summary.id,
-                        state: words::client_state(summary.state).to_owned(),
-                    }),
-            );
+            match clients.refresh() {
+                Ok(summaries) => {
+                    for summary in summaries {
+                        let write = summary.owned_update_candidate();
+                        if write {
+                            plan.targets
+                                .insert(summary.id.clone(), summary.config_path.clone());
+                        }
+                        let state = if summary.private_view {
+                            "private view"
+                        } else if summary.copy_only {
+                            "manual setup"
+                        } else if matches!(
+                            summary.attention,
+                            Some(Attention::Unreadable | Attention::Malformed)
+                        ) {
+                            plan.registration_failures
+                                .push(format!("{}: {}", summary.label, summary.detail));
+                            &summary.detail
+                        } else {
+                            words::client_state(summary.state)
+                        };
+                        plan.record(RegistrationKind::McpClient, summary.id, state, write);
+                    }
+                }
+                Err(error) => plan
+                    .registration_failures
+                    .push(words::mcp_clients_failed(&error)),
+            }
         }
-        pending
+        if self.platform_entries {
+            let entries = PlatformIntent::Inspect.run(&self.residence);
+            plan.platform(
+                "command link",
+                entries.command.map(|r| {
+                    (
+                        words::command_state(r.report.state),
+                        matches!(
+                            r.report.state,
+                            CommandPathState::Missing | CommandPathState::Updatable
+                        ),
+                    )
+                }),
+            );
+            plan.platform(
+                "manual pages",
+                entries.assets.map(|r| {
+                    (
+                        words::documentation_state(r.report.state),
+                        r.report.state == UserAssetState::Missing,
+                    )
+                }),
+            );
+            plan.platform(
+                "applications entry",
+                entries.desktop.map(|r| {
+                    (
+                        words::applications_state(r.report.state),
+                        matches!(
+                            r.report.state,
+                            DesktopIntegrationState::Missing | DesktopIntegrationState::Updatable
+                        ),
+                    )
+                }),
+            );
+            plan.platform(
+                "launch agent",
+                entries.login.map(|r| {
+                    (
+                        r.report.state.label(),
+                        matches!(
+                            r.report.state,
+                            MacOsLaunchAgentState::Missing | MacOsLaunchAgentState::Updatable
+                        ),
+                    )
+                }),
+            );
+            match self.pending_windows_entries(layout, version) {
+                Ok(entries) => {
+                    for id in entries.would_update {
+                        plan.record(RegistrationKind::Platform, id, "requires update", true);
+                    }
+                    for id in entries.kept_private {
+                        plan.record(RegistrationKind::Platform, id, "private view", false);
+                    }
+                }
+                Err(error) => plan
+                    .registration_failures
+                    .push(windows_entries_failure(&error)),
+            }
+        }
+        plan
     }
 
-    /// Point every registration at the installation in `layout`, whose service is `version`.
-    ///
-    /// A registration that cannot be written is reported in the result and does not stop the
-    /// others.
-    pub fn reconcile(&self, layout: &Layout, version: &str) -> ReconcileReport {
-        let mut report = ReconcileReport::default();
-        if let Some(hosts) = &self.native_hosts {
-            reconcile_native_hosts(hosts, &mut report);
+    /// Replan after image replacement under the installation lock. The adapters
+    /// still recheck ownership at the point of change.
+    pub fn reconcile(
+        &self,
+        layout: &Layout,
+        version: &str,
+        preview: &RegistrationPlan,
+    ) -> ReconcileReport {
+        let current = self.pending(layout, version);
+        let mut report = ReconcileReport {
+            replanned: &current != preview,
+            failures: current.registration_failures,
+            ..ReconcileReport::default()
+        };
+        let mut browsers = Vec::new();
+        for change in &current.registrations_to_rewrite {
+            match change.kind {
+                RegistrationKind::NativeHost => browsers.push(change.id.clone()),
+                RegistrationKind::McpClient => {
+                    if let Some(clients) = self.harnesses() {
+                        match clients.reconcile_owned(&change.id, &current.targets[&change.id]) {
+                            Ok(Some(result))
+                                if result.changed
+                                    && result.summary.state == HarnessState::Installed =>
+                            {
+                                report.clients_rewritten.push(result.summary.label)
+                            }
+                            Ok(_) => report.replanned = true,
+                            Err(error) => report.failures.push(format!("{}: {error}", change.id)),
+                        }
+                    }
+                }
+                RegistrationKind::Platform => {}
+            }
+        }
+        if !browsers.is_empty() {
+            if let Some(hosts) = &self.native_hosts {
+                reconcile_native_hosts(hosts, &browsers, &mut report);
+            }
         }
         if let Some(clients) = self.harnesses() {
-            reconcile_harnesses(clients, &mut report);
+            for summary in clients.summaries() {
+                match summary.state {
+                    HarnessState::Updatable if summary.private_view => report
+                        .kept_private
+                        .push(words::mcp_client_name(&summary.label)),
+                    HarnessState::NeedsAttention => report.clients_unchanged.push(UnchangedEntry {
+                        client: summary.label,
+                        found: summary.evidence,
+                    }),
+                    _ => {}
+                }
+            }
         }
         if self.platform_entries {
             reconcile_platform(layout, version, &self.residence, &mut report);
@@ -305,77 +540,31 @@ pub fn native_hosts_allowed() -> bool {
 
 /// Write every supported browser's manifest, reclaiming one that names another host.
 /// Manifests Ghostlight does not own are left for a person.
-fn reconcile_native_hosts(hosts: &NativeHostRegistry, report: &mut ReconcileReport) {
-    let before = match hosts.check() {
-        Ok(before) => before,
-        Err(error) => {
-            report
-                .failures
-                .push(words::browser_connections_failed(&error));
-            return;
-        }
-    };
-    let changing: Vec<String> = before
-        .browsers
-        .iter()
-        .filter(|browser| {
-            matches!(
-                browser.state,
-                NativeHostState::Missing
-                    | NativeHostState::Updatable
-                    | NativeHostState::OwnedElsewhere
-            )
-        })
-        .map(|browser| browser.name.clone())
-        .collect();
-    if changing.is_empty() {
-        return;
-    }
-    match hosts.install() {
+fn reconcile_native_hosts(
+    hosts: &NativeHostRegistry,
+    ids: &[String],
+    report: &mut ReconcileReport,
+) {
+    match hosts.install_selected(ids) {
         Ok(result) => {
-            report.browsers = changing
-                .into_iter()
-                .filter(|name| !result.private.contains(name))
-                .collect();
-            report.kept_private.extend(
-                result
-                    .private
-                    .iter()
-                    .map(|name| words::browser_connection_name(name)),
-            );
+            for browser in result.report.browsers {
+                if !ids.contains(&browser.id) {
+                    continue;
+                }
+                if result.private.contains(&browser.name) {
+                    report
+                        .kept_private
+                        .push(words::browser_connection_name(&browser.name));
+                } else if browser.state == NativeHostState::Current {
+                    report.browsers.push(browser.name);
+                } else {
+                    report.replanned = true;
+                }
+            }
         }
         Err(error) => report
             .failures
             .push(words::browser_connections_failed(&error)),
-    }
-}
-
-/// Rewrite the owned client entries that start something else, and report the entries under
-/// Ghostlight's name that need a person: one Ghostlight does not own, or Ghostlight's npm
-/// launcher.
-fn reconcile_harnesses(clients: &HarnessRegistry, report: &mut ReconcileReport) {
-    let summaries = match clients.refresh() {
-        Ok(summaries) => summaries,
-        Err(error) => {
-            report.failures.push(words::mcp_clients_failed(&error));
-            return;
-        }
-    };
-    for summary in summaries {
-        match summary.state {
-            HarnessState::Updatable if summary.private_view => report
-                .kept_private
-                .push(words::mcp_client_name(&summary.label)),
-            HarnessState::Updatable => match clients.apply(&summary.id, HarnessAction::Install) {
-                Ok(_) => report.clients_rewritten.push(summary.label),
-                Err(error) => report.failures.push(format!("{}: {error}", summary.label)),
-            },
-            HarnessState::NeedsAttention => report.clients_unchanged.push(UnchangedEntry {
-                client: summary.label,
-                found: summary.evidence,
-            }),
-            HarnessState::NotDetected | HarnessState::Available | HarnessState::Installed => {}
-        }
     }
 }
 
@@ -386,7 +575,8 @@ fn reconcile_platform(
     residence: &Residence,
     report: &mut ReconcileReport,
 ) {
-    match CommandPath::in_residence(residence).install() {
+    let entries = PlatformIntent::Install.run(residence);
+    match entries.command {
         Ok(result) if result.changed => {
             report.platform.push(format!(
                 "command link: {}",
@@ -400,7 +590,7 @@ fn reconcile_platform(
         Ok(_) => {}
         Err(error) => report.failures.push(format!("Command link: {error}")),
     }
-    match UserAssets::discover().install() {
+    match entries.assets {
         Ok(result) if result.changed => report.platform.push(format!(
             "manual pages: {}",
             words::documentation_state(result.report.state)
@@ -408,7 +598,7 @@ fn reconcile_platform(
         Ok(_) => {}
         Err(error) => report.failures.push(format!("Manual pages: {error}")),
     }
-    match DesktopIntegration::discover().install() {
+    match entries.desktop {
         Ok(result) if result.changed => report.platform.push(format!(
             "applications entry: {}",
             words::applications_state(result.report.state)
@@ -416,7 +606,7 @@ fn reconcile_platform(
         Ok(_) => {}
         Err(error) => report.failures.push(format!("Applications entry: {error}")),
     }
-    match MacOsLaunchAgent::discover().install() {
+    match entries.login {
         Ok(result) if result.changed => report
             .platform
             .push(format!("launch agent: {}", result.report.state.label())),
@@ -651,6 +841,11 @@ mod tests {
             )
         }
 
+        fn reconcile(&self, registrations: &Registrations) -> ReconcileReport {
+            let plan = registrations.pending(&self.layout, "2.0.0");
+            registrations.reconcile(&self.layout, "2.0.0", &plan)
+        }
+
         fn manifest(&self) -> PathBuf {
             NativeHostRegistry::isolated(&self.root.join("hosts"), &self.layout.edge())
                 .isolated_manifest(BROWSER)
@@ -690,10 +885,14 @@ mod tests {
                 }),
             );
             let registrations = fixture.registrations();
-            assert!(registrations.pending().iter().any(|pending| pending.kind
-                == RegistrationKind::NativeHost
-                && pending.id == BROWSER));
-            let report = registrations.reconcile(&fixture.layout, "2.0.0");
+            assert!(registrations
+                .pending(&fixture.layout, "2.0.0")
+                .registrations_to_rewrite
+                .iter()
+                .any(
+                    |pending| pending.kind == RegistrationKind::NativeHost && pending.id == BROWSER
+                ));
+            let report = fixture.reconcile(&registrations);
             assert!(report.failures.is_empty(), "{report:?}");
             assert!(!report.browsers.is_empty());
             let manifest: Value =
@@ -702,8 +901,19 @@ mod tests {
                 fs::canonicalize(manifest["path"].as_str().unwrap()).unwrap(),
                 fs::canonicalize(fixture.layout.edge()).unwrap()
             );
-            let again = fixture.registrations().reconcile(&fixture.layout, "2.0.0");
+            let again = fixture.reconcile(&fixture.registrations());
             assert!(again.browsers.is_empty(), "{again:?}");
+            let broken = fixture.client_config("config/Claude/claude_desktop_config.json");
+            fs::create_dir_all(broken.parent().unwrap()).unwrap();
+            fs::write(&broken, b"{").unwrap();
+            let preview = registrations.pending(&fixture.layout, "2.0.0");
+            assert!(preview
+                .registration_failures
+                .iter()
+                .any(|line| line.contains("Claude Desktop")));
+            let report = registrations.reconcile(&fixture.layout, "2.0.0", &preview);
+            assert_eq!(report.failures, preview.registration_failures);
+            assert_eq!(fs::read(broken).unwrap(), b"{");
         }
         {
             let fixture = Fixture::new();
@@ -719,9 +929,18 @@ mod tests {
             let npx_before = fs::read(&npx).unwrap();
             let owned_before = fs::read(&owned).unwrap();
 
-            let report = fixture
-                .private_registrations("OpenAI.Codex")
-                .reconcile(&fixture.layout, "2.0.0");
+            let private = fixture.private_registrations("OpenAI.Codex");
+            let preview = private.pending(&fixture.layout, "2.0.0");
+            assert!(preview
+                .registrations_skipped
+                .iter()
+                .any(|r| r.id == "claude-desktop" && r.state == "private view"));
+            assert!(!preview
+                .registrations_to_rewrite
+                .iter()
+                .any(|r| r.kind == RegistrationKind::McpClient));
+            let report = private.reconcile(&fixture.layout, "2.0.0", &preview);
+            assert!(!report.replanned);
             assert!(report.failures.is_empty(), "{report:?}");
             assert!(report.clients_rewritten.is_empty(), "{report:?}");
             assert_eq!(report.kept_private, ["Claude Desktop MCP client"]);
@@ -733,7 +952,29 @@ mod tests {
             );
             assert_eq!(fs::read(&owned).unwrap(), owned_before);
 
-            let report = fixture.registrations().reconcile(&fixture.layout, "2.0.0");
+            let regular = fixture.registrations();
+            let preview = regular.pending(&fixture.layout, "2.0.0");
+            assert!(preview
+                .registrations_to_rewrite
+                .iter()
+                .any(|r| r.id == "claude-desktop"));
+            // Losing ownership between plan and apply must not turn an update into an install.
+            Fixture::write_json(&owned, &json!({"mcpServers":{"unrelated":{}}}));
+            let foreign = fs::read(&owned).unwrap();
+            let drifted = regular.reconcile(&fixture.layout, "2.0.0", &preview);
+            assert!(drifted.replanned);
+            assert!(drifted.clients_rewritten.is_empty());
+            assert_eq!(fs::read(&owned).unwrap(), foreign);
+            fs::write(&owned, &owned_before).unwrap();
+            assert!(regular
+                .harnesses()
+                .unwrap()
+                .reconcile_owned("claude-desktop", "different")
+                .unwrap()
+                .is_none());
+            assert_eq!(fs::read(&owned).unwrap(), owned_before);
+            let report = fixture.reconcile(&regular);
+            assert!(!report.replanned);
             assert!(report.failures.is_empty(), "{report:?}");
             assert!(report.kept_private.is_empty(), "{report:?}");
             assert_eq!(report.container, None);
@@ -763,9 +1004,7 @@ mod tests {
                 &owned,
                 &json!({"mcpServers": {"ghostlight": {"command": old_connector}}}),
             );
-            let report = fixture
-                .private_registrations("Claude")
-                .reconcile(&fixture.layout, "2.0.0");
+            let report = fixture.reconcile(&fixture.private_registrations("Claude"));
             assert!(report.failures.is_empty(), "{report:?}");
             assert_eq!(report.clients_rewritten, ["Claude Desktop"]);
             assert!(report.kept_private.is_empty(), "{report:?}");

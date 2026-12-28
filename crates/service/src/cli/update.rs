@@ -53,17 +53,7 @@ pub fn run(install: bool) -> anyhow::Result<()> {
         println!("{}", words::INSTALL_HINT);
         return Ok(());
     }
-    let target = update::this_target().ok_or(update::UpdateError::NoImages)?;
-    let staged = update::stage(
-        &fetch,
-        &release,
-        target,
-        cfg!(windows),
-        &layout.home().join(update::STAGING_DIRECTORY),
-    )?;
-    // Started detached, as the window starts it: the installer stops the service image this
-    // command runs from, so it must not be this command's child.
-    update::start(&staged).map_err(update::UpdateError::from)?;
+    update::install(&fetch, &release, &layout)?;
     println!("{}", words::installing_from_command_line(&latest));
     Ok(())
 }

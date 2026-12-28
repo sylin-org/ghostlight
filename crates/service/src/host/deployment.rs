@@ -46,7 +46,7 @@ use thiserror::Error;
 use super::layout::{retired_connector_names, Layout, DESKTOP_EXECUTABLE_NAME};
 use super::paths::{canonical_path, same_path};
 use super::processes;
-use super::reconcile::{PendingRegistration, ReconcileReport, Registrations};
+use super::reconcile::{ReconcileReport, RegistrationPlan, Registrations};
 use super::record::{self, Channel, InstallRecord, PayloadRefused, Standing};
 use super::swap;
 use crate::cli::client;
@@ -530,7 +530,8 @@ pub struct InstallPlan {
     /// Images stopped if the service does not quit.
     pub processes_to_stop: Vec<PathBuf>,
     /// Registrations the reconcile will write.
-    pub registrations_to_rewrite: Vec<PendingRegistration>,
+    #[serde(flatten)]
+    pub registration_plan: RegistrationPlan,
 }
 
 /// What an install did.
@@ -602,6 +603,13 @@ fn run_in(layout: Layout, request: &Request) -> anyhow::Result<InstallOutcome> {
         .parent()
         .map(Path::to_path_buf)
         .ok_or_else(|| io::Error::other("the running executable has no directory"))?;
+    // The attempt lease is independent of the installation lock. Hold it
+    // across sibling verification, swapping and readiness, including errors.
+    let _attempt = if request.payload.is_none() && !request.plan_only {
+        super::update::claim_attempt(layout.home(), &own_directory)?
+    } else {
+        None
+    };
     let build = Build::current()?;
     let payload = match &request.payload {
         None => own_directory,
@@ -712,7 +720,7 @@ pub fn plan(context: &Context<'_>, mode: Mode) -> anyhow::Result<InstallPlan> {
         restart: true,
         record: None,
         processes_to_stop: Vec::new(),
-        registrations_to_rewrite: Vec::new(),
+        registration_plan: RegistrationPlan::default(),
     };
     validate_payload(&context.payload, &layout.bin())?;
     let channel = if mode == Mode::Development {
@@ -754,7 +762,9 @@ pub fn plan(context: &Context<'_>, mode: Mode) -> anyhow::Result<InstallPlan> {
         }
     }
     plan.processes_to_stop = running_images(layout);
-    plan.registrations_to_rewrite = context.registrations.pending();
+    plan.registration_plan = context
+        .registrations
+        .pending(layout, &context.build.version);
     Ok(plan)
 }
 
@@ -775,9 +785,10 @@ pub fn execute(context: &Context<'_>, plan: InstallPlan) -> anyhow::Result<Insta
     for placed in &plan.swaps {
         swap::rename_swap(&placed.directory, &placed.name, &placed.source)?;
     }
-    let registrations = context
-        .registrations
-        .reconcile(layout, &context.build.version);
+    let registrations =
+        context
+            .registrations
+            .reconcile(layout, &context.build.version, &plan.registration_plan);
     if plan.edge_replaced == Some(EdgeReplacement::PreEdgeLayout) {
         let images = pre_edge_images(layout);
         if !images.is_empty() {

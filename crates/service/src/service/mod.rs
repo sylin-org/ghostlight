@@ -374,6 +374,7 @@ impl ServiceHost {
         let layout = host::layout::Layout::new(home);
         let lock = admit(&layout, terms, elevated)?;
         let lock_taken = Instant::now();
+        host::update::recover(home);
         if let Ok(executable) = env::current_exe() {
             remove_old_images_beside(&executable);
             register_missing_browsers(home, &executable);

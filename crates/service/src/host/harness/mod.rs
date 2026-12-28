@@ -204,6 +204,25 @@ impl HarnessRegistry {
         Ok(result)
     }
 
+    /// Deployment may refresh an owned stale client, never create an entry at a
+    /// replacement location just because an earlier scan found one.
+    pub(super) fn reconcile_owned(
+        &self,
+        id: &str,
+        expected_path: &str,
+    ) -> Result<Option<HarnessActionResult>, HarnessError> {
+        let _action = lock(&self.inner.action);
+        let definition = definition(&self.inner.context, id)?;
+        let current = inspect(&self.inner.context, &definition);
+        if !current.owned_update_candidate() || current.config_path != expected_path {
+            self.scan();
+            return Ok(None);
+        }
+        let result = apply_install(&self.inner.context, &definition);
+        self.scan();
+        result.map(Some)
+    }
+
     /// Set up or update every detected target Ghostlight can change safely.
     ///
     /// Current registrations, targets that are not detected and targets whose configuration the
@@ -352,7 +371,7 @@ fn isolated_context(directory: &Path, edge: &Path, state: &Path) -> HarnessConte
     HarnessContext {
         home: directory.join("home"),
         config_root: directory.join("config"),
-        codex_config: directory.join("codex").join("config.toml"),
+        codex_home: Some(directory.join("codex")),
         claude_config_dir: None,
         crush_config: None,
         edge: edge.to_path_buf(),
@@ -435,6 +454,12 @@ pub enum Attention {
     Malformed,
     /// The configuration file could not be read.
     Unreadable,
+}
+
+impl HarnessSummary {
+    pub(super) fn owned_update_candidate(&self) -> bool {
+        self.state == HarnessState::Updatable && !self.private_view && !self.copy_only
+    }
 }
 
 /// Immutable user-facing integration summary.
@@ -944,7 +969,7 @@ mod tests {
         HarnessContext {
             home: directory.join("home"),
             config_root: directory.join("config"),
-            codex_config: directory.join("codex/config.toml"),
+            codex_home: Some(directory.join("codex")),
             claude_config_dir: None,
             crush_config: None,
             edge: edge(directory),
@@ -1319,7 +1344,7 @@ mod tests {
             fs::write(binaries.join("zcode"), b"test").unwrap();
             context.path_entries = vec![binaries];
 
-            let codex = context.codex_config.clone();
+            let codex = context.codex_home.as_ref().unwrap().join("config.toml");
             fs::create_dir_all(codex.parent().unwrap()).unwrap();
             let old_connector = directory.join("old/ghostlight-mcp-connector");
             fs::write(
@@ -1550,7 +1575,7 @@ mod tests {
             let serialized = serde_json::to_string(&summary).unwrap();
             assert!(!serialized.contains("sk-test-secret"), "{serialized}");
 
-            let codex = context(&directory).codex_config;
+            let codex = context(&directory).codex_home.unwrap().join("config.toml");
             fs::create_dir_all(codex.parent().unwrap()).unwrap();
             fs::write(&codex, "[mcp_servers.ghostlight]\ntoken = sk-test-secret\n").unwrap();
 
@@ -2148,7 +2173,7 @@ mod tests {
                     environment_roots(&dirs, &lookup, windows),
                     HarnessRoots {
                         config_root: config,
-                        codex_config: home.join(".codex").join("config.toml"),
+                        codex_home: None,
                     }
                 );
             }
@@ -2165,7 +2190,7 @@ mod tests {
                 linux,
                 HarnessRoots {
                     config_root: PathBuf::from("/mnt/config"),
-                    codex_config: PathBuf::from("/workbench/codex/config.toml"),
+                    codex_home: Some(PathBuf::from("/workbench/codex")),
                 }
             );
 
@@ -2180,7 +2205,7 @@ mod tests {
                 windows,
                 HarnessRoots {
                     config_root: PathBuf::from("D:/Profiles/Roaming"),
-                    codex_config: PathBuf::from("C:/Users/test/.codex/config.toml"),
+                    codex_home: None,
                 }
             );
         }
