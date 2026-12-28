@@ -21,6 +21,21 @@ const EXPECTED_TOOLS = [
 ];
 const checks = [];
 const evidence = [];
+// Saving a browser startup preference can leave an explicit all-open user rule.
+// Check the service's effective reach and exclude Ask, even where a grant admits the site.
+function allOpen({ capabilities, layers }) {
+  const expected = ["action", "execute", "read", "write"];
+  if (capabilities.length !== expected.length ||
+      !expected.every(name => capabilities.some(line => line.capability === name && line.state === "available"))) return false;
+  if (!layers.length) return true;
+  const [layer] = layers;
+  if (layers.length !== 1 || layer.kind !== "user" || layer.rules.length !== 1 ||
+      layer.settings.some(setting => setting.key !== "browser.startup")) return false;
+  const [rule] = layer.rules;
+  return rule.allow.length === 1 && rule.allow[0] === "*" && !rule.deny.length && !rule.ask?.length &&
+    expected.every(name => rule.allowed.includes(name));
+}
+
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 function sourceFingerprint() {
   const paths = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--",
@@ -196,7 +211,7 @@ try {
   assert.equal(listed.result.tools.every((tool) => tool.outputSchema === undefined && tool.annotations), true);
   const authority = await call("policy_explain", {});
   assert.equal(authority.status, "succeeded", JSON.stringify(authority));
-  assert.equal(authority.facts.layers.length, 0, "This installed acceptance lane requires all-open authority; it never changes policy.");
+  assert.ok(allOpen(authority.facts), "This installed acceptance lane requires all-open authority; it never changes policy.");
 
   await new Promise((resolve, reject) => {
     localFixture.once("error", reject);

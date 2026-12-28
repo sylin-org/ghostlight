@@ -11,9 +11,11 @@ The source changes for all 19 findings are in place. Acceptance is open. See
 hashes. All eight Linux desktops now use development builds. Staging
 directories are gone. Copy the current test helpers again before use.
 
-Continue one desktop at a time. [L3 Store acceptance](LINUX.md#bluefin-store-acceptance-on-2026-12-28)
-reproduced the published popup's missing credential prompt. The workbench
-accepted the owner's one-time decision. Use the workbench on this pairing.
+Continue one desktop at a time. [L1](LINUX.md#cachyos-store-acceptance-on-2026-12-28)
+and [L3](LINUX.md#bluefin-store-acceptance-on-2026-12-28) reproduced the
+published popup's missing credential prompt. Both workbenches accepted
+the owner's one-time decision. Use the workbench on this pairing.
+The Linux profile check found no active older Store worker to migrate.
 Check the enabled Store version before live tests. The update handler is
 in dev only. To test the idle reload, the outgoing worker must have the handler.
 The published Chrome Web Store adapter on L2 passed installed recovery,
@@ -24,7 +26,7 @@ Run the [L5 focus check](../../../tests/linux/README.md#hyprland-focus)
 when the compositor reports unlocked and awake. Compare a local launcher
 gesture. Inspect L6 rendering after rapid reopen. Continue A through E with the signed-in
 desktop sessions and normally launched browsers. The unpacked candidate
-remains staged on the other six desktops. L1 needs a normal relaunch after the old launcher.
+remains staged on the other five desktops.
 Status must show an actual browser connection before recovery. B and C
 require a human lending a test tab and an attended credential decision.
 Use a separate designated release installation for E.
@@ -73,7 +75,7 @@ when superseding a result. Track individual journeys within a row.
 
 | ID | Planned coverage | Required evidence | State |
 | --- | --- | --- | --- |
-| L1 | CachyOS Plasma 6.8 | A B C D E | KWin retest passed. D Codex discovery passed. Stale browser process, no connection. |
+| L1 | CachyOS Plasma 6.8 | A B C D E | KWin and Codex passed. [Store 3.0.0 on Chromium 159](LINUX.md#cachyos-store-acceptance-on-2026-12-28) passed recovery, all tools, handoff and desktop assent. WebKit upgrade required shell restart. Popup missed the prompt. B and C partial. |
 | L2 | Alpine Plasma 6.6 | A B C D E, musl | [KWin, tray and Applications passed](LINUX.md#alpine-plasma-retest-on-2026-12-28). Store 3.0.0 on Chromium 158. [Recovery and live tools passed](LINUX.md#alpine-store-version-check-on-2026-12-28). CLI and MCP handoff passed. B and C partial. |
 | L3 | Bluefin GNOME 51 | A B C D E, host deployment | D repair, Codex, GNOME focus and [packaged update tests](LINUX.md#bluefin-update-check-on-2026-12-28) passed. [Store 3.0.0 on Chromium 159](LINUX.md#bluefin-store-acceptance-on-2026-12-28) passed recovery, all tools, handoff and workbench assent. Published popup missed the prompt. B and C partial. |
 | L4 | Void Xfce 4.20 | A B C D E, X11 | Installed MCP passed. Needs WebKitGTK 4.1, browser and user X11 session. |
@@ -247,6 +249,12 @@ two-workspace selection, key interruption and all-kept close passed.
 [Workbench approval](LINUX.md#bluefin-approval-comparison) passed with the
 owner. The published popup missed the pending approval as in P12. No
 automatic Store upgrade or candidate confirmation was exercised.
+
+2026-12-28. [L1 installed run](LINUX.md#cachyos-store-acceptance-on-2026-12-28)
+on 9b24242a plus a test preflight correction for an explicit all-open
+user rule. No policy change. Recovery, settlement, all tools, two live
+workspaces, partial keys, kept tabs, control and attended approval checked.
+The same Chromium process ran throughout. No Store version transition.
 
 ## Finding review
 

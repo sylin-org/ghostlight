@@ -522,13 +522,69 @@ registrations, one connected browser and the desktop in the tray. Preserved
 the browser's test tabs. Scoped grant, mixed close, dispatch races and
 candidate popup behavior still need separate evidence.
 
+### CachyOS Store acceptance on 2026-12-28
+
+L1, Plasma 6.8.4 Wayland, WebKitGTK 2.54.6 and Chromium 159.0.8154.112.
+The GNU images matched the [fleet build](#fleet-deployment-on-2026-12-28)
+before and after. Tested the owner's running Chromium. Manage extension
+showed the Store ID enabled at 3.0.0 before testing. The native origin and
+published script hashes matched v3.0.0. Only the manifest and four icon
+files differed. Removed the separate 44-file d63b261a staging copy after
+checking all its bytes and confirming it was unused.
+
+No browser restart, reinstall or toggle. The root PID and start time
+stayed unchanged. The [Store](https://chromewebstore.google.com/detail/ghostlight-in-browser/lejccfmoeogmhemakeknjjdhkfkgncdl)
+already offered the enabled version. A read-only check of standard Linux
+profiles found only one older package, L2's residual 2.0.1 in the profile
+that selects 3.0.0. No active older Store worker was available. Leave the
+in-place migration and the development worker's idle reload unscored.
+
+- Ran 9b24242a tests with the live preflight correction in this slice.
+  Recovery passed all four phases, including exactly one interrupted POST.
+  Settlement passed 40 calls. The live journey originally stopped at
+  policy preflight. Saving a browser startup setting had left one explicit
+  all-open user rule. The test now checks effective capability states and
+  permits that user rule without accepting Ask, denied hosts, other
+  settings or managed layers. Two positive and nine negative probes passed.
+  The user policy hash stayed unchanged. The rerun with v3.0.0 adapter
+  sources passed 15 checks and 88 calls with all 23 tools represented.
+- Used the Chromium toolbar to lend separate loopback pages to a named
+  CLI scope and a named MCP waiter. Confirmed the groups, read and focus,
+  sibling isolation, 15 distinct targets with truncation, implicit read
+  through control 19 and no second claim. Only B changed in a focus-B
+  flow with lent A and a separate live workspace. Outside the flow a
+  read without a handle returned ambiguity. Script values reached both
+  text and structured output.
+- The second of three strokes navigated once. The stale target stopped
+  the sequence with partial effect, two confirmed, one remaining, zero
+  uncertain and no safe replay. The landing received no key. A two-tab
+  sweep kept both tabs bound and reported no effect.
+- A system upgrade replaced WebKitGTK 2.54.5 while the shell still mapped
+  the deleted library. New WebKit web and network processes crashed and
+  the window went blank. Stopped only that shell and used the installed
+  Open command. The replacement mapped 2.54.6, rendered the workbench
+  and kept the same service and browser. This was assisted recovery.
+- Like [Bluefin](#bluefin-approval-comparison), the Store popup showed
+  Ready during a visible workbench prompt. Missing acknowledgement,
+  cancellation, expiry and desktop denial caused zero edits. The owner's
+  Allow once applied one mixed fill with exact dummy values and 17 and 15
+  input events, without submission. Neither input nor script markers
+  appeared in the audit or 11 diagnostic logs. Pause and End session
+  blocked reads. Resume restored the read. A new session returned to Ready.
+
+Used Plasma screen capture and a temporary virtual input device. Installed
+the distribution's Python evdev bindings. Loaded the running kernel's
+input module from its verified signed package after the kernel update
+removed the old modules from disk. No startup helper or reboot. Removed
+temporary fixtures, captures and staging files. Preserved the browser's
+test tabs. One browser remained connected, four registrations current and
+the desktop in the tray.
+
 ### Outstanding evidence
 
 Resume A on signed-in and awake desktops. Check L6 content visually,
 L5 focus, GNOME session exit, X11, COSMIC and Sway. L2 still needs attended checks. L4 still needs
-WebKitGTK 4.1. L4 and L7 need a native browser. L1 still had a running
-Chromium process started with a stale unpacked path. Have the user exit it
-and launch the packaged browser normally. Confirm a connected browser
+WebKitGTK 4.1. L4 and L7 need a native browser. Confirm a connected browser
 before recovery, lending or inert credential decisions. B and C remain
 open. D needs live discovery, client removal and the remaining desktop
 checks. E requires a separate controlled release installation, exact
