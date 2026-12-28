@@ -362,10 +362,49 @@ restarting the service.
   Chromium registration allows that origin. Doctor still reported no live
   connection. This run did not exercise the browser.
 
+### Alpine Store version check on 2026-12-28
+
+The default Chromium installation contained the published extension ID with
+version 2.0.1 and the Chrome Web Store update URL. Chromium was stopped.
+The [compatibility table](../../../compatibility.json) pairs that adapter
+with the 2.0 service block. The [Store listing](https://chromewebstore.google.com/detail/ghostlight-in-browser/lejccfmoeogmhemakeknjjdhkfkgncdl)
+offers 3.0.0. The owner selected this channel. Removed the 44 verified L2
+unpacked staging files. On normal browser launch, Chromium installed Store
+3.0.0 alongside the previous on-disk version. The native edge used the
+Store origin. Of 43 files compared outside the manifest, 39 matched the
+v3.0.0 golden byte for byte, including every packaged script. The four
+icon PNGs differed on disk. Decoded pixels matched at 128 px. The 16,
+32 and 48 px icons differed by at most one level per RGBA channel.
+The manifest identified version 3.0.0 with the Store update URL.
+
+Ran the installed tests from cc005b94 against the unchanged 83004966 musl
+images and the published adapter on Chromium 158.0.8127.107.
+
+- All four Linux recovery phases passed. Removed and restored the owned
+  native registrations with the browser running. A crashed connector
+  recovered. A service crash retained the initialized MCP stream and
+  reconnected the same browser. A local POST interrupted before receipt
+  was observed exactly once. No replay, no browser restart.
+- The settlement journey passed 40 calls with bounded waiting enabled
+  and disabled during animation and background frame navigation.
+- The live journey made 88 calls. All 23 catalog tools succeeded at least
+  once across 15 checks. These included real keyboard and drag effects,
+  byte-exact attachments, prompt handling, a local-only framed form,
+  screenshot regions and script progress. The browser interlock blocked
+  the final close and the test preserved that tab as designed.
+- A separate named CLI scope waited five times for 30 seconds each. No
+  handoff arrived. The local test server stopped. Repeat with a person at
+  the toolbar before scoring a successful claim or arrival digest.
+
+The [published 3.0.0 worker](PAIRS.md) and dev worker have the same version
+string but differ in five packaged scripts. This is evidence for the
+published adapter with a development service. It cannot prove the new
+popup reservation or decision confirmation.
+
 ### Outstanding evidence
 
 Resume A on signed-in and awake desktops. Check L6 content visually,
-L5 focus, GNOME, X11, COSMIC and Sway. L2 still needs browser acceptance. L4 still needs
+L5 focus, GNOME, X11, COSMIC and Sway. L2 still needs attended checks. L4 still needs
 WebKitGTK 4.1. L4 and L7 need a native browser. L1 still had a running
 Chromium process started with a stale unpacked path. Have the user exit it
 and launch the packaged browser normally. Confirm a connected browser

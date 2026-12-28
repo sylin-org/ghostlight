@@ -12,12 +12,14 @@ hashes. All eight Linux desktops now use development builds. Staging
 directories are gone. Copy the current test helpers again before use.
 
 Continue one desktop at a time, starting with [L2](LINUX.md#alpine-plasma-retest-on-2026-12-28).
-Wait for a user-launched Chromium connection before installed recovery.
+The published Chrome Web Store adapter on L2 passed installed recovery,
+settlement and all 23 live tools. Continue attended B and C. Keep
+negotiated popup checks separate from this published pairing.
 Run the [L5 focus check](../../../tests/linux/README.md#hyprland-focus)
 when the compositor reports unlocked and awake. Compare a local launcher
 gesture. Inspect L6 rendering after rapid reopen. Continue A through E with the signed-in
 desktop sessions and normally launched browsers. The unpacked candidate
-is staged on all eight. L1 needs a normal relaunch after the old launcher.
+remains staged on the other seven desktops. L1 needs a normal relaunch after the old launcher.
 Status must show an actual browser connection before recovery. B and C
 require a human lending a test tab and an attended credential decision.
 Use a separate designated release installation for E.
@@ -67,7 +69,7 @@ when superseding a result. Track individual journeys within a row.
 | ID | Planned coverage | Required evidence | State |
 | --- | --- | --- | --- |
 | L1 | CachyOS Plasma 6.8 | A B C D E | KWin retest passed. D Codex discovery passed. Stale browser process, no connection. |
-| L2 | Alpine Plasma 6.6 | A B C D E, musl | [KWin, tray and Applications passed](LINUX.md#alpine-plasma-retest-on-2026-12-28). Codex and native Chromium detected. Awaiting browser connection. |
+| L2 | Alpine Plasma 6.6 | A B C D E, musl | [KWin, tray and Applications passed](LINUX.md#alpine-plasma-retest-on-2026-12-28). Store 3.0.0 on Chromium 158. [Recovery and live tools passed](LINUX.md#alpine-store-version-check-on-2026-12-28). B and C partial. |
 | L3 | Bluefin GNOME 51 | A B C D E, host deployment | Installed MCP, D repair and Codex discovery passed. Needs login. |
 | L4 | Void Xfce 4.20 | A B C D E, X11 | Installed MCP passed. Needs WebKitGTK 4.1, browser and user X11 session. |
 | L5 | Omarchy Hyprland | A B C, recovery | Single window and recovery passed earlier. [Retest blocked by lock](LINUX.md#window-retest-on-2026-12-28). No browser connection. |
@@ -211,6 +213,13 @@ condition-based observations. [Alpine results](LINUX.md#alpine-plasma-retest-on-
 cover two window runs, tray, Applications, service recovery and Codex
 registration. Browser recovery, attended B and C and logout remain open.
 
+2026-12-28. L2 follow-up. The owner selected the published Chrome Web Store
+adapter. Removed the verified unpacked staging copy on L2. See the
+[Store version check](LINUX.md#alpine-store-version-check-on-2026-12-28)
+for the 2.0.1 to 3.0.0 update. The signed-in browser passed four recovery
+phases, 40 settlement calls and 23-tool coverage in the live journey.
+The browser interlock kept the final demo tab. No negotiated popup claim.
+
 ## Finding review
 
 These rows describe the evidence of this run. Each package retains its full
@@ -230,10 +239,10 @@ acceptance checklist. An unchecked combined criterion still lacks some proof.
 | GI-10, P8 | Five variants, unchanged compact catalog, CLI and dispatch fixtures. Adding an unhandled Probe in a scratch copy failed both catalog and decode with E0004. Restoring it passed cargo check. | Installed L6 CLI aliases, raw calls, MCP and empty-workspace flows checked. Repeat on a real shared tab. |
 | GI-11, P12 | Guarded dispatch is explicit. Delayed writer tests cover Hold, cancellation, deadlines, replacement, unsupported requests and lost receipts. The selector loop no longer dispatches past its deadline. | Repeat final Hold and End with an actual browser writer. |
 | GI-12, P9 | Shared inspection and repair inventory, including owned LaunchAgent removal. Three real GNU installs, second install, byte checks and doctor passed. | L6 removal and restoration and L3 doctor repair passed twice. Client removal, repair, Mac and Windows native checks remain open. |
-| GI-13, P10 | Typed roots, fallback and tile validation feed resolution. Roster, writer, guide and image checks passed without fixture churn. | L1 and L3 Codex discovery and path and tile mutations passed. Other roster fields, clients and native OS reload checks remain open. |
+| GI-13, P10 | Typed roots, fallback and tile validation feed resolution. Roster, writer, guide and image checks passed without fixture churn. | L1, L2 and L3 Codex discovery and path and tile mutations passed. Other roster fields, clients and native OS reload checks remain open. |
 | GI-14, P11 | Attempt-specific staging with conservative cleanup. Failed and overlapping stages exercised. Fixed-installation journeys on GNU and musl retained the waiting child and verified replacement with an active MCP client. | Windows detached child and a controlled installed release upgrade with a connected browser. |
 | GI-15, P12 | [Target matrix](../../1.0/ACCEPTANCE.md#target-matrix), launcher tests and native Windows, GNU and musl builds. Unknown libc and i686 refused. | Release-runner evidence remains distinct. No Mac distribution claim. |
-| GI-16, P12 | Generated approval choices, strict TypeScript frame checks and serialized Rust, worker and relay-opening tests passed. [Mixed peer results](PAIRS.md) cover the published worker and candidate archive. | Installed reload and real mixed service/extension pairs. |
+| GI-16, P12 | Generated approval choices, strict TypeScript frame checks and serialized Rust, worker and relay-opening tests passed. [Mixed peer results](PAIRS.md) cover the published worker and candidate archive. | L2 passed installed recovery with the published 3.0.0 worker and dev service. Reverse pairing and negotiated popup reload remain open. |
 | GI-17, P6 | A blocked line no longer starves a healthy one. Tests cover publication retry, generation replacement, stale prompts, failed save and lost replies. A send alone cannot report success. | Compare popup and HTTP on a real prompt through reconnect. |
 | GI-18, P4 | Key sequences settle each stroke and recheck the binding. Prefix tests cover a middle navigation, interlock and an uncertain last receipt. Counts and repeat safety survive failure. | Target document replacement, denied landing and cancellation after two strokes passed. Repeat with real tabs. |
 | GI-19, P13 | Service assembly owns the observer. The concurrent Hold and End test, no-op intents, late attach, reconnect and writer veto passed with existing wire names. | Observe physical toolbar control on the installed pair. |
