@@ -431,6 +431,12 @@ export function createContent(world: WorldEnv): ContentApi {
     return unmet(document.readyState === "complete" ? "complete" : document.readyState === "interactive" ? "interactive" : "loading");
   }
 
+  function verifyApprovedFocus(message: WorldPayload, element: Element | null): void {
+    if (message.locator && (!element || identity.heldElement(message.locator) !== element || !semantics.credentialClass(element))) {
+      throw new AssetError(ERROR_CODES.focusLost, "the approved credential control lost focus");
+    }
+  }
+
   function requireOwner(ctx: WorldCallContext): Element {
     if (!ctx.owner) throw new AssetError(ERROR_CODES.invalidRequest, "owner call requires an owner element");
     return ctx.owner;
@@ -523,7 +529,7 @@ export function createContent(world: WorldEnv): ContentApi {
     // value is typed by the extension afterwards, never by this call.
     focus_text_field(message: WorldPayload, ctx: WorldCallContext) {
       const field = message.field!;
-      const element = identity.resolve(field.locator);
+      const element = forms.inputSubject(field);
       forms.validateFillElement(element, field.value, message.allow_credentials);
       if (!forms.isTextual(element)) throw new AssetError(ERROR_CODES.notEditable, "target does not use browser text input");
       const { subject } = forms.prepareBrowserText(element, message.allow_credentials, ctx);
@@ -531,7 +537,7 @@ export function createContent(world: WorldEnv): ContentApi {
     },
     async fill_local(message: WorldPayload, ctx: WorldCallContext) {
       const field = message.field!;
-      const element = identity.resolve(field.locator);
+      const element = forms.inputSubject(field);
       await forms.fillLocalElement(element, field.value, message.allow_credentials, ctx);
       return { filled: true };
     },
@@ -590,13 +596,20 @@ export function createContent(world: WorldEnv): ContentApi {
     },
     verify_focused_text(message: WorldPayload) {
       if (!document.hasFocus()) throw new AssetError(ERROR_CODES.noFocusedControl, "no editable control is focused");
-      return forms.verifyBrowserTextFocus(semantics.deepestActiveElement(), message.allow_credentials);
+      const element = semantics.deepestActiveElement();
+      verifyApprovedFocus(message, element);
+      return forms.verifyBrowserTextFocus(element, message.allow_credentials);
     },
     clear_focused(message: WorldPayload) {
-      return forms.clearText(semantics.focusedControl(), message.allow_credentials);
+      const element = semantics.focusedControl();
+      verifyApprovedFocus(message, element);
+      return forms.clearText(element, message.allow_credentials);
     },
     type_text(message: WorldPayload, ctx: WorldCallContext) {
-      return forms.typeText(identity.resolve(message.locator!, ctx), message.text ?? "", Boolean(message.clear_first), message.allow_credentials, ctx);
+      const element = forms.inputSubject(message.allow_credentials
+        ? { locator: message.locator!, credential_class: true }
+        : { locator: message.locator! }, ctx);
+      return forms.typeText(element, message.text ?? "", Boolean(message.clear_first), message.allow_credentials, ctx);
     },
     drop_files(message: WorldPayload) {
       const dropTarget = semantics.deepestElementFromPoint(document, message.x!, message.y!);
@@ -704,7 +717,7 @@ export function createContent(world: WorldEnv): ContentApi {
     observe(message: WorldPayload, ctx: WorldCallContext) {
       return observe(message, ctx);
     }
-  });
+  } satisfies Record<WorldKind, unknown>);
 
   async function dispatch(message: WorldPayload, ctx: WorldCallContext): Promise<unknown> {
     const handler = Object.hasOwn(HANDLERS, message.kind)

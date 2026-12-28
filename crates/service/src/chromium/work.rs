@@ -209,6 +209,9 @@ pub struct PhysicalField {
     pub locator: String,
     /// Input value, never retained in receipts or diagnostics.
     pub value: PhysicalValue,
+    /// In a credential-bearing group each field must keep its own preflight class.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential_class: Option<bool>,
 }
 
 /// What the page holds in one filled field after the fill, as the page reports it.
@@ -945,6 +948,8 @@ pub struct PhysicalTypeText {
 pub struct PhysicalTypeFocused {
     /// The tab.
     pub tab_id: u64,
+    /// The exact focus that obtained credential assent, including its document.
+    pub credential_locator: Option<String>,
     /// The text.
     pub text: String,
     /// Whether to clear the control first.
@@ -1419,6 +1424,48 @@ pub struct PopupSession {
     pub tab_count: usize,
 }
 
+/// Human popup interactions with a reply on the requesting connection only.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum PopupAction {
+    Decide {
+        approval_id: String,
+        choice: crate::session::approvals::ApprovalChoice,
+    },
+    Offer {
+        tab: PhysicalTab,
+        workspace: Option<String>,
+    },
+    Placed {
+        offer: String,
+        tab: PhysicalTab,
+    },
+    Check {
+        offer: String,
+    },
+    Abort {
+        offer: String,
+    },
+}
+
+/// The result of one interaction. A reservation never implies accepted custody.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum PopupResult {
+    Decided,
+    Saved,
+    SavedStopped,
+    SaveFailed,
+    Reserved {
+        workspace: Option<String>,
+        group_title: Option<String>,
+    },
+    Buffered,
+    Accepted,
+    Rejected,
+    Uncertain,
+}
+
 /// An asynchronous physical browser event.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BrowserEvent {
@@ -1446,7 +1493,10 @@ pub enum BrowserEvent {
     /// A person in an extension page asked to see Ghostlight.
     ShowRequested,
     /// A person answered a pending step-up approval in the extension popup (`ADR-0210`).
-    ApprovalDecided { approval_id: String, choice: String },
+    ApprovalDecided {
+        approval_id: String,
+        choice: crate::session::approvals::ApprovalChoice,
+    },
     /// A person lent an active HTTP(S) tab to Ghostlight from the extension popup (`ADR-0210`).
     TabShared {
         tab: PhysicalTab,

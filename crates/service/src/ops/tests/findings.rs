@@ -3,9 +3,7 @@
 //! tab and target as the same call outside a flow would, and two calls in one workspace never
 //! share what they learned.
 
-use std::sync::atomic::AtomicBool;
 use std::sync::mpsc;
-use std::time::Instant;
 
 use serde_json::Value;
 
@@ -27,12 +25,11 @@ struct HeldRead {
 }
 
 impl BrowserPort for HeldRead {
-    fn call(
+    fn call_guarded(
         &self,
         browser: &str,
         command: BrowserCommand,
-        deadline: Instant,
-        cancelled: &AtomicBool,
+        dispatch: crate::chromium::BrowserDispatch<'_>,
     ) -> Result<BrowserOutcome, BrowserError> {
         if matches!(command, BrowserCommand::InDocuments { .. }) {
             if let Some(entered) = self.entered.lock().unwrap().take() {
@@ -41,7 +38,7 @@ impl BrowserPort for HeldRead {
                 release.recv().unwrap();
             }
         }
-        self.fake.call(browser, command, deadline, cancelled)
+        self.fake.call_guarded(browser, command, dispatch)
     }
 
     fn browsers(&self) -> Vec<BrowserSummary> {

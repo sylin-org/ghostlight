@@ -447,6 +447,8 @@ fn ghostlights_own_ceilings_refuse_under_every_policy_and_credit_no_layer() {
     assert!(early.authorize_landing(Capability::Read, workbench).allowed);
     for facade in [&open, &granted, &listed] {
         facade.protect_workbench_port(WORKBENCH_PORT);
+        assert!(facade.can_lend("http://localhost:41000/app"));
+        assert!(!facade.can_lend("chrome://settings/"));
     }
     assert_eq!(
         early.authorize_landing(Capability::Read, workbench).reason,
@@ -474,6 +476,7 @@ fn ghostlights_own_ceilings_refuse_under_every_policy_and_credit_no_layer() {
             "http://localhost.:41234/",
             "http://[::]:41234/",
         ] {
+            assert!(!facade.can_lend(url));
             for capability in [Capability::Read, Capability::Action] {
                 let refused = snapshot.authorize_landing(capability, url);
                 assert_eq!(

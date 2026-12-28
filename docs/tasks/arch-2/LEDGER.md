@@ -5,10 +5,15 @@
 Started 2026-12-28 at 1b8f249a under accepted ADR-0211. Read [BOOTSTRAP](BOOTSTRAP.md) and
 [ADR-0211](../../adr/0211-generic-invokers-specific-implementors.md) before starting.
 
-P1 supplied the shared broker. P3, P5 and P12 supplied the handler, session and
-mixed-peer contracts for P6. Check the integrated worker and service together next.
-The host changes have GNU process proof. Installed, musl and physical desktop checks
-remain open. No change to publication.
+The source changes for all 19 findings are in place. Acceptance is open. See
+[the finding review](#finding-review) for the checks behind each row and
+[the integrated run](LINUX.md#integrated-run-of-2026-12-28) before a new deployment.
+Recheck Hyprland focus with a local launcher and user input. Continue A through E
+with signed-in Plasma 6.6, GNOME and X11 sessions and the installed candidate
+extension. B and C require a normally launched connected browser, a human lending
+a test tab and an attended credential decision. Preserve existing release channels.
+Windows installation, controlled update and physical Mac evidence remain separate.
+Do not count process fixtures as installed journeys or release this build from here.
 
 ## Package dependencies
 
@@ -25,8 +30,8 @@ two findings share a package.
 | [P3](P3.md) | Reserve permanent decisions once | GI-03 | P1 | Verifying | Approval |
 | [P4](P4.md) | Preserve progress in close and key sequences | GI-07 GI-18 | - | Verifying | Integration |
 | [P5](P5.md) | Own tab selection and wakeups in session | GI-05 GI-06 | - | Verifying | Integration |
-| [P6](P6.md) | Confirm handoff and popup outcomes | GI-04 GI-17 | P3 P5 P12 | Active | Transport |
-| [P7](P7.md) | Keep typed results through rendering | GI-08 GI-09 | - | Active | Integration |
+| [P6](P6.md) | Confirm handoff and popup outcomes | GI-04 GI-17 | P3 P5 P12 | Verifying | Transport |
+| [P7](P7.md) | Keep typed results through rendering | GI-08 GI-09 | - | Verifying | Integration |
 | [P8](P8.md) | Pilot common tabs input constraints | GI-10 | - | Verifying | Transport |
 | [P9](P9.md) | Reconcile registration resources by intent | GI-12 | - | Verifying | Host |
 | [P10](P10.md) | Make roster data effective | GI-13 | P9 | Verifying | Host |
@@ -52,16 +57,16 @@ when superseding a result. Track individual journeys within a row.
 
 | ID | Planned coverage | Required evidence | State |
 | --- | --- | --- | --- |
-| L1 | CachyOS Plasma 6.8 | A B C D E | Unrun |
-| L2 | Alpine Plasma 6.6 | A B C D E, musl | Unrun |
-| L3 | Bluefin GNOME 51 | A B C D E, host deployment | Unrun |
-| L4 | Void Xfce 4.20 | A B C D E, X11 | Unrun |
-| L5 | Omarchy Hyprland | A B C, recovery | Unrun |
-| L6 | Debian labwc | A B C, recovery | Unrun |
-| L7 | Pop!_OS COSMIC | Prerequisites and available journeys | Unrun |
-| L8a | Guix System | Loader and native registration, applicable journeys | Unrun |
-| L8b | NixOS | Loader and native registration, applicable journeys | Unrun |
-| L9 | Ubuntu and Debian | F, separate no-display records | F passed on each (GNU host slice). |
+| L1 | CachyOS Plasma 6.8 | A B C D E | A window, tray and recovery passed. D partial. B, C, E open. |
+| L2 | Alpine Plasma 6.6 | A B C D E, musl | Preview and musl processes passed. Greeter only. |
+| L3 | Bluefin GNOME 51 | A B C D E, host deployment | Preview and GNU processes passed. Greeter only. |
+| L4 | Void Xfce 4.20 | A B C D E, X11 | Preview and GNU processes passed. Missing WebKitGTK and user X11 session. |
+| L5 | Omarchy Hyprland | A B C, recovery | A single window and recovery passed. Focus failed. B and C blocked. |
+| L6 | Debian labwc | A B C, recovery | A focus and no-tray recovery passed. B and C blocked. |
+| L7 | Pop!_OS COSMIC | Prerequisites and available journeys | Preview and GNU processes passed. No graphical login. |
+| L8a | Guix System | Loader and native registration, applicable journeys | Selector refused unknown runtime. No deployment. |
+| L8b | NixOS | Loader and native registration, applicable journeys | GNU loader stub refused before preview. |
+| L9 | Ubuntu and Debian | F, separate no-display records | F passed on both host and integrated builds. |
 | L10 | Debian i686 | F, unsupported selector only | Refused before transfer |
 
 ## Execution log
@@ -137,11 +142,57 @@ bytes. The separate one-second wake bound is unchanged. The Windows workspace
 then passed 477 tests, two ignored, including all 20 edge tests. Workspace
 formatting, clippy with warnings denied and connector guards passed.
 
+2026-12-28. On 38cc0921, integrated the approval, tab, result and Protocol 4
+changes together. They share the guarded dispatch signature, session transitions,
+worker fixtures and generated bundle. The P1 ownership proof preceded P2 and P3.
+P3 handler, P5 session and P12 peer checks preceded P6 worker integration.
+
+## Finding review
+
+These rows describe the evidence of this run. Each package retains its full
+acceptance checklist. An unchecked combined criterion still lacks some proof.
+
+| Finding | Change and passing evidence | Remaining check or limit |
+| --- | --- | --- |
+| GI-01, P2 | Live subject classification before typing and grouped fill. Acknowledgement stays separate from assent. Credential tests cover redaction, a forged permanent choice, one combined Ask and changed subjects without partial edits. | Run the attended mixed-fill journey and repeat via installed CLI and permitted flow. |
+| GI-02, P1 | One store-owned broker, effective release and independent service graphs passed assembly and isolation checks. | Desktop observation belongs to B. |
+| GI-03, P3 | The broker reserves before the writer. Workbench HTTP and browser decisions share the result. Concurrent submission, abandonment, busy storage, cancellation and policy recheck cases passed. Saved and stopped have distinct outcomes. | Check both surfaces across an installed restart and a real permanent rule change in a controlled policy. |
+| GI-04, P6 | Reproduced the retired-recipient failure. Added reservation, placement, confirmation and status lookup tied to a connection. Worker tests cover stale selection, rejected placement, lost replies and group restoration. | Observe actual group, controlled set and workspace before and after a physical lend, reload and reconnect. |
+| GI-05, P5 | Session transitions now carry the selected or closed handle into flow. The focus, preference and ambiguity tests run against the same session store. | Repeat the concurrent handoff and flow sequence on two live workspaces. |
+| GI-06, P5 | Replaced periodic cancellation polling with a wake on cancellation. Session cases exercise expiry, cancellation before and during wait, overflow, latest notification, closed tab and browser gap. | Verify two simultaneous real waiters, including a scoped CLI and an MCP client. |
+| GI-07, P4 | Close freezes the selection and preflights it. Three-tab prefixes cover cancellation, wrong and lost receipts, and kept tabs. The result retains confirmed closes and suppresses unsafe retry advice. | Installed partial sweep and late lend. Check local forget failure independently. |
+| GI-08, P7 | Typed projections replace shape readers in MCP. Four revision fixtures, flow references, handle and field recovery, images and result goldens passed. Six real Linux edge journeys read the script sentinel from text with a simulated browser. Audit contained the operation without the value. | Verify actual browser values and installed client display. |
+| GI-09, P7 | Private page-change cause. Tests vary or omit public reason and count two dispatches for read, inspect, find and capture versus one for a key. Cancellation and deadline guard the second attempt. | Check an authority change exactly between observation attempts. |
+| GI-10, P8 | Five variants, unchanged compact catalog, CLI and dispatch fixtures. Adding an unhandled Probe in a scratch copy failed both catalog and decode with E0004. Restoring it passed cargo check. | Keep the pilot limited to tabs. Check installed alias and flow parity. |
+| GI-11, P12 | Guarded dispatch is explicit. Delayed writer tests cover Hold, cancellation, deadlines, replacement, unsupported requests and lost receipts. The selector loop no longer dispatches past its deadline. | Repeat final Hold and End with an actual browser writer. |
+| GI-12, P9 | Shared inspection and repair inventory, including owned LaunchAgent removal. Three real GNU installs, second install, byte checks and doctor passed. | Check removal on designated installations and client reload. Mac and Windows native checks remain open. |
+| GI-13, P10 | Typed roots, fallback and tile validation feed resolution. Roster, writer, guide and image checks passed without fixture churn. | Complete field-by-field mutation coverage and real consumer discovery on each OS. |
+| GI-14, P11 | Attempt-specific staging with conservative cleanup. Failed and overlapping stages exercised. Fixed-installation journeys on GNU and musl retained the waiting child and verified replacement with an active MCP client. | Windows detached child and a controlled installed release upgrade with a connected browser. |
+| GI-15, P12 | [Target matrix](../../1.0/ACCEPTANCE.md#target-matrix), launcher tests and native Windows, GNU and musl builds. Unknown libc and i686 refused. | Release-runner evidence remains distinct. No Mac distribution claim. |
+| GI-16, P12 | Generated approval choices, strict TypeScript frame checks and serialized Rust, worker and relay-opening tests passed. [Mixed peer results](PAIRS.md) cover the published worker and candidate archive. | Installed reload and real mixed service/extension pairs. |
+| GI-17, P6 | A blocked line no longer starves a healthy one. Tests cover publication retry, generation replacement, stale prompts, failed save and lost replies. A send alone cannot report success. | Compare popup and HTTP on a real prompt through reconnect. |
+| GI-18, P4 | Key sequences settle each stroke and recheck the binding. Prefix tests cover a middle navigation, interlock and an uncertain last receipt. Counts and repeat safety survive failure. | Repeat document replacement and expectation checks on batch-owned tabs. |
+| GI-19, P13 | Service assembly owns the observer. Runtime transitions, no-op intents, reconnect and writer veto use existing wire names. | Observe physical toolbar control on the installed pair. |
+
+Windows fmt, clippy, workspace tests, JS syntax, page-runtime, workbench, launcher,
+budget, connector and freeze checks passed. The extension suite passed 541 cases
+after the browser build and TypeScript check. GNU release service tests passed
+401 cases with two ignored. A final scratch build with an added TabAction::Probe
+reproduced two non-exhaustive matches. Restoring the five variants passed.
+See [Linux results](LINUX.md#integrated-run-of-2026-12-28)
+for image identities and gaps. No version, release or store change.
+The archived source tree in the Linux run differs from the final code only
+in test modules, process fixtures and documentation. The active model catalog
+and result goldens did not change. Reviewed the new Protocol 4 frames, vocabulary,
+bundle digest, five changed packaged scripts and ZIP hash. The 11 owned Linux transfer
+directories were removed after collecting test reports. The three development
+installations remain in place.
+
 ## Integration and close
 
 - [ ] Reconcile every linked GI checklist with implementation and evidence. List any
   deferrals separately, including P13 if skipped. Remove displaced paths.
-- [ ] Record integrated revision, target hashes, cross-OS checks and golden review.
+- [x] Record integrated revision, target hashes, cross-OS checks and golden review.
 - [ ] Verify P2 with P3 and P6 on both approval surfaces. Verify P4 with P5 and P6
   through scoped waits, flow selection and partial close. Verify P7 and P8 parity.
 - [ ] Exercise the P12 pair matrix with P6 candidate bytes, reload and update in place.

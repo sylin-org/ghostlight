@@ -46,14 +46,13 @@ use routing::routing_refusal;
 
 pub use invocation_id::InvocationId;
 
-#[cfg(test)]
 pub(crate) use inspect::OutlineNode;
-#[cfg(test)]
-pub(crate) use item::ControlItem;
+pub(crate) use item::{CandidateItem, ControlItem};
 #[cfg(test)]
 pub(crate) use policy_explain::PolicyExplainFacts;
 #[cfg(test)]
 pub(crate) use screenshot::ScreenshotFacts;
+pub(crate) use tabs::{BrowserChoiceFact, ListedTabFact};
 #[cfg(test)]
 pub(crate) use wait::WaitFacts;
 
@@ -93,6 +92,7 @@ use crate::language::{
         IMAGE_SIZE_FACT, OWNER_FACT, RECOVERY_CANDIDATES_FACT, REPLACEMENT_FACT, STALE_FACT,
     },
     page_refusal::{PageGesture, PageRefusal},
+    text_view::Handle,
     Operation, Record, RecordAction,
 };
 use crate::presentation::PresentationReactor;
@@ -127,6 +127,7 @@ pub struct CancellationToken(Arc<Cancellation>);
 struct Cancellation {
     flag: AtomicBool,
     cause: OnceLock<CancelCause>,
+    shared_waits: Mutex<Vec<std::sync::Weak<WorkspaceStore>>>,
 }
 
 impl CancellationToken {
@@ -134,6 +135,19 @@ impl CancellationToken {
     pub fn cancel(&self, cause: CancelCause) {
         let _ = self.0.cause.set(cause);
         self.0.flag.store(true, Ordering::SeqCst);
+        let waits = std::mem::take(&mut *crate::sync::lock(&self.0.shared_waits));
+        for store in waits.into_iter().filter_map(|weak| weak.upgrade()) {
+            store.wake_shared_waiters();
+        }
+    }
+
+    /// Register before checking the flag. Dropping the handle ends the subscription.
+    pub(crate) fn subscribe_shared(&self, workspaces: &WorkspaceStore) -> Arc<WorkspaceStore> {
+        let handle = Arc::new(workspaces.clone());
+        let mut waits = crate::sync::lock(&self.0.shared_waits);
+        waits.retain(|entry| entry.strong_count() != 0);
+        waits.push(Arc::downgrade(&handle));
+        handle
     }
     /// Whether cancellation is currently requested.
     #[must_use]
@@ -520,7 +534,8 @@ impl ApplicationExecutor {
         // longer shows. It changed nothing, so it runs once more on the page the tab shows now,
         // selected and authorized afresh, inside the same deadline (ADR-0205 Decision 8).
         if observes_page(operation)
-            && terminal.result.facts["reason"] == WorkspaceReason::PageChanged.as_fact()
+            && terminal.retry == Some(RetryCause::PageChanged)
+            && !context.cancellation.is_cancelled()
             && Instant::now() < context.deadline
         {
             return self.perform(context, lease, operation);
@@ -576,8 +591,12 @@ impl ApplicationExecutor {
                 value.height,
             ),
             Operation::Hover(value) => self.perform_hover(context, lease, value),
-            Operation::FillForm(value) => self.perform_fill(context, lease, value),
-            Operation::TypeText(value) => self.perform_type_text(context, lease, value),
+            Operation::FillForm(value) => {
+                self.perform_fill(&context.describe_input(), lease, value)
+            }
+            Operation::TypeText(value) => {
+                self.perform_type_text(&context.describe_input(), lease, value)
+            }
             Operation::PressKey(value) => self.perform_key(context, lease, value),
             Operation::Drag(value) => self.perform_drag(context, lease, value),
             Operation::UploadFiles(value) => self.upload_files(context, lease, value),
@@ -660,7 +679,7 @@ impl ApplicationExecutor {
         physical: &PhysicalTab,
         commits: &[String],
         outcome: Outcome,
-        mut facts: Value,
+        facts: impl Into<ActionFacts>,
     ) -> Terminal {
         let landing_requirements = landing_requirements.into();
         let landing = self.authorize_commits(context, landing_requirements, physical, commits);
@@ -706,6 +725,7 @@ impl ApplicationExecutor {
                 selected.clone()
             }
         };
+        let ActionFacts { mut facts, handle } = facts.into();
         if let Some(object) = facts.as_object_mut() {
             if change != DocumentChange::Unchanged {
                 object.insert("landing".into(), json!({"url":resulting.url,"title":resulting.title,"document_generation":resulting.generation}));
@@ -721,6 +741,7 @@ impl ApplicationExecutor {
             outcome,
             facts,
         )
+        .with_handle(handle)
     }
 
     /// Hold a tab whose page governance just refused, and announce the hold.
@@ -929,13 +950,13 @@ impl ApplicationExecutor {
             return;
         }
         let preserve = context.snapshot.preserves_target_names();
-        let mut candidates: Vec<Value> = registered
+        let mut candidates: Vec<CandidateItem> = registered
             .iter()
             .map(|(handle, target)| candidate_item(handle.as_str(), target, preserve))
             .collect();
         // Repeats are listed in the order the page has them. The replacement is found by its
         // position in `registered`, which stays as it was, so the order shown does not move it.
-        candidates.sort_by_key(|item| item["nth"].as_u64().unwrap_or(u64::MAX));
+        candidates.sort_by_key(|item| (item.nth.is_none(), item.nth));
         let replacement = proven
             .and_then(|index| registered.get(index))
             .map(|(handle, _)| handle.as_str().to_owned());
@@ -992,7 +1013,7 @@ impl ApplicationExecutor {
         physical: &PhysicalTab,
         commits: &[String],
         outcome: Outcome,
-        facts: Value,
+        facts: impl Into<ActionFacts>,
         expect: Option<&crate::language::Postcondition>,
     ) -> Terminal {
         let Some(expectation) = expect else {
@@ -1065,7 +1086,7 @@ impl ApplicationExecutor {
             code: decision.reason,
         };
         let facts = applied.result.facts;
-        Terminal::refused(
+        let mut terminal = Terminal::refused(
             context.invocation,
             Shape {
                 status: unconfirmed_status(cause),
@@ -1077,7 +1098,9 @@ impl ApplicationExecutor {
             with_denial_facts(decision, facts),
             decision,
             applied.physical_id,
-        )
+        );
+        terminal.result.content = applied.result.content;
+        terminal
     }
 
     /// Resolve one typed semantic selector through a single adapter query.
@@ -1416,13 +1439,15 @@ impl ApplicationExecutor {
 
     /// The session's tabs an `ambiguous_tab` refusal lists, with the facts the session already
     /// saw for each: its handle, last governed title and URL.
-    fn candidate_tabs(&self, context: &InvocationContext<'_>) -> Value {
+    fn candidate_tabs(&self, context: &InvocationContext<'_>) -> (Value, String) {
         let tabs = self.workspaces.tabs(context.workspace).unwrap_or_default();
-        Value::Array(
+        let digest = language::text::candidate_tabs(&tabs);
+        let facts = Value::Array(
             tabs.into_iter()
                 .map(|tab| json!({"tab":tab.handle.as_str(),"title":tab.title,"url":tab.url}))
                 .collect(),
-        )
+        );
+        (facts, digest)
     }
 
     pub(super) fn describe_targets(
@@ -1570,6 +1595,8 @@ pub(super) struct InvocationContext<'a> {
     /// changes once the budget is spent, so a spent budget is not read as an opt-out.
     pub(super) settlement_requested: bool,
     pub(super) requirements: CapabilitySet,
+    /// Only input preparation may substitute an already permitted read for a pending edit.
+    pub(super) input: crate::authority::InputSubject,
     /// Catalog tool name for this frame (used by step-up approval requests).
     pub(super) tool: &'a str,
     /// Immutable evidence from the connection that sent this call.
@@ -1618,6 +1645,7 @@ impl<'a> InvocationContext<'a> {
             settlement_pending: &frame.settlement_pending,
             settlement_requested: language::settlement::enabled(operation),
             requirements: language::capability_map::requirements(operation),
+            input: crate::authority::InputSubject::Ordinary,
             tool: operation.name(),
             provenance: &prepared.provenance,
             invocation: &prepared.id,
@@ -1687,7 +1715,23 @@ pub(super) fn into_facts(facts: impl serde::Serialize) -> Value {
     serde_json::to_value(facts).expect("typed operation facts serialize")
 }
 
+/// Flow defaults follow the checked receipt of the step, never a concurrent human lend.
+#[derive(Default)]
+pub(super) enum Selection {
+    #[default]
+    Unchanged,
+    Selected(crate::session::TabHandle),
+    Closed(Vec<String>),
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum RetryCause {
+    PageChanged,
+}
+
 pub(super) struct Terminal {
+    retry: Option<RetryCause>,
+    selection: Selection,
     pub(super) result: InvocationResult,
     pub(super) decision: Decision,
     pub(super) physical_id: Option<u64>,
@@ -1705,7 +1749,57 @@ pub(super) struct Shape {
     pub(super) repeat_safe: bool,
 }
 
+/// An applied action may return a handle. Keep it beside the facts so a held
+/// landing or failed workspace transition drops both before text is produced.
+pub(super) struct ActionFacts {
+    facts: Value,
+    handle: Option<Handle>,
+}
+
+impl From<Value> for ActionFacts {
+    fn from(facts: Value) -> Self {
+        Self {
+            facts,
+            handle: None,
+        }
+    }
+}
+
 impl Terminal {
+    fn with_handle(self, handle: Option<Handle>) -> Self {
+        if let Some(handle) = handle {
+            let text = handle.render(&self.result.summary);
+            self.with_digest(text)
+        } else {
+            self
+        }
+    }
+
+    /// Model text travels separately from audit, CLI summaries and full flow data.
+    fn with_digest(mut self, mut text: String) -> Self {
+        use crate::intake::session::ServiceContent;
+        if text.is_empty() {
+            return self;
+        }
+        // An arrival on a click precedes the original handle in the same digest.
+        if let Some(previous) = self.result.content.iter_mut().find_map(|item| match item {
+            ServiceContent::Digest(value) => Some(value),
+            ServiceContent::Image { .. } => None,
+        }) {
+            text.push('\n');
+            text.push_str(previous);
+            *previous = text;
+        } else {
+            self.result.content.push(ServiceContent::Digest(text));
+        }
+        self
+    }
+
+    fn selecting(mut self, selection: Selection) -> Self {
+        self.selection = selection;
+        self
+    }
+
     /// The terminal of `refusal` (ADR-0203 Decision 5.1). Its sentence, next steps, observation
     /// and audit come from the refusal, and the refusal's model code is the `reason` fact beside
     /// `facts`, so no call site writes that code.
@@ -1731,6 +1825,14 @@ impl Terminal {
             ),
             decision,
             physical_id,
+            selection: Selection::Unchanged,
+            retry: matches!(
+                refusal,
+                Refusal::WorkspaceUnusable {
+                    reason: WorkspaceReason::PageChanged
+                }
+            )
+            .then_some(RetryCause::PageChanged),
             observed: refusal.observed(),
             audit: refusal.audit(),
         }
@@ -1759,6 +1861,8 @@ impl Terminal {
             ),
             decision,
             physical_id,
+            selection: Selection::Unchanged,
+            retry: None,
             observed: outcome.observed(),
             audit: outcome.audit(),
         }
@@ -1785,6 +1889,13 @@ pub(super) enum CloseCompensation {
 }
 
 impl ResolvedLocation {
+    fn handle(&self) -> Handle {
+        match self {
+            Self::Target { target, .. } => Handle::Target(target.handle.as_str().to_owned()),
+            Self::Point { view, .. } => Handle::View(view.handle.as_str().to_owned()),
+        }
+    }
+
     pub(super) fn tab(&self) -> SelectedTab {
         match self {
             Self::Target { tab, .. } | Self::Point { tab, .. } => tab.clone(),

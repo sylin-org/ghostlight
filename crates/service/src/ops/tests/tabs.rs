@@ -1394,6 +1394,13 @@ fn a_call_means_the_tab_it_names_or_the_sessions_only_tab() {
                 "More than one tab is open in this session, so the call must name one."
             );
             assert_eq!(result.facts["reason"], "ambiguous_tab");
+            let response = crate::intake::mcp::render_test_result(
+                crate::intake::mcp::LATEST_REVISION,
+                &result,
+            );
+            let text = response["content"][0]["text"].as_str().unwrap();
+            assert!(text.contains(&format!("- [{first}] Home (https://example.com/)")));
+            assert!(text.contains(&format!("- [{second}] Docs (https://example.org/)")));
             let mut listed = result.facts["tabs"].as_array().unwrap().clone();
             listed.sort_by_key(|tab| tab["tab"].as_str().unwrap().to_owned());
             let mut expected = vec![
@@ -1683,6 +1690,145 @@ fn held_tab(
 /// and a held tab are closed even under a read-only policy.
 #[test]
 fn a_close_is_authorized_on_its_own() {
+    use crate::chromium::BrowserError;
+    // Every prefix survives a refused, lost or mismatched next receipt.
+    for prefix in 0..3 {
+        for fault in ["cancel", "wrong", "lost", "kept"] {
+            let (executor, browser, store, workspace, audit) = fixture();
+            for id in 7..10 {
+                open_at(
+                    &executor,
+                    &browser,
+                    &workspace,
+                    id,
+                    "https://example.com/PRIVATE_SWEEP",
+                );
+            }
+            let tabs = store.tabs(&workspace).unwrap();
+            for tab in &tabs[..prefix] {
+                browser.push(Ok(BrowserOutcome::TabClosed {
+                    tab_id: tab.physical_id,
+                }));
+            }
+            match fault {
+                "wrong" => browser.push(Ok(BrowserOutcome::TabClosed { tab_id: 99 })),
+                "lost" => browser.push(Err(BrowserError::DisconnectedAfterDispatch)),
+                "kept" => {
+                    for _ in prefix..3 {
+                        browser.push(Err(BrowserError::LocalInterlock("kept".into())));
+                    }
+                }
+                _ => browser.push(Err(BrowserError::CancelledBeforeDispatch)),
+            }
+            let sweep = executor.execute(
+                &workspace,
+                "browser_tabs",
+                json!({"action":"close_all"}),
+                &CancellationToken::default(),
+            );
+            assert_eq!(
+                sweep.facts["closed_tabs"].as_array().unwrap().len(),
+                prefix,
+                "{sweep:?}"
+            );
+            assert_eq!(store.tabs(&workspace).unwrap().len(), 3 - prefix);
+            if fault == "kept" {
+                assert_eq!(sweep.status, Status::Succeeded);
+                assert_eq!(
+                    sweep.facts["kept_tabs"].as_array().unwrap().len(),
+                    3 - prefix
+                );
+            } else {
+                assert_eq!(sweep.facts["uncertain"], usize::from(fault != "cancel"));
+                assert!(sweep.summary.contains(&format!("{prefix} of 3")));
+                if fault != "cancel" {
+                    assert_eq!(sweep.effect, Effect::Unknown);
+                } else if prefix > 0 {
+                    assert_eq!(sweep.effect, Effect::Partial);
+                }
+            }
+            if sweep.effect != Effect::None {
+                assert!(!sweep.repeat_safe);
+            }
+            assert!(!serde_json::to_string(&*audit.0.lock().unwrap())
+                .unwrap()
+                .contains("PRIVATE_SWEEP"));
+        }
+    }
+    for prefix in 0..=3 {
+        for uncertain in [false, true] {
+            let (executor, browser, store, workspace, _) = fixture();
+            open_at(&executor, &browser, &workspace, 7, "https://example.com/");
+            let before = store.tabs(&workspace).unwrap()[0].generation;
+            for position in 0..prefix {
+                let url = if position == 0 {
+                    "https://example.com/"
+                } else {
+                    "https://example.com/next"
+                };
+                browser.push(Ok(BrowserOutcome::KeyPressed {
+                    tab: tab(7, url),
+                    key: "Tab".into(),
+                    subject: None,
+                    committed_urls: if position == 1 {
+                        vec![url.into()]
+                    } else {
+                        vec![]
+                    },
+                }));
+            }
+            if prefix < 3 {
+                browser.push(Err(if uncertain {
+                    BrowserError::DisconnectedAfterDispatch
+                } else {
+                    BrowserError::LocalInterlock("stop".into())
+                }));
+            } else {
+                browser.push(Ok(BrowserOutcome::Observed {
+                    tab_id: 7,
+                    satisfied: true,
+                    elapsed_ms: 0,
+                    readiness: BrowserReadiness::Complete,
+                }));
+            }
+            let result = executor.execute(
+                &workspace,
+                "browser_press_key",
+                json!({"strokes":["Tab","Tab","Tab"],"expect":{"condition":"load_ready"}}),
+                &CancellationToken::default(),
+            );
+            assert_eq!(result.facts["strokes_completed"], prefix, "{result:?}");
+            assert_eq!(
+                browser
+                    .calls()
+                    .iter()
+                    .filter(|c| matches!(c, BrowserCommand::PressKey(_)))
+                    .count(),
+                (prefix + 1).min(3)
+            );
+            assert_eq!(
+                browser
+                    .calls()
+                    .iter()
+                    .filter(|c| matches!(c, BrowserCommand::Observe(_)))
+                    .count(),
+                usize::from(prefix == 3)
+            );
+            if prefix >= 2 {
+                assert!(store.tabs(&workspace).unwrap()[0].generation > before);
+            }
+            if prefix == 3 {
+                assert_eq!(result.status, Status::Succeeded);
+            } else if uncertain {
+                assert_eq!(result.effect, Effect::Unknown);
+            } else if prefix > 0 {
+                assert_eq!(result.effect, Effect::Partial);
+            }
+            if result.effect != Effect::None {
+                assert!(!result.repeat_safe);
+            }
+        }
+    }
     // closing a tab needs action on its host.
     {
         let policy = TestPolicy::new();
@@ -1930,6 +2076,54 @@ fn find_save(
 /// never as a missing tab, and the tab stays listed.
 #[test]
 fn a_page_that_changes_during_a_capture_is_captured_again_not_lost() {
+    use crate::ops::{
+        Decision, InvocationId, Readiness, Refusal, RetryCause, Shape, Terminal, WorkspaceReason,
+    };
+
+    // The public reason can be omitted, renamed or even misleading. It cannot grant a retry.
+    for (reason, retry) in [
+        (WorkspaceReason::PageChanged, true),
+        (WorkspaceReason::AmbiguousTab, false),
+    ] {
+        let mut terminal = Terminal::refused(
+            &InvocationId::mint(),
+            Shape {
+                status: Status::Failed,
+                effect: Effect::None,
+                readiness: Readiness::Unknown,
+                repeat_safe: true,
+            },
+            &Refusal::WorkspaceUnusable { reason },
+            json!({}),
+            Decision::permitted(),
+            None,
+        );
+        for facts in [
+            json!({}),
+            json!({"renamed":"moved"}),
+            json!({"reason":"page_changed"}),
+        ] {
+            terminal.result.facts = facts;
+            assert_eq!(terminal.retry == Some(RetryCause::PageChanged), retry);
+        }
+    }
+
+    for (tool, args, count) in [
+        ("browser_read", json!({}), 2),
+        ("browser_inspect", json!({}), 2),
+        ("browser_find", json!({"text":"Example"}), 2),
+        ("browser_screenshot", json!({}), 2),
+        ("browser_press_key", json!({"key":"Tab"}), 1),
+    ] {
+        let (executor, browser, _, workspace, _) = fixture();
+        open_at(&executor, &browser, &workspace, 7, "https://example.com/");
+        let before = browser.calls().len();
+        for _ in 0..2 {
+            browser.push(Err(BrowserError::PageChanged));
+        }
+        let result = executor.execute(&workspace, tool, args, &CancellationToken::default());
+        assert_eq!(browser.calls().len() - before, count, "{tool}: {result:?}");
+    }
     use crate::chromium::{BrowserDispatch, BrowserPort, BrowserSummary};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::time::Instant;

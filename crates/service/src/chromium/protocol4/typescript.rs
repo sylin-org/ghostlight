@@ -152,6 +152,16 @@ fn write_constants(out: &mut String) {
 }
 
 fn write_unions(out: &mut String) {
+    let choices = crate::session::approvals::ApprovalChoice::ALL
+        .map(|choice| serde_json::to_value(choice).expect("approval choices serialize"));
+    write_string_union(
+        out,
+        "Human approval decisions recognized by the service.",
+        "ApprovalChoice",
+        choices
+            .iter()
+            .map(|choice| choice.as_str().expect("approval wire name")),
+    );
     write_string_union(
         out,
         "Closed names of the protocol-4 primitives.",
@@ -909,6 +919,7 @@ fn write_frames(out: &mut String) {
             "  platform?: string | null;",
             "  engine_version?: string | null;",
             "  adapter_version: string;",
+            "  popup_protocol?: number;",
             "  attended?: boolean;",
             "}",
             "",
@@ -921,6 +932,7 @@ fn write_frames(out: &mut String) {
             "/** The service's answer to a hello: service identity, control state, and page assets. */",
             "export interface HelloAccepted {",
             "  kind: \"hello_accepted\";",
+            "  popup_protocol?: number;",
             "  service_epoch: string;",
             "  service_version: string;",
             "  control_state: RuntimeControlState;",
@@ -936,7 +948,7 @@ fn write_frames(out: &mut String) {
             "  | { event: \"attended\" }",
             "  | { event: \"runtime_control_requested\"; intent: string }",
             "  | { event: \"show_requested\" }",
-            "  | { event: \"approval_decided\"; approval_id: string; choice: string }",
+            "  | { event: \"approval_decided\"; approval_id: string; choice: ApprovalChoice }",
             "  | {",
             "      event: \"tab_shared\";",
             "      tab_id: number;",
@@ -977,10 +989,22 @@ fn write_frames(out: &mut String) {
             "  message?: string;",
             "}",
             "",
+            "export type PopupRequest =",
+            "  | { action: \"offer\"; tab: TabFact; workspace: string | null }",
+            "  | { action: \"placed\"; offer: string; tab: TabFact }",
+            "  | { action: \"abort\" | \"check\"; offer: string }",
+            "  | { action: \"decide\"; approval_id: string; choice: ApprovalChoice };",
+            "",
+            "export type PopupResult =",
+            "  | { status: \"reserved\"; workspace: string | null; group_title: string | null }",
+            "  | { status: \"accepted\" | \"buffered\" | \"rejected\" | \"uncertain\" }",
+            "  | { status: \"decided\" | \"saved\" | \"saved_stopped\" | \"save_failed\" };",
+            "",
             "/** A frame the extension sends to the service. */",
             "export type InboundFrame =",
             "  | Hello",
             "  | ReceiptFrame",
+            "  | { kind: \"popup_request\"; correlation: string; request: PopupRequest }",
             "  | EventFrame",
             "  | HeartbeatAckFrame",
             "  | InboundErrorFrame;",
@@ -1069,6 +1093,7 @@ fn write_frames(out: &mut String) {
             "  | CancelFrame",
             "  | NoticeFrame",
             "  | ControlStateFrame",
+            "  | { kind: \"popup_result\"; correlation: string; result: PopupResult }",
             "  | PopupContextFrame",
             "  | HeartbeatFrame",
             "  | OutboundErrorFrame;",
@@ -1094,6 +1119,18 @@ mod tests {
 
     #[test]
     fn protocol_dts_matches_the_rust_wire() {
+        let examples = super::super::golden::typescript_examples();
+        let examples_path = protocol_dts_path().with_file_name("frames.test.ts");
+        if std::env::var_os(UPDATE_VARIABLE).is_some() {
+            fs::write(&examples_path, &examples).expect("protocol examples are writable");
+        }
+        assert_eq!(
+            fs::read_to_string(&examples_path)
+                .expect("protocol examples")
+                .replace("\r\n", "\n"),
+            examples,
+            "regenerate serialized TypeScript examples with {UPDATE_VARIABLE}=1"
+        );
         let rendered = render_protocol_dts();
         assert!(rendered.is_ascii(), "{PROTOCOL_DTS} must stay pure ASCII");
         let path = protocol_dts_path();

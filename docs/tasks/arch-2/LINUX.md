@@ -96,3 +96,103 @@ Use Windows native journeys too. A Linux pass cannot close Windows or physical M
   cleanup and evidence reference. Store raw logs in ignored storage. Redact shared
   summaries. Compare the same observation across desktops. Different libc, toolkit
   and shell versions co-vary, so isolate a failure before attributing its cause.
+
+## Integrated run of 2026-12-28
+
+All targets below are x86_64 except L10. The integrated development build used
+source tree `7e25dedea73f03a5ccb8090940798c2c4c76579b` on the accepted ADR-0211
+branch. Subsequent edits to this run's source were tests and documentation only.
+The GNU build ran in a local Debian bookworm container. The Alpine 3.24.2 build
+used `scripts/build-musl-images.sh` and passed the static edge/service and dynamic
+shell loader checks. Neither build was a publication or an official release run.
+
+### Artifact identity
+
+SHA-256 values, checked before deployment. Compare each image independently.
+
+| Image | GNU | musl |
+| --- | --- | --- |
+| Edge | 4c73efb369cdd26320b1a1bc423933a2ffa7db7ee2e86a985b0ae94048f010f9 | f3940a1ab313a2bf2baf2d86483f96948138d5b9f6ad141dc02f835a9bbc470c |
+| Service | d555a336c1038a7b9fb2487e9ddfac67e6b0adef7c082ecab50cc6b115667642 | fa2fdab0e2dda88274e7984362f2edff5cb0393b325628c8cd15efd06fa936fc |
+| Desktop | 75cb36dd6f667a0a2030a0607087b68b032394028747406584033f902058097f | 064629a6393608c260a7709b367c900de5b0280f54ac99e3118e11fba6b0d713 |
+| Transfer archive | 2761ab309c9530e829b30c897cf496cb7c63eee630d3a59dd7d1f1a93a5ee408 | 1545241457e882fe3211c71ad58fe713a2ac5809af2cbaa264309180a9bc26f1 |
+
+L1, L5 and L6 first exercised GNU tree `feb3d077` before the last text projections.
+Its service SHA-256 was 6531eba848659ab194b79f08e87d54b423a73c046ed097f5c8ba7ee988f98e93.
+The shell and edge matched the final images. L1 began on the 2.0.1 development
+channel. L5 and L6 had no installed images. All three ended on 3.0.0 development.
+Each received a plan before application. Repeated installation, byte comparison
+of all three files, running service and desktop image comparisons, status and
+doctor succeeded. Doctor listed four registered browser families. No installed
+extension connected. Extension version and installed browser recovery remain unverified.
+The [package fixture](PAIRS.md) is separate evidence.
+
+### Desktop observations
+
+- **L1, CachyOS**. Plasma 6.8.4 Wayland, glibc 2.44, WebKitGTK 2.54.5,
+  Chromium 159.0.8154.112 installed but closed. The Applications entry launched.
+  Both KWin runs passed all five phases in `installed/desktop-check.py`. One
+  active window, recovery from minimize, close and reopen on the same service,
+  eight concurrent Opens and service recovery without an unsolicited window.
+  The exported tray menu opened one active window. Quit stopped both images.
+- **L5, Omarchy 4.6.2**. Hyprland 0.57.2 Wayland, glibc 2.44, WebKitGTK
+  2.54.3, Chrome and Chromium 159.0.8154.112 installed. Chrome was running.
+  The foreign-toplevel protocol and Hyprland reported one mapped workbench
+  after the Applications entry, CLI Open and eight concurrent Opens. Closing
+  kept the service. Loss of the exact service with the view closed recovered
+  to the tray without a new window. Tray Open and Quit worked.
+  **Focus failed** on both builds. The active-window query still reported a
+  different application after the window settled. A separate gtk-launch
+  invocation also reproduced it. These requests came through SSH into the real
+  user session. Compare an attended launcher gesture before attributing this
+  to activation policy or changing focus behavior. No compositor rule was changed.
+- **L6, Debian 13**. labwc 0.8.3 Wayland, glibc 2.41, WebKitGTK 2.54.5,
+  no tray watcher or native browser. Installed missing WebKitGTK, indicator
+  and desktop inspection dependencies. The Applications entry and CLI worked.
+  wlrctl confirmed focus, minimize and restore. The first checks incorrectly
+  required a tray after close and sampled a disposable GTK view during a rebuild.
+  Rechecking the settled toplevel after eight Opens found one focused window.
+  Closing removed the shell and left the service available. After loss of that
+  service, the next catalog request started one service with no window. This
+  was on-demand recovery. The final status showed no browser or MCP connection.
+
+On L5 and L6 the observation used the compositor's foreign-toplevel interface
+filtered to the Ghostlight app ID. Only that toplevel received Close. Count
+the settled views after the documented Linux reconstruction. An early
+`shown` status can precede mapping. Neither this method nor the KWin script
+counts arbitrary hidden surfaces. Quit was checked through the real exported
+tray menu on L1 and L5. No desktop login session was ended for these checks.
+
+### Process and prerequisite observations
+
+The following six environments passed `tests/linux/startup-recovery.mjs`,
+`tests/fixed-installation-journey.mjs` and `tests/process-journey.mjs` with
+matching images. The updated process journey ran again on each. A real
+stdio client received the script result from text alone. The operation
+appeared in audit and its value stayed out of retained audit and diagnostics.
+These checks used test homes and a simulated Protocol 4 browser. The detached
+installer and MCP restart were real processes.
+
+| Environment | Runtime | Limit or additional result |
+| --- | --- | --- |
+| L2 Alpine 3.24.4 | musl 1.2.6, Plasma 6.6.6, WebKitGTK 2.48.7 | Development preview passed. Greeter only, no native browser. Kept release 2.0.1. |
+| L3 Bluefin 45 | glibc 2.44, GNOME Shell 51.2, WebKitGTK 2.54.3 | Host preview passed. Chromium 159.0.8154.112 installed, greeter only. Kept release 2.0.1. |
+| L4 Void | glibc 2.41, Xfce session 4.20.4 | Preview passed. X11 greeter only. Missing WebKitGTK and JavaScriptCore 4.1. |
+| L7 Pop!_OS 24.04 | glibc 2.39, COSMIC session 0.1.0, WebKitGTK 2.48.5 | Preview passed. No signed-in graphical user or connected browser. |
+| L9 Ubuntu 24.04.5 | glibc 2.39, SSH without display | Four clients, one service, unattended Ask blocked, no desktop, natural idle exit after 600,759 ms. |
+| L9 Debian 13 | glibc 2.41, SSH without display | Same observations, idle exit after 600,549 ms. Three abandoned processes from the incomplete first fixture transfer were identified by their deleted test images and stopped. |
+
+For L9 the additional command was `node tests/linux/startup-recovery.mjs --observe-idle`.
+On L8a Guix lacked ldd and an identifiable conventional loader. The installer
+refused selection. On L8b NixOS 26.11 with glibc 2.44 the generic executable
+hit the distribution loader stub. No deployment was attempted past the failed
+preview. L10 Debian 12 i686 rejected selection before a binary transfer.
+
+### Outstanding evidence
+
+A greeter cannot establish desktop acceptance. Resume the second Plasma, GNOME
+and X11 comparison after user login. Recheck L5 focus and finish B and C with
+attended lending and inert credentials. D still needs discovery by a live
+consumer, repair and owned removal. E still needs installed release replacement
+and browser reconnection. No personal profile, live browser settings or release
+channel was changed for these tests.

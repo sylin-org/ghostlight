@@ -1320,6 +1320,7 @@ fn an_act_answers_with_the_number_of_the_last_change_it_caused() {
 /// write carrying the tag just read, quoted as the page sends it, succeeds.
 #[test]
 fn a_change_drawn_from_a_stale_view_is_refused_as_stale_and_changes_nothing() {
+    permanent_approval_is_exclusive();
     let stale = page_constant("STALE");
     let fixture = Fixture::start();
     let document = json!({ "document": READ_POLICY }).to_string();
@@ -1690,4 +1691,134 @@ fn idle_peers_never_lock_the_window_out() {
     drop(idle);
     settled(0, 0);
     assert_eq!(fixture.watch(get("/api/context")).status, 200);
+}
+
+/// A delayed browser decision reserves the same prompt that the real HTTP endpoint
+/// sees. Hold the writer so a competing click cannot hide a check/write race.
+fn permanent_approval_is_exclusive() {
+    use crate::authority::{Capability, Verdict};
+    use crate::ops::CancellationToken;
+    use crate::session::{ApprovalChoice, ApprovalRequest};
+    let initial = crate::authority::co_pilot_guardrails_document("2026-12-28");
+    for case in [
+        "success",
+        "cancel_first",
+        "cancel_after",
+        "release_after",
+        "policy_changed",
+        "abandoned",
+        #[cfg(windows)]
+        "file_busy",
+    ] {
+        let fixture = Fixture::with_policy(&initial);
+        let broker = fixture.facade.approvals.clone();
+        broker.set_ui_attached(true);
+        let token = CancellationToken::default();
+        let request = ApprovalRequest {
+            workspace: "workspace_a".into(),
+            agent: "test".into(),
+            host: "bank.example".into(),
+            tool: "browser_fill_form".into(),
+            summary: "Edit".into(),
+            capabilities: vec![Capability::Write],
+            is_credential: false,
+            can_always_allow: true,
+        };
+        let limit = Instant::now() + Duration::from_secs(10);
+        let wait = |condition: &dyn Fn() -> bool| {
+            while !condition() {
+                assert!(
+                    Instant::now() < limit,
+                    "approval did not progress in {case}"
+                );
+                std::thread::yield_now();
+            }
+        };
+        let waiting = {
+            let broker = broker.clone();
+            let token = token.clone();
+            std::thread::spawn(move || {
+                broker.request_approval(request, Duration::from_secs(15), &token)
+            })
+        };
+        wait(&|| !broker.pending().is_empty());
+        let item = broker.pending().pop().unwrap();
+        let id = item.id.as_str();
+        let submit = |choice: &str| {
+            fixture.control(post(
+                "/api/approvals/decide",
+                &serde_json::json!({"id":id,"choice":choice}).to_string(),
+            ))
+        };
+        match case {
+            "success" => {
+                let reply = submit("always_allow");
+                assert_eq!(reply.status, 200);
+                assert_eq!(reply.json()["saved"], true);
+                assert_eq!(reply.json()["stopped"], false);
+            }
+            "cancel_first" => {
+                token.cancel(crate::language::outcome::CancelCause::Client);
+                assert_eq!(submit("always_allow").json()["decided"], false);
+            }
+            "abandoned" => drop(broker.reserve(id).unwrap().unwrap()),
+            #[cfg(windows)]
+            "file_busy" => {
+                use std::os::windows::fs::OpenOptionsExt;
+                // Allow the eligibility read but prevent the atomic replacement.
+                let _held = std::fs::OpenOptions::new()
+                    .read(true)
+                    .share_mode(1)
+                    .open(fixture.root.join("user-policy.json"))
+                    .unwrap();
+                assert_eq!(submit("always_allow").status, 422);
+            }
+            _ => {
+                let writer = fixture.facade.policy_writes.lock().unwrap();
+                let facade = fixture.facade.clone();
+                let choice_id = id.to_owned();
+                let saving = std::thread::spawn(move || {
+                    facade.decide_approval_checked(&choice_id, ApprovalChoice::AlwaysAllow)
+                });
+                wait(&|| broker.pending().is_empty());
+                assert_eq!(submit("deny").json()["decided"], false);
+                assert_eq!(submit("always_allow").json()["decided"], false);
+                match case {
+                    "cancel_after" => token.cancel(crate::language::outcome::CancelCause::Client),
+                    "release_after" => broker.clear_workspace("workspace_a"),
+                    _ => std::fs::write(fixture.root.join("user-policy.json"), r#"{"schema":5,"name":"changed","version":"2","grants":[{"id":"read","hosts":{"allow":["*"]},"allowed":["read"]}]}"#).unwrap(),
+                }
+                drop(writer);
+                let saved = saving.join().unwrap();
+                if case == "policy_changed" {
+                    assert!(saved.is_err());
+                } else {
+                    let result = saved.unwrap();
+                    assert!(result.decided && result.saved && result.stopped);
+                }
+            }
+        }
+        assert_eq!(
+            waiting.join().unwrap(),
+            if case == "success" {
+                ApprovalChoice::AlwaysAllow
+            } else {
+                ApprovalChoice::Deny
+            }
+        );
+        assert!(broker.pending().is_empty());
+        let reopened = GovernanceFacade::owning_user_policy(fixture.root.join("user-policy.json"));
+        for policy in [&fixture.facade.governance, &reopened] {
+            let verdict = policy
+                .snapshot()
+                .authorize_landing(Capability::Write, "https://bank.example/")
+                .verdict;
+            let expected = match case {
+                "success" | "cancel_after" | "release_after" => Verdict::Allow,
+                "policy_changed" => Verdict::Deny,
+                _ => Verdict::Ask,
+            };
+            assert_eq!(verdict, expected, "{case}");
+        }
+    }
 }

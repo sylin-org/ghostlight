@@ -3,12 +3,109 @@
 //! go ahead.
 
 use crate::authority::evidence::PermissionCheck;
-use crate::authority::Verdict;
+use crate::authority::{InputSubject, Verdict};
 use crate::session::{ApprovalChoice, ApprovalRequest};
 
 use super::*;
 
+impl InvocationContext<'_> {
+    pub(super) fn describe_input(&self) -> Self {
+        Self {
+            input: InputSubject::Describe,
+            ..*self
+        }
+    }
+}
+
 impl ApplicationExecutor {
+    /// A subject classified from the live control is necessary even when no policy asks.
+    /// Keep the caller acknowledgement separate from the authoritative approval.
+    pub(super) fn admit_input<'a, 'b>(
+        &self,
+        context: &InvocationContext<'a>,
+        selected: &SelectedTab,
+        targets: &[ObservedTarget],
+        acknowledged: bool,
+        handle: impl Fn(usize) -> Option<&'b str>,
+        locators: Option<&[String]>,
+    ) -> Result<(InvocationContext<'a>, Decision), Box<Terminal>> {
+        let sensitive = targets.iter().position(|target| target.credential_class);
+        let Some(input) = InputSubject::classify(sensitive.is_some(), acknowledged) else {
+            let index = sensitive.expect("missing acknowledgement requires a sensitive field");
+            let control = Self::credential_control(context, &targets[index], handle(index));
+            return Err(Box::new(self.credential_guidance(
+                context,
+                Decision::permitted(),
+                selected,
+                control,
+            )));
+        };
+        let edit = InvocationContext { input, ..*context };
+        let decision = self.authorize(&edit, context.requirements, Some(&selected.url));
+        if !decision.allowed {
+            return Err(Box::new(self.blocked(
+                &edit,
+                decision,
+                Some(selected.physical_id),
+                Effect::None,
+                true,
+                json!({"values_sent":false}),
+            )));
+        }
+        if input == InputSubject::Credential {
+            if let Err(error) = self.admit_dispatch(&edit) {
+                return Err(Box::new(self.browser_failure(
+                    context,
+                    decision,
+                    error,
+                    Some(selected.physical_id),
+                )));
+            }
+            let check = match locators {
+                Some(locators) => BrowserCommand::DescribeTargets {
+                    tab_id: selected.physical_id,
+                    locators: locators.to_vec(),
+                },
+                None => BrowserCommand::DescribeFocused {
+                    tab_id: selected.physical_id,
+                },
+            };
+            let recheck = match self.dispatch(&edit, check) {
+                Ok(BrowserOutcome::TargetsDescribed {
+                    tab_id,
+                    targets: now,
+                    ..
+                }) if tab_id == selected.physical_id && now.len() == targets.len() => {
+                    if targets.iter().zip(now).any(|(before, after)| {
+                        before.locator != after.locator
+                            || before.credential_class != after.credential_class
+                            || before.role != after.role
+                            || before.name != after.name
+                    }) {
+                        BrowserError::PageChanged
+                    } else {
+                        return Ok((edit, decision));
+                    }
+                }
+                Ok(_) => {
+                    return Err(Box::new(self.protocol_failure(
+                        context,
+                        decision,
+                        Some(selected.physical_id),
+                    )))
+                }
+                Err(error) => error,
+            };
+            return Err(Box::new(self.browser_failure(
+                context,
+                decision,
+                recheck,
+                Some(selected.physical_id),
+            )));
+        }
+        Ok((edit, decision))
+    }
+
     pub(super) fn audit_decision(&self, context: &InvocationContext<'_>) -> Decision {
         if !context.snapshot.requires_audit() {
             return Decision::permitted();
@@ -65,6 +162,17 @@ impl ApplicationExecutor {
         context: &InvocationContext<'_>,
     ) -> Result<(), BrowserError> {
         let mut decision = self.governance.runtime_decision();
+        if context.input == InputSubject::Credential {
+            if context.cancellation.is_cancelled() {
+                return Err(BrowserError::CancelledBeforeDispatch);
+            }
+            if Instant::now() >= context.deadline {
+                return Err(BrowserError::DeadlineBeforeDispatch);
+            }
+            if decision.allowed && context.snapshot.id() != self.governance.snapshot().id() {
+                decision = Decision::refused(ReasonCode::CapabilityDenied);
+            }
+        }
         if decision.allowed {
             decision = self.audit_decision(context);
         }
@@ -108,6 +216,11 @@ impl ApplicationExecutor {
                     .decision_evidence(requirements, url, runtime),
             )
         };
+        if context.input == InputSubject::Credential && decision.verdict != Verdict::Deny {
+            decision = Decision::ask(requirements);
+            evidence.allowed = false;
+            evidence.reason = decision.reason;
+        }
         if decision.requires_approval() {
             (decision, evidence) = self.resolve_ask(context, url, decision, evidence, true);
         }
@@ -183,10 +296,21 @@ impl ApplicationExecutor {
         mut evidence: PermissionCheck,
         interactive: bool,
     ) -> (Decision, PermissionCheck) {
+        // Classify metadata under a read already allowed by policy. The following edit
+        // must still obtain the full verdict. A deny is never narrowed to a read.
+        if context.input == InputSubject::Describe {
+            let read = context
+                .snapshot
+                .authorize_with_evidence(CapabilitySet::READ, url);
+            if read.0.allowed {
+                return read;
+            }
+        }
+        let credential = interactive && context.input == InputSubject::Credential;
         let host = url.and_then(observed_host);
         if context
             .findings
-            .is_ask_approved(host.as_deref(), decision.ask_capabilities)
+            .is_ask_approved(host.as_deref(), decision.ask_capabilities, credential)
         {
             decision.allowed = true;
             decision.verdict = Verdict::Allow;
@@ -201,8 +325,13 @@ impl ApplicationExecutor {
         } else {
             host_str.as_str()
         };
-        let summary = format!("{} on {}", context.tool, host_or_local);
-        let can_always_allow = !host_str.is_empty()
+        let summary = if credential {
+            format!("Enter credentials on {host_or_local} ({})", context.tool)
+        } else {
+            format!("{} on {}", context.tool, host_or_local)
+        };
+        let can_always_allow = !credential
+            && !host_str.is_empty()
             && self
                 .governance
                 .can_persist_host_grant(&host_str, decision.ask_capabilities);
@@ -213,7 +342,7 @@ impl ApplicationExecutor {
             tool: context.tool.to_owned(),
             summary,
             capabilities: decision.ask_capabilities.iter().collect(),
-            is_credential: false,
+            is_credential: credential,
             can_always_allow,
         };
         let budget = if interactive {
@@ -223,7 +352,7 @@ impl ApplicationExecutor {
         };
         let choice = self
             .approvals()
-            .request_approval(req, budget, &|| context.cancellation.is_cancelled());
+            .request_approval(req, budget, context.cancellation);
         match choice {
             ApprovalChoice::AllowOnce
             | ApprovalChoice::AllowSession
@@ -235,7 +364,7 @@ impl ApplicationExecutor {
                 evidence.reason = ReasonCode::Permitted;
                 context
                     .findings
-                    .approve_ask(host, decision.ask_capabilities);
+                    .approve_ask(host, decision.ask_capabilities, credential);
             }
             ApprovalChoice::Deny => {
                 decision.allowed = false;

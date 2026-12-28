@@ -410,7 +410,7 @@ export class SyntheticBrowser {
 
   answer({ correlation, primitive: { name, args } }) {
     const missing = () => this.failed(correlation, "tab_missing", `No tab with id: ${args.tab_id}.`);
-    const needsTab = ["navigate", "focus_tab", "close_tab", "frames", "view", "call", "capture", "dialog"];
+    const needsTab = ["navigate", "focus_tab", "close_tab", "frames", "view", "call", "capture", "dialog", "evaluate_main"];
     const tab = this.world.find(args.tab_id);
     if (needsTab.includes(name) && !tab) return missing();
     const done = (outcome, extra = {}) => receipt(correlation, { ok: outcome, ...extra });
@@ -441,6 +441,12 @@ export class SyntheticBrowser {
         return done(viewFacts());
       case "call":
         return done({ answers: this.callAnswers(args, tab) }, { dispatched: true, tab: wireTab(tab) });
+      case "evaluate_main":
+        // Only answer the expression explicitly scripted by the journey.
+        if (!this.evaluation || !args.script.includes(this.evaluation.expression)) {
+          return receipt(correlation, { failure: "unsupported" });
+        }
+        return done({ value: this.evaluation.value, truncated: false }, { dispatched: true, tab: wireTab(tab) });
       case "capture":
         return done({
           mime_type: "image/jpeg",

@@ -437,6 +437,14 @@ impl WorkbenchProjection {
     }
 }
 
+/// One answer for HTTP and popup callers. Saving a rule and resuming a call are distinct.
+#[derive(Clone, Copy, Debug, Default, serde::Serialize)]
+pub(crate) struct ApprovalDecision {
+    pub(crate) decided: bool,
+    pub(crate) saved: bool,
+    pub(crate) stopped: bool,
+}
+
 /// Narrow application boundary consumed by the loopback server.
 #[derive(Clone)]
 pub struct WorkbenchFacade {
@@ -677,34 +685,45 @@ impl WorkbenchFacade {
     /// Record a human decision for a pending step-up approval prompt, persisting an exact-host
     /// user policy grant first when `choice` is [`ApprovalChoice::AlwaysAllow`].
     pub fn decide_approval(&self, id: &str, choice: ApprovalChoice) -> bool {
-        self.decide_approval_checked(id, choice).unwrap_or(false)
+        self.decide_approval_checked(id, choice)
+            .is_ok_and(|outcome| outcome.decided)
+    }
+
+    pub(crate) fn can_lend(&self, url: &str) -> bool {
+        self.governance.can_lend(url)
     }
 
     /// Record a human decision for a pending step-up approval prompt, returning a human-plain
     /// refusal reason when an `AlwaysAllow` policy write cannot be completed.
-    pub fn decide_approval_checked(
+    pub(crate) fn decide_approval_checked(
         &self,
         id: &str,
         choice: ApprovalChoice,
-    ) -> Result<bool, String> {
-        let broker = &self.approvals;
-        if choice == ApprovalChoice::AlwaysAllow {
-            let Some(pending) = broker.pending_by_id(id) else {
-                return Ok(false);
-            };
-            if !pending.can_always_allow || pending.is_credential {
-                return Err(
-                    "This request cannot be saved as a permanent rule in your local policy.".into(),
-                );
-            }
-            let _writing = lock(&self.policy_writes);
-            let caps: CapabilitySet = pending.capabilities.iter().copied().collect();
-            self.governance
-                .grant_user_host_capabilities(&pending.host, caps)
-                .map_err(|error| error.to_string())?;
-            self.live.policy_changed();
+    ) -> Result<ApprovalDecision, String> {
+        if choice != ApprovalChoice::AlwaysAllow {
+            return Ok(ApprovalDecision {
+                decided: self.approvals.resolve(id, choice),
+                ..ApprovalDecision::default()
+            });
         }
-        Ok(broker.decide(id, choice))
+        let Some(reservation) = self.approvals.reserve(id)? else {
+            return Ok(ApprovalDecision::default());
+        };
+        {
+            let _writing = lock(&self.policy_writes);
+            let request = &reservation.request;
+            let caps: CapabilitySet = request.capabilities.iter().copied().collect();
+            self.governance
+                .grant_user_host_capabilities(&request.host, caps)
+                .map_err(|error| error.to_string())?;
+        }
+        let resumed = reservation.committed();
+        self.live.policy_changed();
+        Ok(ApprovalDecision {
+            decided: true,
+            saved: true,
+            stopped: !resumed,
+        })
     }
 
     /// Sequence number of the most recently published change.

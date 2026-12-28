@@ -43,4 +43,11 @@ running service as a compatibility test.
   handshake and repeat the matrix with candidate bytes. The relay 4, 5 and 6 opening
   check belongs to `intake::opening`. None of these fixtures proves desktop display.
 
-Record final packaged and installed evidence in the [ledger](LEDGER.md).
+The P6 rerun used the 1b8f249a worker and extracted candidate ZIP bytes
+(SHA-256 019511937f821f70a8d42764def526eebd6c9267b339a6e827d74181aaa1cd8f)
+against both scripted native ports. All four acknowledged heartbeat 113. The old
+worker stayed one-way and missed the canonical prompt against either fixture.
+The new worker displayed the canonical prompt and declined sharing without an
+echo. With the echo it waited for reservation and acceptance. The production
+reader and generation replacement tests also passed. Installed reload and live
+mixed-peer checks remain in the [ledger](LEDGER.md).

@@ -21,6 +21,7 @@ fn policy_explain_and_its_audit_line_name_one_authority() {
 
     let cancellation = CancellationToken::default();
     let context = InvocationContext {
+        input: crate::authority::InputSubject::Ordinary,
         settlement_pending: &std::sync::atomic::AtomicBool::new(false),
         settlement_requested: false,
         provenance: &crate::provenance::ConnectionEvidence::claimed("test", IntakeChannel::Mcp),

@@ -13,6 +13,57 @@ use crate::language::outcome::Outcome;
 use super::result::{Readiness, UnexecutedStatus};
 use super::{Effect, InvocationContext, InvocationResult, Status, Terminal};
 
+/// The same reduction applies to a flow, a close sweep and a sequence of keys.
+fn reduce_effect(unknown: bool, partial: bool, applied: bool, finished: bool) -> Effect {
+    if unknown {
+        Effect::Unknown
+    } else if partial || (applied && !finished) {
+        Effect::Partial
+    } else if applied {
+        Effect::Applied
+    } else {
+        Effect::None
+    }
+}
+
+/// A receipt mismatch leaves a dispatched member unresolved. Preserve the refusal
+/// code for diagnostics, but never describe the physical attempt as repeat-safe.
+pub(super) fn mismatched(mut terminal: Terminal) -> Terminal {
+    terminal.result.status = Status::Unknown;
+    terminal.result.effect = Effect::Unknown;
+    terminal.result.repeat_safe = false;
+    terminal.result.next_steps.clear();
+    terminal
+}
+
+/// Fold the stopping member into the confirmed prefix without creating child invocations.
+pub(super) fn stopped_members(
+    mut terminal: Terminal,
+    kind: crate::language::outcome::MemberKind,
+    confirmed: usize,
+    kept: usize,
+    total: usize,
+) -> Terminal {
+    let result = &mut terminal.result;
+    let uncertain = usize::from(result.effect == Effect::Unknown);
+    let remaining = total.saturating_sub(confirmed + kept + uncertain);
+    result.effect = reduce_effect(
+        uncertain > 0,
+        result.effect == Effect::Partial,
+        confirmed > 0,
+        remaining == 0,
+    );
+    if result.effect != Effect::None {
+        result.repeat_safe = false;
+        result.next_steps.clear();
+    }
+    result.facts["uncertain"] = json!(uncertain);
+    result.facts["remaining"] = json!(remaining);
+    result.summary = kind.stopped(confirmed, kept, total, uncertain != 0, &result.summary);
+    terminal.observed.count = u32::try_from(confirmed).ok();
+    terminal
+}
+
 pub(super) struct Composition {
     pub progress: CompositionProgress,
     decision: Decision,
@@ -133,17 +184,12 @@ impl Composition {
 
     fn effect(&self) -> Effect {
         let p = &self.progress;
-        if p.effects.unknown > 0 {
-            Effect::Unknown
-        } else if p.effects.partial > 0
-            || (p.effects.applied > 0 && p.counts.succeeded < p.counts.total)
-        {
-            Effect::Partial
-        } else if p.effects.applied > 0 {
-            Effect::Applied
-        } else {
-            Effect::None
-        }
+        reduce_effect(
+            p.effects.unknown > 0,
+            p.effects.partial > 0,
+            p.effects.applied > 0,
+            p.counts.succeeded == p.counts.total,
+        )
     }
 
     fn status(&self) -> Status {
@@ -179,6 +225,8 @@ impl Composition {
             None => outcome.summary(),
         };
         Terminal {
+            retry: None,
+            selection: super::Selection::Unchanged,
             result: InvocationResult::new(
                 context.invocation,
                 status,

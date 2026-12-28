@@ -1277,7 +1277,7 @@ fn decide_approval(shared: &Shared, body: &[u8]) -> Response {
         .facade
         .decide_approval_checked(&arguments.id, arguments.choice)
     {
-        Ok(decided) => json_response(Status::Ok, &json!({ "decided": decided })),
+        Ok(decision) => json_response(Status::Ok, &json!(decision)),
         Err(message) => refused(&message),
     }
 }

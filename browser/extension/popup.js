@@ -64,6 +64,7 @@
     let showAction = null;
     let settingsAction = null;
     let pendingApprovalId = null;
+    let singleWorkspace;
     async function request(message) {
       const response = await chromeApi.runtime.sendMessage(message);
       if (!response?.ok) throw new Error(response?.error || "Ghostlight did not respond.");
@@ -93,8 +94,8 @@
     }
     async function send(message) {
       try {
-        await request(message);
-        showProblem("");
+        const outcome = await request(message);
+        showProblem(outcome?.message ?? "");
       } catch (error) {
         showProblem(error instanceof Error ? error.message : String(error));
       }
@@ -150,6 +151,7 @@
       alwaysAllowButton.hidden = item.alwaysAllowLabel === null;
     }
     function renderShare(share) {
+      singleWorkspace = share?.sessions.length === 1 ? share.sessions[0]?.workspace : void 0;
       shareSection.hidden = share === null;
       if (!share) {
         sharePicker.hidden = true;
@@ -230,7 +232,7 @@
       }
       shareTabButton.addEventListener("click", () => {
         shareTabButton.disabled = true;
-        const selectedWorkspace = !sharePicker.hidden && shareSessionSelect.value ? shareSessionSelect.value : void 0;
+        const selectedWorkspace = !sharePicker.hidden && shareSessionSelect.value ? shareSessionSelect.value : singleWorkspace;
         void send({
           kind: MESSAGE.SHARE_TAB,
           ...selectedWorkspace ? { workspace: selectedWorkspace } : {}

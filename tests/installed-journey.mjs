@@ -11,6 +11,7 @@
 //   2. Spawns `~/.ghostlight/bin/ghostlight mcp` (the MCP edge) as a small MCP stdio client.
 //   3. Runs named checks against local fixtures served on two origins, then (with --live) against
 //      the public demo pages, and prints one line per check.
+//      The fill-form check needs a person to allow one inert loopback credential in Ghostlight.
 //
 // It never starts a service, never sets GHOSTLIGHT_TEST_HOME, and refuses to run when the
 // installed layout is missing. Run it after the deployment steps and before the daily Chrome
@@ -739,7 +740,7 @@ check("fill-form", "(8) fill_form with text, select by label, checkbox, password
     assert.ok(item, `no control ${name}: ${JSON.stringify(items.map((entry) => entry.name))}`);
     return item.target;
   };
-  const filled = await t.succeed("browser_fill_form", {
+  const request = {
     tab,
     fields: [
       { target: target("Full name"), value: "Ada Lovelace" },
@@ -747,9 +748,23 @@ check("fill-form", "(8) fill_form with text, select by label, checkbox, password
       { target: target("Subscribe to updates"), value: true },
       { target: target("Access code"), value: SECRET }
     ],
-    user_authorized_credentials: true,
-    submit_target: target("Submit form")
+    submit_target: target("Submit form"),
+    timeout_ms: 30000
+  };
+  const attempt = await t.call("browser_fill_form", request);
+  assert.notEqual(attempt.status, "succeeded");
+  assert.equal(attempt.effect, "none");
+  assert.equal(JSON.stringify(attempt.raw).includes(SECRET), false);
+  assert.equal(await t.evalIn(tag, `document.getElementById("fullname").value === "" &&
+    document.getElementById("plan").value === "free-plan" && !document.getElementById("subscribe").checked &&
+    document.getElementById("code").value === "" && window.submitted === null`), true,
+  "credential refusal leaves all fields and submission untouched");
+  console.log("ACTION: In Ghostlight, choose Allow once for this test's loopback browser_fill_form credential request within 30 seconds.");
+  const filled = await t.call("browser_fill_form", {
+    ...request, user_authorized_credentials: true
   }, { timeoutMs: 90000 });
+  assert.equal(JSON.stringify(filled.raw).includes(SECRET), false);
+  assert.equal(filled.status, "succeeded", JSON.stringify(filled));
   await t.succeed("browser_wait", { tab, condition: "text_present", value: "Form submitted", timeout_ms: 15000 });
   assert.deepEqual(await t.evalIn(tag, "window.submitted"), { name: "Ada Lovelace", plan: "team-plan", subscribe: true, code: SECRET }, JSON.stringify(filled.facts));
   const read = await t.succeed("browser_read", { tab, max_chars: 20000 });

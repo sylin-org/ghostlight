@@ -858,27 +858,51 @@ interface TabsDeps {
       return true;
     }
 
-    /**
-     * Lends an existing user-opened `http(s)` tab to Ghostlight by human gesture from the popup:
-     * places it in the session's group (unless the person already put it in a custom group of their
-     * own), marks it managed, and returns its current `TabFact`.
-     */
-    async function shareTab(tabId: number, groupKey: string, groupTitle: string): Promise<TabFact> {
-      requireTabId(tabId);
-      requireText(groupKey, "group_key", GROUP_KEY_CHARS);
-      requireText(groupTitle, "group_title", protocol.GROUP_TITLE_CHARS);
-      const placed = await serialized(async () => {
-        await loadGroups();
-        const group = await canonicalGroup(groupKey, groupTitle);
-        const tab = await requireTab(tabId);
-        if (typeof tab.groupId === "number" && Number.isInteger(tab.groupId) && tab.groupId !== NO_GROUP && tab.groupId !== group?.id && !inOwnGroup(tab)) {
-          return tab;
+    // A handoff may add an ungrouped tab to a local group. It must never move a
+    // person's window, merge groups or change debugger custody before confirmation.
+    async function shareTab(original: ChromeTab & { id: number }, key: string | null, title: string | null) {
+      return serialized(async () => {
+        const tabId = original.id;
+        const read = () => requireTab(tabId);
+        const unchanged = (tab: ChromeTab) => tab.active && tab.windowId === original.windowId
+          && tab.url === original.url && tab.pendingUrl === original.pendingUrl;
+        let ownGroup: number | undefined;
+        let expectedGroup = original.groupId;
+        let titled = false;
+        async function current() {
+          if (ownGroup !== undefined && (await chromeApi.tabGroups.get(ownGroup)).title !== title) {
+            throw new Error("The selected tab group changed.");
+          }
+          const tab = await read();
+          if (!unchanged(tab) || tab.groupId !== expectedGroup) throw new Error("The selected tab changed.");
+          return tabFact(tab);
         }
-        return placeInGroup(tabId, groupKey, groupTitle, group);
+        async function undo() {
+          if (ownGroup === undefined) return;
+          const tab = await read().catch(() => null);
+          if (!tab || tab.windowId !== original.windowId || tab.groupId !== ownGroup) return;
+          const group = await chromeApi.tabGroups.get(ownGroup);
+          if (group.title !== title && (titled || group.title)) return;
+          await chromeApi.tabs.ungroup(tabId);
+        }
+        try {
+          if (key !== null && title !== null && (expectedGroup === undefined || expectedGroup === NO_GROUP)) {
+            requireText(key, "group_key", GROUP_KEY_CHARS);
+            requireText(title, "group_title", protocol.GROUP_TITLE_CHARS);
+            const group = (await chromeApi.tabGroups.query({})).filter((item) =>
+              item.windowId === original.windowId && item.title === title).sort(byGroupId)[0];
+            await current();
+            ownGroup = await chromeApi.tabs.group({ ...(group ? { groupId: group.id } : {}), tabIds: [tabId] });
+            expectedGroup = ownGroup;
+            if (!group) await chromeApi.tabGroups.update(ownGroup, { title, color: GROUP_COLOR, collapsed: false });
+            titled = true;
+          }
+          return { fact: await current(), current, undo };
+        } catch (error) {
+          await undo();
+          throw error;
+        }
       });
-      const resolvedId = placed.id as number;
-      await controlled.manage(resolvedId);
-      return tabFact(await requireTab(resolvedId));
     }
 
     return Object.freeze({ listTabs, openTab, navigate, focusTab, closeTab, setZoom, resizeWindow, acceptBeforeUnload, shareTab });

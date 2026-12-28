@@ -50,7 +50,8 @@ impl ApplicationExecutor {
                         host: observed_host(&tab.url),
                         empty_object,
                     };
-                    self.action_success(
+                    let digest = crate::language::outcome::script_digest(&rendered, truncated);
+                    let terminal = self.action_success(
                         context,
                         lease,
                         decision,
@@ -64,7 +65,12 @@ impl ApplicationExecutor {
                             value: rendered,
                             truncated,
                         }),
-                    )
+                    );
+                    if terminal.result.status == super::Status::Succeeded {
+                        terminal.with_digest(digest)
+                    } else {
+                        terminal
+                    }
                 }
                 Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
                 Err(error) => {

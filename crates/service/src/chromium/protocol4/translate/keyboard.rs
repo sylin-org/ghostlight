@@ -74,10 +74,24 @@ pub fn type_focused(
     scope: &mut Scope,
     request: &PhysicalTypeFocused,
 ) -> Result<BrowserOutcome, BrowserError> {
-    let candidates = focus_documents(l, scope, request.tab_id)?;
-    let plans = plan_each(scope, &candidates, |_| {
-        world::verify_focused_text(request.allow_credentials)
-    })?;
+    let mut candidates = focus_documents(l, scope, request.tab_id)?;
+    let approved = request
+        .credential_locator
+        .as_deref()
+        .map(Locator::decode)
+        .transpose()?;
+    if request.allow_credentials != approved.is_some() {
+        return Err(BrowserError::PageChanged);
+    }
+    if let Some(target) = &approved {
+        candidates.retain(|doc| doc == &target.doc);
+        if candidates.is_empty() {
+            return Err(BrowserError::PageChanged);
+        }
+    }
+    let locator = approved.as_ref().map(|target| target.local.as_str());
+    let verify = || world::verify_focused_text(request.allow_credentials, locator);
+    let plans = plan_each(scope, &candidates, |_| verify())?;
     let answers = all(l, scope, request.tab_id, &plans, true)?;
     let mut refusal = None;
     let mut holder = None;
@@ -101,11 +115,11 @@ pub fn type_focused(
     scope.admit_input_subject(&holder)?;
     if request.clear_first {
         let plans = [
-            scope.call(&holder, world::clear_focused(request.allow_credentials))?,
             scope.call(
                 &holder,
-                world::verify_focused_text(request.allow_credentials),
+                world::clear_focused(request.allow_credentials, locator),
             )?,
+            scope.call(&holder, verify())?,
         ];
         let cleared = l.call(
             CallRequest::sequence(request.tab_id, &plans),
@@ -115,10 +129,7 @@ pub fn type_focused(
             settled::<Value>(l, answer)?;
         }
     }
-    let precondition = scope.call(
-        &holder,
-        world::verify_focused_text(request.allow_credentials),
-    )?;
+    let precondition = scope.call(&holder, verify())?;
     let input = input_for(
         l,
         request.tab_id,

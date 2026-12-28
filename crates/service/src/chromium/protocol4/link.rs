@@ -9,7 +9,7 @@
 
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -22,10 +22,11 @@ use super::scope::{PlannedCall, Scope};
 use super::wire::{self, PrimitiveName};
 use super::world::{self, EffectClass};
 use crate::chromium::transport::{SocketWriter, DELIVERY_TIMEOUT};
-use crate::chromium::RuntimeControlState;
 use crate::chromium::{BrowserDispatch, BrowserError, CONTROL_DELIVERY_TIMEOUT};
+use crate::chromium::{PopupContext, RuntimeControlState};
 use crate::host::icons::sha256_hex;
 use crate::language::outcome::PrimitiveCause;
+use crate::sync::lock;
 
 /// How long a cancelled primitive may take to report what it did.
 pub const CANCEL_GRACE: Duration = Duration::from_millis(500);
@@ -351,7 +352,90 @@ pub struct Line {
     pub receipts: Arc<Receipts>,
 }
 
+/// One replaceable view per connection. A blocked writer never stalls another
+/// browser. Only snapshots can be retried, never a popup decision or its result.
+#[derive(Debug, Default)]
+pub(crate) struct PopupDelivery {
+    desired: PopupContext,
+    delivered: PopupContext,
+    writing: bool,
+    pub(super) attempts: u8,
+}
+
 impl Line {
+    pub(crate) fn queue_popup(
+        &self,
+        slot: &Arc<Mutex<PopupDelivery>>,
+        context: &PopupContext,
+    ) -> Result<(), BrowserError> {
+        let mut queue = lock(slot);
+        queue.desired = context.clone();
+        if queue.writing || queue.delivered == queue.desired {
+            return Ok(());
+        }
+        queue.writing = true;
+        let line = self.clone();
+        let pending = Arc::clone(slot);
+        if std::thread::Builder::new()
+            .name("ghostlight-popup-view".into())
+            .spawn(move || line.write_popup(&pending))
+            .is_err()
+        {
+            queue.writing = false;
+            return Err(BrowserError::DisconnectedAfterDispatch);
+        }
+        Ok(())
+    }
+
+    fn write_popup(&self, slot: &Mutex<PopupDelivery>) {
+        const MAX_ATTEMPTS: u8 = 3;
+        loop {
+            // Wait for the line first. Superseded views never queue behind a long command.
+            let writer = self.writer.until(Instant::now() + CONTROL_DELIVERY_TIMEOUT);
+            let mut queue = lock(slot);
+            if queue.desired == queue.delivered {
+                queue.writing = false;
+                queue.attempts = 0;
+                return;
+            }
+            let Ok(mut writer) = writer else {
+                queue.attempts += 1;
+                if queue.attempts < MAX_ATTEMPTS {
+                    continue;
+                }
+                // An unresponsive generation must reconnect. The new line gets the latest view.
+                self.writer.close();
+                queue.writing = false;
+                return;
+            };
+            let view = queue.desired.clone();
+            drop(queue);
+            let result = write_frame(
+                &mut writer,
+                &wire::Outbound::PopupContext {
+                    pending_approval: view
+                        .pending_approval
+                        .as_ref()
+                        .map(wire::PopupApproval::from),
+                    sessions: view.sessions.iter().map(wire::PopupSession::from).collect(),
+                },
+            );
+            let mut queue = lock(slot);
+            if result.is_err() {
+                // The frame may be partial. Never write another frame on this stream.
+                self.writer.close();
+                queue.writing = false;
+                return;
+            }
+            queue.delivered = view;
+            queue.attempts = 0;
+            if queue.desired == queue.delivered {
+                queue.writing = false;
+                return;
+            }
+        }
+    }
+
     /// Send one liveness probe, the heartbeat that carries `sequence`.
     ///
     /// # Errors
@@ -374,27 +458,6 @@ impl Line {
         self.writer.native_until(
             &wire::Outbound::ControlState {
                 state: state.into(),
-            },
-            deadline,
-        )
-    }
-
-    /// Push live popup context (pending approval and active sessions) to the extension, by
-    /// `deadline`.
-    ///
-    /// # Errors
-    ///
-    /// The frame could not be written in time.
-    pub fn popup_context(
-        &self,
-        pending_approval: Option<wire::PopupApproval>,
-        sessions: Vec<wire::PopupSession>,
-        deadline: Instant,
-    ) -> Result<(), FrameError> {
-        self.writer.native_until(
-            &wire::Outbound::PopupContext {
-                pending_approval,
-                sessions,
             },
             deadline,
         )
@@ -557,6 +620,11 @@ impl<'a> Link<'a> {
         self.ready()?;
         if effectful {
             (self.dispatch.admit)().map_err(|error| self.settle(error))?;
+        }
+        // A replacement can retire this exact writer even while we hold the write lock.
+        self.ready()?;
+        if writer.is_closed() {
+            return Err(self.settle(BrowserError::DisconnectedBeforeDispatch));
         }
         let receiver = self.line.receipts.register(&correlation);
         self.mark_written();

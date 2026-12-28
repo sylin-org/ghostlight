@@ -1,7 +1,6 @@
 //! The workspace aggregate, opaque handles, ownership, document generations, and leases.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -22,6 +21,7 @@ use url::Url;
 use uuid::Uuid;
 
 pub mod approvals;
+mod handoff;
 mod released;
 mod stale;
 mod targets;
@@ -50,9 +50,6 @@ pub(crate) const TAB_TITLE_CHARS: usize = 500;
 
 /// Maximum unclaimed human-shared tabs buffered while no session is open yet.
 const MAX_SHARED_HANDOFFS: usize = 8;
-
-/// Poll slice for cancellation checks while parked on the `shared` condition variable.
-const SHARED_WAIT_SLICE: Duration = Duration::from_millis(200);
 
 /// How many hexadecimal characters a [`UrlDigest`] has: one SHA-256 digest.
 const URL_DIGEST_CHARS: usize = 64;
@@ -720,9 +717,76 @@ struct AggregateState {
     released: HashMap<String, HashMap<u64, PooledTab>>,
     /// Human-shared tabs buffered while no compatible workspace was open yet (`ADR-0210`).
     shared_handoffs: VecDeque<(String, PhysicalTab)>,
+    offers: handoff::Offers,
+}
+
+enum ShareRecipient {
+    Workspace(WorkspaceId),
+    Buffer,
+    Reject,
 }
 
 impl AggregateState {
+    fn share_recipient(
+        &self,
+        browser: &str,
+        tab: &PhysicalTab,
+        target_workspace: Option<&str>,
+    ) -> ShareRecipient {
+        let existing_owner = self
+            .workspaces
+            .iter()
+            .find(|(_, ws)| {
+                ws.tabs
+                    .values()
+                    .any(|t| t.is_confirmed_tab(browser, tab.tab_id))
+            })
+            .map(|(id, _)| id.clone());
+        let chosen = if let Some(owner) = existing_owner {
+            if target_workspace.is_some_and(|target| target != owner.as_str()) {
+                return ShareRecipient::Reject;
+            }
+            Some(owner)
+        } else if let Some(target) = target_workspace {
+            let candidate = WorkspaceId(target.to_owned());
+            self.admit_tab(&candidate, browser, tab.tab_id)
+                .is_ok()
+                .then_some(candidate)
+        } else {
+            let mut compatible: Vec<(WorkspaceId, bool)> = self
+                .workspaces
+                .iter()
+                .filter(|(id, _)| self.admit_tab(id, browser, tab.tab_id).is_ok())
+                .map(|(id, ws)| (id.clone(), ws.waiting_for_shared))
+                .collect();
+            compatible.sort_by(|left, right| left.0.as_str().cmp(right.0.as_str()));
+            let waiting: Vec<WorkspaceId> = compatible
+                .iter()
+                .filter(|(_, waits)| *waits)
+                .map(|(id, _)| id.clone())
+                .collect();
+            if waiting.len() == 1 {
+                waiting.into_iter().next()
+            } else if compatible.len() == 1 {
+                compatible.into_iter().next().map(|(id, _)| id)
+            } else if compatible.is_empty() {
+                return ShareRecipient::Buffer;
+            } else {
+                return ShareRecipient::Reject;
+            }
+        };
+        chosen.map_or(ShareRecipient::Reject, ShareRecipient::Workspace)
+    }
+
+    fn buffer_share(&mut self, browser: &str, tab: PhysicalTab) {
+        self.shared_handoffs
+            .retain(|(b, t)| b != browser || t.tab_id != tab.tab_id);
+        if self.shared_handoffs.len() >= MAX_SHARED_HANDOFFS {
+            self.shared_handoffs.pop_front();
+        }
+        self.shared_handoffs.push_back((browser.to_owned(), tab));
+    }
+
     /// Whether a workspace other than `current` matches `holds`: it holds the handle a refusal
     /// is about, so the refusal says the handle belongs to another session.
     fn owned_elsewhere(
@@ -964,6 +1028,13 @@ pub struct WorkspaceStore {
 }
 
 impl WorkspaceStore {
+    /// Pair cancellation with the predicate lock so a waiter cannot miss the wake
+    /// between checking its flag and parking.
+    pub(crate) fn wake_shared_waiters(&self) {
+        let _state = self.lock();
+        self.shared.notify_all();
+    }
+
     /// Access the step-up approval broker shared across this service's workspaces.
     #[must_use]
     pub const fn approvals(&self) -> &ApprovalBroker {
@@ -1174,6 +1245,7 @@ impl WorkspaceStore {
         state.workspaces.clear();
         state.released.clear();
         state.shared_handoffs.clear();
+        state.offers = handoff::Offers::default();
         drop(state);
         self.shared.notify_all();
         self.approvals.clear_all();
@@ -1195,57 +1267,16 @@ impl WorkspaceStore {
             return None;
         }
         let mut state = self.lock();
-        let existing_owner = state
-            .workspaces
-            .iter()
-            .find(|(_, ws)| {
-                ws.tabs
-                    .values()
-                    .any(|t| t.is_confirmed_tab(browser, tab.tab_id))
-            })
-            .map(|(id, _)| id.clone());
-        let chosen = if let Some(owner) = existing_owner {
-            if target_workspace.is_some_and(|target| target != owner.as_str()) {
-                return None;
-            }
-            Some(owner)
-        } else if let Some(target) = target_workspace {
-            let candidate = WorkspaceId(target.to_owned());
-            state
-                .admit_tab(&candidate, browser, tab.tab_id)
-                .is_ok()
-                .then_some(candidate)
-        } else {
-            let mut compatible: Vec<(WorkspaceId, bool)> = state
-                .workspaces
-                .iter()
-                .filter(|(id, _)| state.admit_tab(id, browser, tab.tab_id).is_ok())
-                .map(|(id, ws)| (id.clone(), ws.waiting_for_shared))
-                .collect();
-            compatible.sort_by(|left, right| left.0.as_str().cmp(right.0.as_str()));
-            let waiting: Vec<WorkspaceId> = compatible
-                .iter()
-                .filter(|(_, waits)| *waits)
-                .map(|(id, _)| id.clone())
-                .collect();
-            if waiting.len() == 1 {
-                waiting.into_iter().next()
-            } else if compatible.len() == 1 {
-                compatible.into_iter().next().map(|(id, _)| id)
-            } else if compatible.is_empty() {
-                state
-                    .shared_handoffs
-                    .retain(|(b, t)| !(b == browser && t.tab_id == tab.tab_id));
-                if state.shared_handoffs.len() >= MAX_SHARED_HANDOFFS {
-                    state.shared_handoffs.pop_front();
-                }
-                state.shared_handoffs.push_back((browser.to_owned(), tab));
+        let chosen = match state.share_recipient(browser, &tab, target_workspace) {
+            ShareRecipient::Workspace(id) => id,
+            ShareRecipient::Reject => return None,
+            ShareRecipient::Buffer => {
+                state.buffer_share(browser, tab);
+                drop(state);
                 self.shared.notify_all();
                 return None;
-            } else {
-                return None;
             }
-        }?;
+        };
         let selected_tab = state.bind_shared_tab(&chosen, browser, &tab).ok()?;
         drop(state);
         self.shared.notify_all();
@@ -1262,6 +1293,10 @@ impl WorkspaceStore {
     /// its tabs: a reuse confirms each one by the URL rule.
     pub fn apply_browser_disconnect(&self, browser: &str, life: Option<&str>) {
         let mut state = self.lock();
+        // Unaccepted offers cannot survive a gap, even if a replacement reuses tab IDs.
+        state.shared_handoffs.retain(|(owner, _)| owner != browser);
+        state.offers.forget(browser, None);
+        self.shared.notify_all();
         for tab in state
             .workspaces
             .values_mut()
@@ -1698,6 +1733,11 @@ impl WorkspaceStore {
     ) -> Option<(WorkspaceId, TabHandle)> {
         let mut state = self.lock();
         state.forget_released(browser, physical_id);
+        // A buffered handoff describes the document the person offered.
+        state
+            .shared_handoffs
+            .retain(|(owner, tab)| owner != browser || tab.tab_id != physical_id);
+        state.offers.forget(browser, Some(physical_id));
         for (workspace_id, workspace) in &mut state.workspaces {
             if let Some((handle, tab)) = workspace
                 .tabs
@@ -1792,6 +1832,10 @@ impl WorkspaceStore {
     /// binding of the tab is forgotten too.
     pub fn apply_browser_close(&self, browser: &str, physical_id: u64) {
         let mut state = self.lock();
+        state.offers.forget(browser, Some(physical_id));
+        state
+            .shared_handoffs
+            .retain(|(b, t)| b != browser || t.tab_id != physical_id);
         state.forget_released(browser, physical_id);
         for workspace in state.workspaces.values_mut() {
             let closed: Vec<TabHandle> = workspace
@@ -2009,16 +2053,35 @@ impl WorkspaceLease {
         }
     }
 
+    /// Only a receipt for the same live binding can end a human preference.
+    pub(crate) fn confirm_focus(&self, tab: &SelectedTab) -> Result<(), WorkspaceError> {
+        let mut state = self.store.lock();
+        let workspace = self.workspace_in_mut(&mut state)?;
+        workspace.current(tab)?;
+        if workspace.preferred_tab.as_ref() != Some(&tab.handle) {
+            workspace.preferred_tab = None;
+        }
+        Ok(())
+    }
+
     /// Wait on the zero-polling `Condvar` until the person lends a tab to this workspace, the
     /// deadline expires, or cancellation fires (`ADR-0210 Decision 1`).
     pub fn await_shared_tab(
         &self,
         deadline: Instant,
-        cancelled: &AtomicBool,
+        cancelled: &crate::ops::CancellationToken,
     ) -> Result<Option<SelectedTab>, WorkspaceError> {
+        let _subscription = cancelled.subscribe_shared(&self.store);
         let mut state = self.store.lock();
         loop {
-            state.claim_buffered_handoff(&self.workspace);
+            let workspace = self.workspace_in_mut(&mut state)?;
+            if cancelled.is_cancelled() || Instant::now() >= deadline {
+                workspace.waiting_for_shared = false;
+                return Ok(None);
+            }
+            if workspace.unclaimed_shared_tab.is_none() {
+                state.claim_buffered_handoff(&self.workspace);
+            }
             let workspace = self.workspace_in_mut(&mut state)?;
             if let Some(handle) = workspace.unclaimed_shared_tab.take() {
                 if let Ok(tab) = workspace.confirmed(&handle) {
@@ -2026,15 +2089,10 @@ impl WorkspaceLease {
                     workspace.waiting_for_shared = false;
                     return Ok(Some(found));
                 }
-            }
-            if cancelled.load(Ordering::SeqCst) || Instant::now() >= deadline {
-                workspace.waiting_for_shared = false;
-                return Ok(None);
+                continue;
             }
             workspace.waiting_for_shared = true;
-            let wait = deadline
-                .saturating_duration_since(Instant::now())
-                .min(SHARED_WAIT_SLICE);
+            let wait = deadline.saturating_duration_since(Instant::now());
             state = self
                 .store
                 .shared

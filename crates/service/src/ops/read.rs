@@ -77,7 +77,7 @@ impl ApplicationExecutor {
                         let words = word_count(&text);
                         let is_truncated = truncated || text.chars().count() > max_chars;
                         let host = observed_host(&url);
-                        let facts = into_facts(ReadPageFacts {
+                        let facts = ReadPageFacts {
                             tab: selected.handle.as_str(),
                             url,
                             title: bounded(&title, crate::session::TAB_TITLE_CHARS),
@@ -86,7 +86,12 @@ impl ApplicationExecutor {
                             document_generation: selected.generation,
                             offset: (offset > 0).then_some(offset),
                             total_chars: total_chars.filter(|_| is_truncated || offset > 0),
-                        });
+                        };
+                        let digest = crate::language::text::read(
+                            &facts.text,
+                            facts.offset,
+                            facts.total_chars,
+                        );
                         self.succeeded(
                             context,
                             landing,
@@ -99,8 +104,9 @@ impl ApplicationExecutor {
                                 truncated: is_truncated,
                                 host,
                             },
-                            facts,
+                            into_facts(facts),
                         )
+                        .with_digest(digest)
                     }
                     Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
                     Err(error) => {

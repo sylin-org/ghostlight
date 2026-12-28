@@ -439,12 +439,12 @@ pub fn describe_focused() -> Message {
 
 /// Check that the focused control takes text.
 #[must_use]
-pub fn verify_focused_text(allow_credentials: bool) -> Message {
+pub fn verify_focused_text(allow_credentials: bool, locator: Option<&str>) -> Message {
     Message::new(
         WorldKind::VerifyFocusedText,
         Content,
         Read,
-        json!({"allow_credentials": allow_credentials}),
+        json!({"allow_credentials": allow_credentials, "locator": locator}),
     )
 }
 
@@ -674,12 +674,12 @@ pub fn type_text(locator: &str, text: &str, clear_first: bool, allow_credentials
 
 /// Clear the focused control.
 #[must_use]
-pub fn clear_focused(allow_credentials: bool) -> Message {
+pub fn clear_focused(allow_credentials: bool, locator: Option<&str>) -> Message {
     Message::new(
         WorldKind::ClearFocused,
         Content,
         Effect,
-        json!({"allow_credentials": allow_credentials}),
+        json!({"allow_credentials": allow_credentials, "locator": locator}),
     )
 }
 

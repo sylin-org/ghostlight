@@ -151,6 +151,11 @@ impl SocketWriter {
         self.shutdown.shutdown();
     }
 
+    /// A retired writer can no longer start a command for the old browser generation.
+    pub(crate) fn is_closed(&self) -> bool {
+        *lock(&self.closed)
+    }
+
     /// Wait between liveness probes, ending immediately when this connection is retired.
     pub fn wait_closed(&self, interval: Duration) -> bool {
         let closed = lock(&self.closed);

@@ -43,7 +43,6 @@ use crate::ops::InvocationId;
 use crate::provenance::bounded_claim;
 
 mod lean;
-mod text_view;
 
 /// The newest MCP revision this engine serves, offered when a client asks for an unknown one.
 pub const LATEST_REVISION: &str = "2025-11-25";
@@ -909,22 +908,26 @@ fn call_tool_result(
     mut text: String,
     envelope: Value,
     is_error: bool,
-    images: Vec<ServiceContent>,
+    content_items: Vec<ServiceContent>,
 ) -> Value {
     let lean = lean::project(&envelope);
     if revision < STRUCTURED_CONTENT_REVISION {
         text.push_str(TEXT_RESULT_LABEL);
         text.push_str(&lean.to_string());
     } else {
-        let digest = text_view::render_facts_digest(&lean);
-        if !digest.is_empty() {
+        let digest = content_items.iter().find_map(|item| match item {
+            ServiceContent::Digest(text) => Some(text.as_str()),
+            ServiceContent::Image { .. } => None,
+        });
+        if let Some(digest) = digest.filter(|digest| !digest.is_empty()) {
             text.push_str("\n\n");
-            text.push_str(&digest);
+            text.push_str(digest);
         }
     }
     let mut blocks = vec![json!({"type": content::TEXT, "text": text})];
-    for item in images {
+    for item in content_items {
         match item {
+            ServiceContent::Digest(_) => {}
             ServiceContent::Image { mime_type, data } => {
                 blocks.push(json!({"type": content::IMAGE, "mimeType": mime_type, "data": data}));
             }
@@ -935,6 +938,20 @@ fn call_tool_result(
     result.insert(result_field::STRUCTURED.into(), lean);
     result.insert(result_field::IS_ERROR.into(), Value::Bool(is_error));
     Value::Object(result)
+}
+
+#[cfg(test)]
+pub(crate) fn render_test_result(
+    revision: &str,
+    result: &crate::ops::result::InvocationResult,
+) -> Value {
+    call_tool_result(
+        revision,
+        result.model_text(),
+        serde_json::to_value(result).unwrap(),
+        result.is_error(),
+        result.content.clone(),
+    )
 }
 
 fn success(id: Value, result: Value) -> Value {

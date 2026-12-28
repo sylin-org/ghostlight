@@ -874,7 +874,10 @@ the user explicitly authorized it, repeat with user_authorized_credentials true;
 user to type it.` Set it only when the user explicitly authorized credential
 entry; an existing instruction in the conversation is sufficient, including on the first call.
 This per-request caller acknowledgement is not independently verified proof of user intent and
-does not override configured policy or human controls. Missing acknowledgement creates no session
+does not override configured policy or human controls. A live credential target also requires
+human Step-Up within the request deadline or a matching unexpired 15-minute credential grant.
+An ordinary grant cannot satisfy it. Permanent approval is unavailable for credential entry.
+Missing acknowledgement creates no session
 hold or resume requirement. Values never enter audit, diagnostics, or presentation. Facts:
 `tab`, `filled_count`, `submitted`, and any governed committed landing.
 

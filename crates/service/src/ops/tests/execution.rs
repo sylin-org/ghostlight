@@ -143,6 +143,7 @@ fn a_browser_failure_renders_its_typed_refusal_with_the_true_effect() {
         let cancellation = CancellationToken::default();
         let findings = crate::ops::findings::FrameFindings::default();
         let context = crate::ops::InvocationContext {
+            input: crate::authority::InputSubject::Ordinary,
             settlement_pending: &std::sync::atomic::AtomicBool::new(false),
             settlement_requested: false,
             provenance: &crate::provenance::ConnectionEvidence::claimed("test", IntakeChannel::Mcp),
@@ -592,6 +593,9 @@ fn an_empty_object_result_says_what_else_reads_as_empty() {
             ("{\"a\":1}", false, ScriptForm::Awaited, None),
             ("{\"a\":1}", false, ScriptForm::AsWritten, None),
             ("null", false, ScriptForm::AsWritten, None),
+            ("42", false, ScriptForm::AsWritten, None),
+            (r#""PRIVATE_ANSWER""#, false, ScriptForm::AsWritten, None),
+            ("", true, ScriptForm::AsWritten, None),
             ("{}", true, ScriptForm::Awaited, None),
             ("{}", true, ScriptForm::AsWritten, None),
         ] {
@@ -637,8 +641,29 @@ fn an_empty_object_result_says_what_else_reads_as_empty() {
                 ),
             }
             assert_eq!(result.facts["truncated"], truncated);
+            let [ServiceContent::Digest(text)] = &result.content[..] else {
+                panic!("missing typed script projection")
+            };
+            assert!(text.contains(&result.facts["value"].to_string()));
+            assert_eq!(text.contains("(truncated)"), truncated);
+            for revision in crate::intake::mcp::SUPPORTED_REVISIONS {
+                let response = crate::intake::mcp::render_test_result(revision, &result);
+                let text = response["content"][0]["text"].as_str().unwrap();
+                assert!(
+                    text.contains(&result.facts["value"].to_string()),
+                    "{revision}: {text}"
+                );
+                assert_eq!(
+                    response["structuredContent"]["facts"]["value"],
+                    result.facts["value"]
+                );
+            }
             let encoded = serde_json::to_string(&*audit.0.lock().unwrap()).unwrap();
-            assert!(!encoded.contains("PRIVATE_SCRIPT") && !encoded.contains("reads as JSON"));
+            assert!(
+                !encoded.contains("PRIVATE_SCRIPT")
+                    && !encoded.contains("PRIVATE_ANSWER")
+                    && !encoded.contains("reads as JSON")
+            );
         }
     }
 }
@@ -924,6 +949,9 @@ fn a_stale_handle_refuses_before_dispatch_with_the_word_that_says_why() {
         assert_eq!(candidates.len(), 1);
         assert_eq!(candidates[0]["name"], "Save");
         assert_eq!(candidates[0]["role"], "button");
+        let candidate = candidates[0]["target"].as_str().unwrap();
+        assert!(matches!(clicked.content.as_slice(),
+            [ServiceContent::Digest(text)] if text == &format!("- [{candidate}] button \"Save\"")));
     }
 
     // stale target fails before browser dispatch.
@@ -3155,6 +3183,8 @@ fn a_flow_follows_on_error_and_human_directives() {
         }
         assert_eq!(result.facts["steps"][0]["effect"], "applied");
         assert_eq!(result.facts["steps"][1]["effect"], "none");
+        assert!(matches!(result.content.as_slice(),
+            [ServiceContent::Digest(text)] if text == "- [large] succeeded (applied)\n- [read] succeeded (none)"));
         assert!(!serde_json::to_string(&*audit.0.lock().unwrap())
             .unwrap()
             .contains("PRIVATE_"));
@@ -4183,8 +4213,9 @@ fn a_view_handle_resolves_once_and_expires() {
         assert!(screenshot.facts.get("data").is_none());
         assert!(matches!(
             screenshot.content.as_slice(),
-            [ServiceContent::Image { mime_type, data }]
+            [ServiceContent::Digest(text), ServiceContent::Image { mime_type, data }]
                 if mime_type == "image/jpeg" && data == "image"
+                    && text.contains("(400x300)") && text.contains(screenshot.facts["view"].as_str().unwrap())
         ));
         let view = screenshot.facts["view"].as_str().unwrap().to_owned();
         browser.push(Ok(BrowserOutcome::Activated {
@@ -5272,9 +5303,11 @@ fn verdict_ask_blocks_unattended_and_succeeds_when_approved() {
         can_always_allow: false,
     };
     let cached = |store: &WorkspaceStore| {
-        store
-            .approvals()
-            .request_approval(grant.clone(), Duration::ZERO, &|| false)
+        store.approvals().request_approval(
+            grant.clone(),
+            Duration::ZERO,
+            &CancellationToken::default(),
+        )
     };
     use crate::session::ApprovalChoice::{AllowSession, Deny};
     assert_eq!(cached(&WorkspaceStore::default()), Deny);
@@ -5292,17 +5325,16 @@ fn verdict_ask_blocks_unattended_and_succeeds_when_approved() {
 }
 
 /// ADR-0209 Decision 5: `browser_navigate` includes `facts.digest.controls` with immediately
-/// usable `target_` handles when `enable_arrival_digest()` is active, and omits it when `digest:
+/// usable `target_` handles when the controls probe succeeds, and omits it when `digest:
 /// false`.
 #[test]
 fn arrival_digest_populates_usable_targets_and_respects_digest_false() {
     let (executor, browser, _, workspace, _) = fixture();
-    browser.enable_arrival_digest();
     browser.push(Ok(BrowserOutcome::TabOpened {
         tab: tab(7, "https://example.com/"),
         committed_urls: vec!["https://example.com/".into()],
     }));
-    browser.push(Ok(BrowserOutcome::targets(
+    browser.push_control_inspection(Ok(BrowserOutcome::targets(
         7,
         vec![ObservedTarget {
             locator: "0:doc_top:btn_continue".into(),
@@ -5335,19 +5367,42 @@ fn arrival_digest_populates_usable_targets_and_respects_digest_false() {
 
     // The minted handle works immediately on the next call without a separate inspect.
     browser.push(Ok(BrowserOutcome::Activated {
-        tab: tab(7, "https://example.com/"),
+        tab: tab(7, "https://example.com/new"),
         subject: None,
-        committed_urls: vec![],
+        committed_urls: vec!["https://example.com/new".into()],
     }));
+    browser.push_control_inspection(Ok(BrowserOutcome::targets(
+        7,
+        vec![ObservedTarget {
+            locator: "0:doc_top:btn_finish".into(),
+            role: "button".into(),
+            name: "Finish".into(),
+            ..Default::default()
+        }],
+    )));
     let clicked = executor.execute(
         &workspace,
         "browser_click",
-        json!({"target": target, "tab": tab_handle}),
+        json!({"target": target, "tab": tab_handle, "digest": true}),
         &CancellationToken::default(),
     );
     assert_eq!(clicked.status, Status::Succeeded, "{}", clicked.summary);
+    let next = clicked.facts["digest"]["controls"][0]["target"]
+        .as_str()
+        .unwrap();
+    let expected = format!("Controls on page:\n- [{next}] button \"Finish\"\nTarget: {target}");
+    assert!(
+        matches!(clicked.content.as_slice(), [ServiceContent::Digest(text)] if text == &expected)
+    );
+    let rendered =
+        crate::intake::mcp::render_test_result(crate::intake::mcp::LATEST_REVISION, &clicked);
+    assert_eq!(
+        rendered["content"][0]["text"],
+        format!("{}\n\n{expected}", clicked.model_text())
+    );
 
     // Passing `digest: false` suppresses the extra inspect dispatch and omits `facts.digest`.
+    browser.push_control_inspection(Err(BrowserError::DisconnectedBeforeDispatch));
     browser.push(Ok(BrowserOutcome::Navigated {
         tab: tab(7, "https://example.com/next"),
         committed_urls: vec!["https://example.com/next".into()],
@@ -5360,4 +5415,6 @@ fn arrival_digest_populates_usable_targets_and_respects_digest_false() {
     );
     assert_eq!(skipped.status, Status::Succeeded, "{}", skipped.summary);
     assert!(skipped.facts.get("digest").is_none(), "{:?}", skipped.facts);
+    assert!(skipped.content.is_empty());
+    assert_eq!(browser.queued_control_inspections(), 1);
 }

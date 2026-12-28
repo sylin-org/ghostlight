@@ -285,6 +285,7 @@ interface LinkInternalState {
           platform: protocol.PLATFORM,
           engine_version: engine,
           adapter_version: manifest.version,
+          popup_protocol: 1,
           attended
         });
         log.record(events.NATIVE_HELLO_SENT, { attempt, browser_id: identity.browserId });

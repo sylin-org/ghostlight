@@ -74,8 +74,8 @@ export interface GhostlightProtocolApi {
     native_host_name: "org.sylin.ghostlight",
     platform: "ghostlight/chromium",
     frame_kinds: {
-      extension_to_service: ["hello", "receipt", "heartbeat_ack", "event"],
-      service_to_extension: ["hello_accepted", "request", "command_chunk", "cancel", "notice", "control_state", "popup_context", "heartbeat", "error"],
+      extension_to_service: ["hello", "receipt", "heartbeat_ack", "event", "popup_request"],
+      service_to_extension: ["hello_accepted", "request", "command_chunk", "cancel", "notice", "control_state", "popup_context", "heartbeat", "error", "popup_result"],
       relay_to_extension: ["backend_unavailable"]
     },
     primitives: ["list_tabs", "open_tab", "navigate", "focus_tab", "close_tab", "set_zoom", "resize_window", "frames", "call",

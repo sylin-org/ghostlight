@@ -86,6 +86,7 @@ impl ApplicationExecutor {
                             })
                             .collect();
                         let count = entries.len();
+                        let digest = language::text::diagnostics(&entries);
                         let omitted_count = omitted_count.saturating_add(authority_omitted);
                         self.succeeded(
                             context,
@@ -112,6 +113,7 @@ impl ApplicationExecutor {
                                 omitted_count,
                             }),
                         )
+                        .with_digest(digest)
                     }
                     Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
                     Err(error) => {

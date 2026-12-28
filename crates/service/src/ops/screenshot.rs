@@ -150,7 +150,7 @@ impl ApplicationExecutor {
                     width,
                     height,
                 };
-                let facts = into_facts(ScreenshotFacts {
+                let facts = ScreenshotFacts {
                     tab: selected.handle.as_str(),
                     view: view.as_str(),
                     mime_type: &mime_type,
@@ -158,17 +158,21 @@ impl ApplicationExecutor {
                     height,
                     visual_settle: value.visual_settle.unwrap_or(true),
                     image: image_handle.as_ref().map(|image| image.as_str()),
-                });
-                let mut terminal = self.succeeded(
-                    context,
-                    decision,
-                    Some(tab_id),
-                    Effect::None,
-                    readiness(selected.readiness),
-                    true,
-                    outcome,
-                    facts,
-                );
+                };
+                let digest =
+                    crate::language::text::screenshot(facts.view, width, height, facts.image);
+                let mut terminal = self
+                    .succeeded(
+                        context,
+                        decision,
+                        Some(tab_id),
+                        Effect::None,
+                        readiness(selected.readiness),
+                        true,
+                        outcome,
+                        into_facts(facts),
+                    )
+                    .with_digest(digest);
                 terminal.result = terminal
                     .result
                     .with_content(ServiceContent::Image { mime_type, data });

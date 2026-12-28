@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 
-use crate::chromium::BrowserEvent;
 use crate::chromium::BrowserEventSink;
+use crate::chromium::{BrowserEvent, PopupAction, PopupResult};
 use crate::language::outcome::DialogKind;
 use crate::session::WorkspaceStore;
 use crate::workbench::{PageAddress, RuntimeSource, WorkbenchFacade};
@@ -88,6 +88,52 @@ fn reveal_off_thread(
 }
 
 impl BrowserEventSink for ServiceBrowserEvents {
+    fn on_popup(
+        &self,
+        browser: &str,
+        generation: &str,
+        correlation: &str,
+        request: PopupAction,
+    ) -> PopupResult {
+        let result = match request {
+            PopupAction::Offer { tab, workspace }
+                if tab.active && self.workbench.can_lend(&tab.url) =>
+            {
+                self.workspaces.reserve_share(
+                    browser,
+                    generation,
+                    correlation,
+                    &tab,
+                    workspace.as_deref(),
+                )
+            }
+            PopupAction::Offer { .. } => PopupResult::Rejected,
+            PopupAction::Placed { offer, tab } => {
+                let valid = tab.active && self.workbench.can_lend(&tab.url);
+                self.workspaces
+                    .settle_share(browser, generation, &offer, valid.then_some(tab))
+            }
+            PopupAction::Abort { offer } => self
+                .workspaces
+                .settle_share(browser, generation, &offer, None),
+            PopupAction::Check { offer } => {
+                self.workspaces.share_status(browser, generation, &offer)
+            }
+            PopupAction::Decide {
+                approval_id,
+                choice,
+            } => match self.workbench.decide_approval_checked(&approval_id, choice) {
+                Ok(outcome) if !outcome.decided => PopupResult::Rejected,
+                Ok(outcome) if outcome.stopped => PopupResult::SavedStopped,
+                Ok(outcome) if outcome.saved => PopupResult::Saved,
+                Ok(_) => PopupResult::Decided,
+                Err(_) => PopupResult::SaveFailed,
+            },
+        };
+        self.workbench.refresh_live_parts();
+        result
+    }
+
     fn on_event(&self, browser: &str, event: BrowserEvent) {
         match event {
             BrowserEvent::DocumentCommitted { tab_id, url } => {
@@ -131,11 +177,12 @@ impl BrowserEventSink for ServiceBrowserEvents {
                 approval_id,
                 choice,
             } => {
-                if let Ok(parsed) = serde_json::from_value(serde_json::Value::String(choice)) {
-                    let _ = self.workbench.decide_approval(&approval_id, parsed);
-                }
+                let _ = self.workbench.decide_approval(&approval_id, choice);
             }
             BrowserEvent::TabShared { tab, workspace } => {
+                if !self.workbench.can_lend(&tab.url) {
+                    return;
+                }
                 self.workspaces
                     .share_tab_from_browser(browser, tab, workspace.as_deref());
                 self.workbench.refresh_live_parts();

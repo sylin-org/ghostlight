@@ -28,6 +28,13 @@ export declare const ADAPTER_INCOMPATIBLE: "adapter_incompatible";
 /** Export failure reason when the target page refuses a recording replay. */
 export declare const PAGE_REFUSED_REPLAY: "the page did not accept the replay";
 
+/** Human approval decisions recognized by the service. */
+export type ApprovalChoice =
+  | "allow_once"
+  | "allow_session"
+  | "always_allow"
+  | "deny";
+
 /** Closed names of the protocol-4 primitives. */
 export type PrimitiveName =
   | "list_tabs"
@@ -811,6 +818,7 @@ export interface Hello {
   platform?: string | null;
   engine_version?: string | null;
   adapter_version: string;
+  popup_protocol?: number;
   attended?: boolean;
 }
 
@@ -823,6 +831,7 @@ export interface Assets {
 /** The service's answer to a hello: service identity, control state, and page assets. */
 export interface HelloAccepted {
   kind: "hello_accepted";
+  popup_protocol?: number;
   service_epoch: string;
   service_version: string;
   control_state: RuntimeControlState;
@@ -838,7 +847,7 @@ export type ProtocolEvent =
   | { event: "attended" }
   | { event: "runtime_control_requested"; intent: string }
   | { event: "show_requested" }
-  | { event: "approval_decided"; approval_id: string; choice: string }
+  | { event: "approval_decided"; approval_id: string; choice: ApprovalChoice }
   | {
       event: "tab_shared";
       tab_id: number;
@@ -879,10 +888,22 @@ export interface InboundErrorFrame {
   message?: string;
 }
 
+export type PopupRequest =
+  | { action: "offer"; tab: TabFact; workspace: string | null }
+  | { action: "placed"; offer: string; tab: TabFact }
+  | { action: "abort" | "check"; offer: string }
+  | { action: "decide"; approval_id: string; choice: ApprovalChoice };
+
+export type PopupResult =
+  | { status: "reserved"; workspace: string | null; group_title: string | null }
+  | { status: "accepted" | "buffered" | "rejected" | "uncertain" }
+  | { status: "decided" | "saved" | "saved_stopped" | "save_failed" };
+
 /** A frame the extension sends to the service. */
 export type InboundFrame =
   | Hello
   | ReceiptFrame
+  | { kind: "popup_request"; correlation: string; request: PopupRequest }
   | EventFrame
   | HeartbeatAckFrame
   | InboundErrorFrame;
@@ -971,6 +992,7 @@ export type OutboundFrame =
   | CancelFrame
   | NoticeFrame
   | ControlStateFrame
+  | { kind: "popup_result"; correlation: string; result: PopupResult }
   | PopupContextFrame
   | HeartbeatFrame
   | OutboundErrorFrame;

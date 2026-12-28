@@ -316,6 +316,7 @@ impl ApplicationExecutor {
         } else {
             None
         };
+        let text = crate::language::controls_text::arrival(digest.as_ref());
         let facts = into_facts(PageOpenedFacts {
             tab: governed.handle.as_str(),
             url: &governed.url,
@@ -336,6 +337,8 @@ impl ApplicationExecutor {
             outcome,
             facts,
         )
+        .with_digest(text)
+        .selecting(super::Selection::Selected(governed.handle))
     }
 
     #[expect(
@@ -471,6 +474,7 @@ impl ApplicationExecutor {
                 } else {
                     None
                 };
+                let text = crate::language::controls_text::arrival(digest.as_ref());
                 let facts = into_facts(PageNavigatedFacts {
                     tab: governed.handle.as_str(),
                     url: &governed.url,
@@ -491,6 +495,7 @@ impl ApplicationExecutor {
                     },
                     facts,
                 )
+                .with_digest(text)
             }
             Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
             Err(error) => {
@@ -501,7 +506,7 @@ impl ApplicationExecutor {
 
     /// Best-effort non-mutating inspect of up to 15 primary controls after a page arrives (`ADR-0209`).
     ///
-    /// Returns `None` when the port disables digests, remaining budget is below 250 ms, `Read` is
+    /// Returns `None` when remaining budget is below 250 ms, `Read` is
     /// not allowed without prompting on `url`, or the inspect errors/returns no controls. Uses an
     /// isolated `FrameFindings` so an error (such as `Unsupported` on a synthetic browser) never
     /// pollutes the primary invocation's audit or findings.
@@ -512,7 +517,7 @@ impl ApplicationExecutor {
         tab: &SelectedTab,
         url: &str,
     ) -> Option<crate::ops::ArrivalDigest> {
-        if !self.browser.supports_arrival_digest() || context.cancellation.is_cancelled() {
+        if context.cancellation.is_cancelled() {
             return None;
         }
         let now = Instant::now();

@@ -55,6 +55,7 @@ mod tests {
     #[test]
     fn the_hello_accepted_frame_fits_one_native_message() {
         let frame = serde_json::to_vec(&Outbound::HelloAccepted {
+            popup_protocol: Some(1),
             service_epoch: format!("service_{}", "0".repeat(32)),
             service_version: env!("CARGO_PKG_VERSION").into(),
             control_state: RuntimeControlState::Active,

@@ -5,7 +5,7 @@
   "use strict";
 
   type LightState = "waiting" | "lit" | "held" | "off";
-  type ApprovalChoice = "allow_once" | "allow_session" | "always_allow" | "deny";
+  type ApprovalChoice = import("../../protocol/protocol").ApprovalChoice;
 
   interface PopupAction {
     label: string;
@@ -175,6 +175,7 @@
   let showAction: WindowAction | null = null;
   let settingsAction: WindowAction | null = null;
   let pendingApprovalId: string | null = null;
+  let singleWorkspace: string | undefined;
 
   async function request<T>(message: Record<string, unknown>): Promise<T> {
     const response = await chromeApi.runtime.sendMessage(message);
@@ -210,8 +211,8 @@
 
   async function send(message: Record<string, unknown>): Promise<void> {
     try {
-      await request(message);
-      showProblem("");
+      const outcome = await request<{ message?: string }>(message);
+      showProblem(outcome?.message ?? "");
     } catch (error) {
       showProblem(error instanceof Error ? error.message : String(error));
     }
@@ -267,6 +268,7 @@
   }
 
   function renderShare(share: PopupShareModel | null): void {
+    singleWorkspace = share?.sessions.length === 1 ? share.sessions[0]?.workspace : undefined;
     shareSection.hidden = share === null;
     if (!share) {
       sharePicker.hidden = true;
@@ -351,7 +353,7 @@
     }
     shareTabButton.addEventListener("click", () => {
       shareTabButton.disabled = true;
-      const selectedWorkspace = !sharePicker.hidden && shareSessionSelect.value ? shareSessionSelect.value : undefined;
+      const selectedWorkspace = !sharePicker.hidden && shareSessionSelect.value ? shareSessionSelect.value : singleWorkspace;
       void send({
         kind: MESSAGE.SHARE_TAB,
         ...(selectedWorkspace ? { workspace: selectedWorkspace } : {})

@@ -308,8 +308,9 @@ workbench shows waiting becoming running once.
 4. Fill multiple fields. If any described target is credential-class and
    `user_authorized_credentials` is absent or false, return guidance before any input dispatch
    and leave subsequent permitted work available. With explicit user authorization acknowledged
-   as true, grouped fill and targeted/focused typing enter credentials under ordinary policy and
-   human controls. Verify actual retained password input without retaining its value in evidence.
+   as true, grouped fill and targeted/focused typing still require a live credential approval
+   or matching unexpired credential grant. Verify actual retained password input without
+   retaining its value in evidence.
    The physical fill carries the remaining invocation budget, uses one all-field preflight and one
    terminal batch verification, and leaves enough time for a decisive receipt. The 30-second
    default must support ordinary multi-field work without multiplying a fixed stability delay by
@@ -711,9 +712,11 @@ workbench shows waiting becoming running once.
    normally to ordinary refusals.
 3. Credential input without acknowledgement returns guidance and dispatches no input, including
    an ordinary field before a credential field in grouped fill. Subsequent ordinary input works
-   immediately. A first-call or later `user_authorized_credentials: true` reaches password input
-   for grouped fill and targeted/focused typing. It cannot bypass configured policy, Pause or End
-   session.
+   immediately. A first-call or later `user_authorized_credentials: true` requires Step-Up
+   for grouped fill and targeted/focused typing, including under all-open authority. Confirm
+   one credential prompt for an edit that policy also asks about. Check once and scoped
+   grants, rejection of permanent grants, expiry, missing UI, cancellation, changed focus,
+   configured denial, Pause and End before sending input (ADR-0211 D1).
 4. Control arriving after preparation or during writer queuing prevents the next command. Queued
    cancellation/deadline also sends no command and leaves no pending receipt. Applied and uncertain
    receipts keep their facts when controls change after dispatch; postcondition refusal preserves

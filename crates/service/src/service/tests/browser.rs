@@ -65,6 +65,67 @@ fn passive_browsing_never_becomes_work_or_claims_a_child_tab() {
     );
     let sink = crate::service::ServiceBrowserEvents::new(view.clone(), workspaces.clone());
 
+    use crate::chromium::{PopupAction, PopupResult};
+    use crate::session::{ApprovalChoice, ApprovalRequest};
+
+    // Only a popup offer followed by a placement receipt can change ownership.
+    let offered = PhysicalTab {
+        tab_id: 19,
+        ..tab.clone()
+    };
+    let popup = |request| sink.on_popup(FAKE_BROWSER, "generation", "popup_1", request);
+    assert!(matches!(
+        popup(PopupAction::Offer {
+            tab: offered.clone(),
+            workspace: Some(workspace.as_str().into())
+        }),
+        PopupResult::Reserved { .. }
+    ));
+    assert!(workspaces.owner_of_physical(FAKE_BROWSER, 19).is_none());
+    assert_eq!(
+        popup(PopupAction::Placed {
+            offer: "popup_1".into(),
+            tab: offered
+        }),
+        PopupResult::Accepted
+    );
+    assert!(workspaces.owner_of_physical(FAKE_BROWSER, 19).is_some());
+    sink.on_event(FAKE_BROWSER, BrowserEvent::TabClosed { tab_id: 19 });
+
+    // A rejected persistence request leaves the prompt available. Dismissal
+    // settles it exactly once, even if two surfaces send the same choice.
+    let broker = workspaces.approvals().clone();
+    broker.set_ui_attached(true);
+    let request = ApprovalRequest {
+        workspace: workspace.as_str().into(),
+        agent: "test".into(),
+        host: "allowed.example".into(),
+        tool: "browser_type".into(),
+        summary: "edit".into(),
+        capabilities: vec![crate::authority::Capability::Write],
+        is_credential: true,
+        can_always_allow: false,
+    };
+    let waiting = std::thread::spawn(move || {
+        broker.request_approval(
+            request,
+            std::time::Duration::from_secs(10),
+            &CancellationToken::default(),
+        )
+    });
+    eventually(|| !view.pending_approvals().is_empty());
+    let approval_id = view.pending_approvals()[0].id.as_str().to_owned();
+    let decide = |choice| {
+        popup(PopupAction::Decide {
+            approval_id: approval_id.clone(),
+            choice,
+        })
+    };
+    assert_eq!(decide(ApprovalChoice::AlwaysAllow), PopupResult::SaveFailed);
+    assert_eq!(decide(ApprovalChoice::Deny), PopupResult::Decided);
+    assert_eq!(waiting.join().unwrap(), ApprovalChoice::Deny);
+    assert_eq!(decide(ApprovalChoice::Deny), PopupResult::Rejected);
+
     let initial_audit = std::fs::read_to_string(&audit_path).unwrap_or_default();
 
     // A commit never authorizes, audits or reaches the executor, whoever caused it.

@@ -2,7 +2,7 @@
 //! scripts, records what it was asked, and reports the facts a test gives it.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -30,7 +30,7 @@ pub struct FakeBrowser {
     arrivals: Mutex<std::collections::HashMap<String, u64>>,
     lives: Mutex<std::collections::HashMap<String, String>>,
     launches: Mutex<super::LaunchGuard>,
-    arrival_digest_enabled: AtomicBool,
+    control_inspections: Mutex<VecDeque<Result<BrowserOutcome, BrowserError>>>,
 }
 
 /// One answer the fake will give, and whether it wrote the command to the browser first.
@@ -56,7 +56,7 @@ impl Default for FakeBrowser {
             arrivals: Mutex::default(),
             lives: Mutex::default(),
             launches: Mutex::default(),
-            arrival_digest_enabled: AtomicBool::new(false),
+            control_inspections: Mutex::default(),
         }
     }
 }
@@ -148,9 +148,13 @@ impl FakeBrowser {
         };
     }
 
-    /// Enable automatic arrival-digest `Inspect` dispatches for tests exercising ADR-0209.
-    pub fn enable_arrival_digest(&self) {
-        self.arrival_digest_enabled.store(true, Ordering::SeqCst);
+    /// Supply a response to the bounded controls probe separately from regular commands.
+    pub fn push_control_inspection(&self, result: Result<BrowserOutcome, BrowserError>) {
+        lock(&self.control_inspections).push_back(result);
+    }
+
+    pub fn queued_control_inspections(&self) -> usize {
+        lock(&self.control_inspections).len()
     }
 }
 
@@ -190,9 +194,32 @@ impl FakeBrowser {
                 true,
             );
         }
+        // Optional controls probes use independent answers, like the inventory above.
+        // A missing response refuses the probe without consuming the next scripted effect.
         if let BrowserCommand::InDocuments { scope, primitive } = command {
-            lock(&self.scopes).push(scope.clone());
-            let (outcome, written) = self.answer(browser, *primitive);
+            let (outcome, written) = if matches!(
+                primitive.as_ref(),
+                BrowserCommand::Inspect {
+                    locator: None,
+                    kind: crate::language::InspectScope::Controls,
+                    max_items: crate::ops::ARRIVAL_DIGEST_LIMIT,
+                    ..
+                }
+            ) {
+                (
+                    lock(&self.control_inspections)
+                        .pop_front()
+                        .unwrap_or_else(|| {
+                            Err(BrowserError::Unsupported {
+                                primitive: "inspect".into(),
+                            })
+                        }),
+                    true,
+                )
+            } else {
+                lock(&self.scopes).push(scope.clone());
+                self.answer(browser, *primitive)
+            };
             return (
                 outcome.map(|result| BrowserOutcome::InDocuments {
                     observation: DocumentObservation {
@@ -263,28 +290,25 @@ impl FakeBrowser {
 }
 
 impl BrowserPort for FakeBrowser {
-    fn call(
-        &self,
-        browser: &str,
-        command: BrowserCommand,
-        _deadline: Instant,
-        _cancelled: &AtomicBool,
-    ) -> Result<BrowserOutcome, BrowserError> {
-        self.answer(browser, command).0
-    }
-
     fn call_guarded(
         &self,
         browser: &str,
         command: BrowserCommand,
         dispatch: super::BrowserDispatch<'_>,
     ) -> Result<BrowserOutcome, BrowserError> {
+        if dispatch.cancelled.load(Ordering::SeqCst) {
+            return Err(BrowserError::CancelledBeforeDispatch);
+        }
+        if Instant::now() >= dispatch.deadline {
+            return Err(BrowserError::DeadlineBeforeDispatch);
+        }
         (dispatch.admit)()?;
+        let expected = super::addressed_tab(&command);
         let (outcome, written) = self.answer(browser, command);
         if written {
             dispatch.written.store(true, Ordering::SeqCst);
         }
-        outcome
+        super::checked_tab_effect(expected, outcome?)
     }
 
     fn browsers(&self) -> Vec<BrowserSummary> {
@@ -323,9 +347,5 @@ impl BrowserPort for FakeBrowser {
     fn publish_control_state(&self, state: RuntimeControlState) -> Result<(), BrowserError> {
         lock(&self.control_states).push(state);
         Ok(())
-    }
-
-    fn supports_arrival_digest(&self) -> bool {
-        self.arrival_digest_enabled.load(Ordering::SeqCst)
     }
 }

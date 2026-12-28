@@ -797,6 +797,8 @@
     alwaysAllow: (host) => (host ? `Always allow on ${host}` : "Always allow"),
     deny: "Deny",
     credentialNote: "Credential entry",
+    savedButStopped: "Rule saved. The waiting action stopped.",
+    noLongerPending: "This action is no longer awaiting approval.",
     onSite: (host) => (host ? `on ${host}` : "")
   });
 

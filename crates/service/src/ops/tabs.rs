@@ -8,6 +8,7 @@ use crate::chromium::{BrowserCommand, BrowserError, BrowserOutcome};
 use crate::language::outcome::{Outcome, Refusal};
 use crate::session::{WorkspaceError, WorkspaceLease};
 
+use super::composition::{mismatched, stopped_members};
 use super::{
     into_facts, observed_host, readiness, ApplicationExecutor, ArrivalDigest, Effect,
     InvocationContext, Readiness, Shape, Status, Terminal,
@@ -23,7 +24,7 @@ struct TabsListedFacts {
 /// One bound tab entry reported by `browser_tabs` list.
 #[derive(Serialize)]
 #[serde(untagged)]
-enum ListedTabFact {
+pub(crate) enum ListedTabFact {
     Readable {
         tab: String,
         title: String,
@@ -42,10 +43,10 @@ enum ListedTabFact {
 
 /// One available browser choice reported alongside listed tabs.
 #[derive(Serialize)]
-struct BrowserChoiceFact {
-    browser: String,
-    name: String,
-    attended: bool,
+pub(crate) struct BrowserChoiceFact {
+    pub(crate) browser: String,
+    pub(crate) name: String,
+    pub(crate) attended: bool,
 }
 
 /// Typed facts for `browser_tabs` activation.
@@ -170,6 +171,7 @@ impl ApplicationExecutor {
                         attended: browser.attended,
                     })
                     .collect();
+                let digest = crate::language::text::tabs(&tabs, &browsers);
                 self.succeeded(
                     context,
                     decision,
@@ -180,6 +182,7 @@ impl ApplicationExecutor {
                     outcome,
                     into_facts(TabsListedFacts { tabs, browsers }),
                 )
+                .with_digest(digest)
             }
             Err(error) => self.workspace_failure(context, error),
         }
@@ -216,22 +219,28 @@ impl ApplicationExecutor {
                 tab_id,
                 active,
                 window_focused,
-            }) if tab_id == selected.physical_id => self.succeeded(
-                context,
-                decision,
-                Some(tab_id),
-                Effect::Applied,
-                readiness(selected.readiness),
-                true,
-                Outcome::TabActivated {
-                    host: observed_host(&selected.url),
-                },
-                into_facts(TabActivatedFacts {
-                    tab: selected.handle.as_str(),
-                    active,
-                    window_focused,
-                }),
-            ),
+            }) if tab_id == selected.physical_id => {
+                if let Err(error) = lease.confirm_focus(&selected) {
+                    return self.workspace_failure_after_effect(context, error, tab_id);
+                }
+                self.succeeded(
+                    context,
+                    decision,
+                    Some(tab_id),
+                    Effect::Applied,
+                    readiness(selected.readiness),
+                    true,
+                    Outcome::TabActivated {
+                        host: observed_host(&selected.url),
+                    },
+                    into_facts(TabActivatedFacts {
+                        tab: selected.handle.as_str(),
+                        active,
+                        window_focused,
+                    }),
+                )
+                .selecting(super::Selection::Selected(selected.handle))
+            }
             Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
             Err(error) => {
                 self.browser_failure(context, decision, error, Some(selected.physical_id))
@@ -263,19 +272,21 @@ impl ApplicationExecutor {
                         into_facts(TabRefFact { tab: requested }),
                     );
                 }
-                return self.succeeded(
-                    context,
-                    decision,
-                    None,
-                    Effect::None,
-                    Readiness::NotApplicable,
-                    true,
-                    Outcome::TabNotHeld,
-                    into_facts(TabClosedFacts {
-                        tab: requested,
-                        closed: false,
-                    }),
-                );
+                return self
+                    .succeeded(
+                        context,
+                        decision,
+                        None,
+                        Effect::None,
+                        Readiness::NotApplicable,
+                        true,
+                        Outcome::TabNotHeld,
+                        into_facts(TabClosedFacts {
+                            tab: requested,
+                            closed: false,
+                        }),
+                    )
+                    .selecting(super::Selection::Closed(vec![requested.to_owned()]));
             }
             Err(error) => return self.workspace_failure(context, error),
         };
@@ -319,6 +330,7 @@ impl ApplicationExecutor {
                         closed: true,
                     }),
                 )
+                .selecting(super::Selection::Closed(vec![requested.to_owned()]))
             }
             Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
             Err(error) => {
@@ -379,30 +391,52 @@ impl ApplicationExecutor {
         let mut kept_tabs = Vec::new();
         let mut last_physical = None;
         for tab in &bindings {
-            match self.dispatch(
-                context,
-                BrowserCommand::CloseTab {
-                    tab_id: tab.physical_id,
-                    released: false,
-                },
-            ) {
-                Ok(BrowserOutcome::TabClosed { tab_id }) if tab_id == tab.physical_id => {
-                    if let Err(error) = lease.forget_closed_tab(&tab.handle) {
-                        return self.workspace_failure_after_effect(context, error, tab_id);
+            let id = tab.physical_id;
+            let member = match lease.select_tab_to_leave(Some(tab.handle.as_str())) {
+                Ok(current)
+                    if current.physical_id == id
+                        && current.generation == tab.generation
+                        && current.url == tab.url
+                        && current.hold == tab.hold =>
+                {
+                    match self.dispatch(
+                        context,
+                        BrowserCommand::CloseTab {
+                            tab_id: id,
+                            released: false,
+                        },
+                    ) {
+                        Ok(BrowserOutcome::TabClosed { tab_id }) if tab_id == id => {
+                            last_physical = Some(id);
+                            closed_tabs.push(tab.handle.as_str().to_owned());
+                            if let Err(error) = lease.forget_closed_tab(&tab.handle) {
+                                self.workspace_failure_after_effect(context, error, id)
+                            } else {
+                                continue;
+                            }
+                        }
+                        Err(BrowserError::LocalInterlock(_)) => {
+                            kept_tabs.push(tab.handle.as_str().to_owned());
+                            continue;
+                        }
+                        Ok(_) => mismatched(self.protocol_failure(context, decision, Some(id))),
+                        Err(error) => self.browser_failure(context, decision, error, Some(id)),
                     }
-                    last_physical = Some(tab_id);
-                    closed_tabs.push(tab.handle.as_str().to_owned());
                 }
-                Err(BrowserError::LocalInterlock(_)) => {
-                    kept_tabs.push(tab.handle.as_str().to_owned());
-                }
-                Ok(_) => {
-                    return self.protocol_failure(context, decision, Some(tab.physical_id));
-                }
-                Err(error) => {
-                    return self.browser_failure(context, decision, error, Some(tab.physical_id));
-                }
-            }
+                Ok(_) => self.workspace_failure(context, WorkspaceError::PageChanged),
+                Err(error) => self.workspace_failure(context, error),
+            };
+            let mut terminal = stopped_members(
+                member,
+                crate::language::outcome::MemberKind::Close,
+                closed_tabs.len(),
+                kept_tabs.len(),
+                bindings.len(),
+            );
+            terminal.result.facts["closed_tabs"] = json!(closed_tabs);
+            terminal.result.facts["kept_tabs"] = json!(kept_tabs);
+            terminal.result.facts["stopped_tab"] = json!(tab.handle.as_str());
+            return terminal.selecting(super::Selection::Closed(closed_tabs));
         }
         let effect = if closed_tabs.is_empty() {
             Effect::None
@@ -421,10 +455,11 @@ impl ApplicationExecutor {
                 kept: kept_tabs.len(),
             },
             into_facts(TabsClosedAllFacts {
-                closed_tabs,
+                closed_tabs: closed_tabs.clone(),
                 kept_tabs,
             }),
         )
+        .selecting(super::Selection::Closed(closed_tabs))
     }
 
     pub(super) fn await_shared_tab(
@@ -437,7 +472,7 @@ impl ApplicationExecutor {
         if !decision.allowed {
             return self.blocked(context, decision, None, Effect::None, true, json!({}));
         }
-        let waited = lease.await_shared_tab(context.deadline, context.cancellation.flag());
+        let waited = lease.await_shared_tab(context.deadline, context.cancellation);
         let selected = match waited {
             Ok(Some(tab)) => tab,
             Ok(None) if context.cancellation.is_cancelled() => {
@@ -482,12 +517,14 @@ impl ApplicationExecutor {
             .authorize_landing(Capability::Read, &selected.url);
         let tab_readiness = readiness(selected.readiness);
         let host = observed_host(&selected.url);
+        let mut text = String::new();
         let facts = if shown.allowed {
             let arrival_digest = if digest {
                 self.collect_arrival_digest(context, lease, &selected, &selected.url)
             } else {
                 None
             };
+            text = crate::language::controls_text::arrival(arrival_digest.as_ref());
             into_facts(SharedTabFacts::Readable {
                 tab: selected.handle.as_str().to_owned(),
                 url: selected.url,
@@ -513,5 +550,7 @@ impl ApplicationExecutor {
             Outcome::SharedTabReceived { host },
             facts,
         )
+        .with_digest(text)
+        .selecting(super::Selection::Selected(selected.handle))
     }
 }

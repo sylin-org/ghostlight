@@ -30,7 +30,7 @@
 const {
   POLICY_CHANGED_ELSEWHERE, WINDOW_FAULT, NO_ANSWER, COPY_FAILED, COPIED_SETUP, COPIED_COMMAND,
   WATCHING_TURNED_ON, WATCHING_TURNED_OFF, TEST_NOTIFICATION_SENT, UPDATE_CHECKING, ADDRESS_COPIED, CONNECTION_ID_COPIED, SETTINGS, DEFAULT_VIEW,
-  SETUP_ADDRESS, SETUP, AGENTS, parseAddress, addressOf, screenState, byteSize
+  SETUP_ADDRESS, SETUP, AGENTS, APPROVAL, parseAddress, addressOf, screenState, byteSize
 } = globalThis.GhostlightWords;
 
 /** How long an act waits for the change it caused to reach this page, before it asks again. */
@@ -745,6 +745,8 @@ async function decideApproval(button) {
   try {
     const result = await transport.decideApproval(id, choice);
     await settled(result);
+    if (result?.saved && result.stopped) view.toast(APPROVAL.savedButStopped);
+    else if (result?.decided === false) view.toast(APPROVAL.noLongerPending);
   } catch (error) {
     for (const item of buttons) item.disabled = false;
     sayFailure(error);

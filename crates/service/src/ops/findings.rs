@@ -8,7 +8,7 @@
 use std::cell::RefCell;
 use std::sync::atomic::AtomicBool;
 
-use serde_json::Value;
+use super::item::CandidateItem;
 
 use crate::authority::evidence::{PermissionCheck, PermissionTrace};
 use crate::authority::CapabilitySet;
@@ -45,7 +45,7 @@ pub(super) struct Findings {
     /// The recovery a stale-target refusal offers, taken by the same frame's refusal.
     pub(super) stale_offer: Option<StaleOffer>,
     /// Interactive `Verdict::Ask` grants already approved within this single frame.
-    pub(super) approved_asks: Vec<(Option<String>, CapabilitySet)>,
+    approved_asks: Vec<(Option<String>, CapabilitySet, bool)>,
 }
 
 /// The recovery a stale-target refusal offers (ADR-0198 Decision 28): controls the page found,
@@ -53,7 +53,7 @@ pub(super) struct Findings {
 /// stale handle named, when it did and the call can safely be repeated with it.
 pub(super) struct StaleOffer {
     /// The facts for each candidate, as the model sees them.
-    pub(super) candidates: Vec<Value>,
+    pub(super) candidates: Vec<CandidateItem>,
     /// The handle of the proven replacement.
     pub(super) replacement: Option<String>,
 }
@@ -142,19 +142,34 @@ impl FrameFindings {
 
     /// Record that an interactive `Verdict::Ask` was approved for `(host, capabilities)` in this
     /// frame so later checks within the same invocation do not re-prompt.
-    pub(super) fn approve_ask(&self, host: Option<String>, capabilities: CapabilitySet) {
-        self.0.borrow_mut().approved_asks.push((host, capabilities));
+    pub(super) fn approve_ask(
+        &self,
+        host: Option<String>,
+        capabilities: CapabilitySet,
+        credential: bool,
+    ) {
+        self.0
+            .borrow_mut()
+            .approved_asks
+            .push((host, capabilities, credential));
     }
 
     /// Whether an interactive `Verdict::Ask` for `(host, capabilities)` was already approved in
     /// this frame.
-    pub(super) fn is_ask_approved(&self, host: Option<&str>, capabilities: CapabilitySet) -> bool {
+    pub(super) fn is_ask_approved(
+        &self,
+        host: Option<&str>,
+        capabilities: CapabilitySet,
+        credential: bool,
+    ) -> bool {
         self.0
             .borrow()
             .approved_asks
             .iter()
-            .any(|(approved_host, approved_caps)| {
-                approved_host.as_deref() == host && capabilities.is_subset_of(*approved_caps)
+            .any(|(approved_host, approved_caps, sensitive)| {
+                (!credential || *sensitive)
+                    && approved_host.as_deref() == host
+                    && capabilities.is_subset_of(*approved_caps)
             })
     }
 }

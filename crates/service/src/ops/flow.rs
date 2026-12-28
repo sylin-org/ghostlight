@@ -7,8 +7,9 @@ use serde_json::{json, Map, Value};
 
 use crate::language::composition::StepCause;
 use crate::language::history::{CompositionKind, StepReceipt};
-use crate::language::{decode_flow_step, DecodedCall, OnError, Operation, RunFlow, PREV_STEP_REF};
-use crate::session::{TabHandle, WorkspaceLease};
+use crate::language::text_view::FlowStep;
+use crate::language::{decode_flow_step, DecodedCall, OnError, RunFlow, PREV_STEP_REF};
+use crate::session::WorkspaceLease;
 
 use super::composition::{terminal_row, unexecuted_row, Composition};
 use super::result::{Readiness, UnexecutedStatus};
@@ -38,6 +39,7 @@ impl ApplicationExecutor {
         let total = value.steps.len();
         let mut envelopes: HashMap<String, Value> = HashMap::new();
         let mut rows = Vec::with_capacity(total);
+        let mut lines = Vec::with_capacity(total);
         let mut progress = Composition::new(total, decision, Readiness::NotApplicable, None);
         let mut budget_used = 0usize;
         // A flow that names no tab gets one when a step opens a tab: the steps after that mean
@@ -74,7 +76,9 @@ impl ApplicationExecutor {
                         },
                     );
                     progress.record_storage(storage);
-                    let mut row = unexecuted_row(position, UnexecutedStatus::NotStarted);
+                    let status = UnexecutedStatus::NotStarted;
+                    lines.push(FlowStep::Unexecuted(status, Some(&error)).render(&step.id));
+                    let mut row = unexecuted_row(position, status);
                     row["history_storage"] = json!(storage);
                     row["id"] = json!(step.id);
                     row["cause"] = json!(cause);
@@ -87,7 +91,6 @@ impl ApplicationExecutor {
                     continue;
                 }
             };
-            let before = opens_tab(&decoded).then(|| handles(lease));
             let mut terminal = self.run_child(
                 context,
                 lease,
@@ -100,26 +103,14 @@ impl ApplicationExecutor {
                 },
             );
             reading.report(&mut terminal.result.facts);
-            if let Some(before) = before {
-                if let Some(opened) = handles(lease)
-                    .into_iter()
-                    .find(|handle| !before.contains(handle))
+            match &terminal.selection {
+                super::Selection::Selected(tab) => flow_tab = Some(tab.as_str().to_owned()),
+                super::Selection::Closed(tabs)
+                    if flow_tab.as_ref().is_some_and(|tab| tabs.contains(tab)) =>
                 {
-                    flow_tab = Some(opened.as_str().to_owned());
+                    flow_tab = None
                 }
-            }
-            if terminal.result.status == Status::Succeeded {
-                match &decoded {
-                    Operation::ActivateTab(focus) => {
-                        flow_tab = Some(focus.tab.clone());
-                    }
-                    Operation::CloseTab(close)
-                        if flow_tab.as_deref() == Some(close.tab.as_str()) =>
-                    {
-                        flow_tab = None;
-                    }
-                    _ => {}
-                }
+                super::Selection::Closed(_) | super::Selection::Unchanged => {}
             }
             let cause = progress.record(position, &terminal);
             let mut row = terminal_row(position, &terminal, cause);
@@ -127,7 +118,16 @@ impl ApplicationExecutor {
             let envelope = serde_json::to_value(&terminal.result).unwrap_or(Value::Null);
             budget_used = budget_used
                 .saturating_add(serde_json::to_string(&envelope).unwrap_or_default().len());
-            if budget_used > FLOW_RESULT_BUDGET_BYTES {
+            let included = budget_used <= FLOW_RESULT_BUDGET_BYTES;
+            lines.push(
+                FlowStep::Completed(
+                    terminal.result.status,
+                    terminal.result.effect,
+                    included.then_some(terminal.result.summary.as_str()),
+                )
+                .render(&step.id),
+            );
+            if !included {
                 row["omitted"] = json!(true);
             } else {
                 row["result"] = envelope.clone();
@@ -142,7 +142,9 @@ impl ApplicationExecutor {
             }
         }
         for (index, step) in value.steps.iter().enumerate().skip(rows.len()) {
-            let mut row = unexecuted_row(index + 1, UnexecutedStatus::NotRun);
+            let status = UnexecutedStatus::NotRun;
+            lines.push(FlowStep::Unexecuted(status, None).render(&step.id));
+            let mut row = unexecuted_row(index + 1, status);
             row["id"] = json!(step.id);
             rows.push(row);
         }
@@ -152,29 +154,14 @@ impl ApplicationExecutor {
             stopped: progress.progress.stopped,
             steps: rows,
         });
-        let mut terminal = progress.finish(context, facts);
+        let mut terminal = progress
+            .finish(context, facts)
+            .with_digest(lines.join("\n"));
         terminal.audit = terminal
             .audit
             .with_tools(value.steps.iter().map(|step| &step.tool));
         terminal
     }
-}
-
-/// Whether a step may open a tab: a navigation that names no tab.
-fn opens_tab(operation: &Operation) -> bool {
-    match operation {
-        Operation::OpenPage(_) => true,
-        Operation::NavigatePage(navigate) => navigate.tab.is_none(),
-        _ => false,
-    }
-}
-
-/// The handles of the session's tabs right now.
-fn handles(lease: &WorkspaceLease) -> Vec<TabHandle> {
-    lease
-        .tabs()
-        .map(|tabs| tabs.into_iter().map(|tab| tab.handle).collect())
-        .unwrap_or_default()
 }
 
 /// Substitute every embedded `{"flow_ref":{...}}` with the referenced value.

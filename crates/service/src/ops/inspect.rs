@@ -193,6 +193,7 @@ impl ApplicationExecutor {
                         Err(error) => return self.workspace_failure(context, error),
                     };
                     let differences = diff.as_ref().map(TreeDiff::total);
+                    let text = crate::language::controls_text::outline(outline.as_ref());
                     let facts = into_facts(InspectDocumentFacts {
                         tab: selected.handle.as_str(),
                         snapshot: handle.as_str(),
@@ -221,6 +222,7 @@ impl ApplicationExecutor {
                         },
                         facts,
                     )
+                    .with_digest(text)
                 }
                 Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
                 Err(error) => {
@@ -274,6 +276,7 @@ impl ApplicationExecutor {
                             host: observed_host(&selected.url),
                             left_out: listing.left_out.clone(),
                         };
+                        let text = crate::language::controls_text::controls(&items);
                         let facts = build_facts(
                             selected.handle.as_str(),
                             selected.generation,
@@ -291,6 +294,7 @@ impl ApplicationExecutor {
                             outcome,
                             facts,
                         )
+                        .with_digest(text)
                     }
                     Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
                     Err(error) => {

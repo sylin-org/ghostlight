@@ -269,7 +269,6 @@ struct Published {
     connections: Option<ConnectionsPart>,
     controls: Option<ControlsPart>,
     tray: Option<TrayModel>,
-    popup: Option<crate::chromium::PopupContext>,
     /// What the setup part was last built for, so it is built again only when this changes.
     setup_inputs: Option<SetupInputsKey>,
     /// The tag of the setup part last announced.
@@ -917,11 +916,10 @@ impl Live {
                         port.tray_changed(tray);
                     }
                 }
-                let popup = Self::popup_context(&gathered);
-                if published.popup.as_ref() != Some(&popup) {
-                    published.popup = Some(popup.clone());
-                    let _ = self.browser.publish_popup_context(&popup);
-                }
+                // Deduplication and delivery belong to each connected generation.
+                let _ = self
+                    .browser
+                    .publish_popup_context(&Self::popup_context(&gathered));
             }
             drop(published);
             if !self.wanted.load(Ordering::Acquire) {

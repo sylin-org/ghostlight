@@ -32,6 +32,8 @@ use crate::sync::lock;
 const ENGINE_VERSION_MAX_CHARS: usize = 32;
 /// The receipt frame kind, read from a frame that failed typed decoding.
 const RECEIPT_KIND: &str = "receipt";
+const POPUP_VERSION: u8 = 1;
+const POPUP_PREFIX: &str = "popup_";
 /// The frame field naming a frame's kind.
 const KIND_FIELD: &str = "kind";
 /// The kind of the first frame on every connection.
@@ -125,7 +127,10 @@ pub(crate) fn attach(
             required: wire::PROTOCOL,
         });
     }
+    let offered_popup =
+        hello.get("popup_protocol").and_then(Value::as_u64) == Some(u64::from(POPUP_VERSION));
     let hello = validated_hello(hello)?;
+    let popup = offered_popup && hello.life.is_some();
     let browser_name = validated_browser_name(hello.browser_name)?;
     let writer = Arc::new(
         SocketWriter::new(stream).map_err(|error| BrowserError::Protocol(error.to_string()))?,
@@ -133,6 +138,7 @@ pub(crate) fn attach(
     let carried = wire::RuntimeControlState::from(*port.control_state());
     writer
         .native(&wire::Outbound::HelloAccepted {
+            popup_protocol: popup.then_some(POPUP_VERSION),
             service_epoch: port.service_epoch().into(),
             service_version: env!("CARGO_PKG_VERSION").into(),
             control_state: carried,
@@ -155,8 +161,12 @@ pub(crate) fn attach(
         attended: hello.attended,
     })?;
     settle_control_state(port, &line, carried);
-    settle_popup_context(port, &line);
+    if let Err(error) = port.settle_popup_context(&registration) {
+        port.withdraw(&registration);
+        return Err(error);
+    }
     let reading = Reading {
+        popup,
         reader,
         line: line.clone(),
         registration: registration.clone(),
@@ -183,15 +193,6 @@ fn settle_control_state(port: &RelayBrowserPort, line: &Line, carried: wire::Run
     let current = port.control_state();
     if wire::RuntimeControlState::from(*current) != carried {
         let _ = line.control_state(*current, Instant::now() + CONTROL_DELIVERY_TIMEOUT);
-    }
-}
-
-/// Send a newly registered connection the service's current popup context when any approval or
-/// session is active, so opening the popup right after reconnect renders current state.
-fn settle_popup_context(port: &RelayBrowserPort, line: &Line) {
-    let (pending, sessions) = port.wire_popup_context();
-    if pending.is_some() || !sessions.is_empty() {
-        let _ = line.popup_context(pending, sessions, Instant::now() + CONTROL_DELIVERY_TIMEOUT);
     }
 }
 
@@ -311,7 +312,8 @@ fn browser_event(event: wire::Event) -> Option<BrowserEvent> {
             choice,
         } => Some(BrowserEvent::ApprovalDecided {
             approval_id,
-            choice,
+            // A future choice is ignored, just like an unknown control intent.
+            choice: serde_json::from_value(Value::String(choice)).ok()?,
         }),
         wire::Event::TabShared {
             tab_id,
@@ -335,6 +337,7 @@ fn browser_event(event: wire::Event) -> Option<BrowserEvent> {
 
 /// Everything one connection's reader thread owns.
 struct Reading {
+    popup: bool,
     reader: SocketReader,
     line: Line,
     registration: Registration,
@@ -380,6 +383,24 @@ impl Reading {
                 let correlation = receipt.correlation.clone();
                 self.line.receipts.deliver(&correlation, Ok(receipt));
             }
+            wire::Inbound::PopupRequest {
+                correlation,
+                request,
+            } => {
+                if self.popup
+                    && self.registration.is_current()
+                    && valid_opaque_id(&correlation, POPUP_PREFIX)
+                {
+                    let result = self.registration.popup(&correlation, request);
+                    let _ = self.line.writer.native_until(
+                        &wire::Outbound::PopupResult {
+                            correlation,
+                            result,
+                        },
+                        Instant::now() + CONTROL_DELIVERY_TIMEOUT,
+                    );
+                }
+            }
             wire::Inbound::Event { event } => self.event(event),
             wire::Inbound::HeartbeatAck { sequence } => {
                 self.registration.acknowledge(sequence);
@@ -391,6 +412,14 @@ impl Reading {
     /// Apply one event from the connection that currently serves its browser.
     fn event(&self, event: wire::Event) {
         if !self.registration.is_current() {
+            return;
+        }
+        if self.popup
+            && matches!(
+                event,
+                wire::Event::ApprovalDecided { .. } | wire::Event::TabShared { .. }
+            )
+        {
             return;
         }
         if matches!(event, wire::Event::Attended) {

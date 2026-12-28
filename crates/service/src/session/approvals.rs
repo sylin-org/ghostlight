@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::authority::{Capability, CapabilitySet};
+use crate::ops::CancellationToken;
 use crate::sync::lock;
 
 /// Duration for which an `AllowSession` decision remains valid in the broker cache.
@@ -58,6 +59,16 @@ pub enum ApprovalChoice {
     AlwaysAllow,
     /// Refuse the invocation.
     Deny,
+}
+
+impl ApprovalChoice {
+    /// The choices that can cross the popup and workbench boundaries.
+    pub const ALL: [Self; 4] = [
+        Self::AllowOnce,
+        Self::AllowSession,
+        Self::AlwaysAllow,
+        Self::Deny,
+    ];
 }
 
 /// Input parameters describing an action paused for step-up confirmation.
@@ -122,6 +133,46 @@ struct PendingEntry {
     approval: PendingApproval,
     key: SessionGrantKey,
     choice: Option<ApprovalChoice>,
+    reserved: bool,
+    cancelled: CancellationToken,
+    deadline: Instant,
+}
+
+/// One prompt may have one outstanding permanent decision. This guard carries only
+/// a copy of the original request while the workbench persists it, never a lock.
+pub(crate) struct PermanentDecision<'a> {
+    broker: &'a ApprovalBroker,
+    pub(crate) request: PendingApproval,
+    settled: bool,
+}
+
+impl PermanentDecision<'_> {
+    /// The user edit is durable. Separately tell the caller whether the original invocation
+    /// can still receive that decision. Never convert a saved rule into a 15-minute grant.
+    pub(crate) fn committed(mut self) -> bool {
+        self.settled = true;
+        self.broker
+            .complete(self.request.id.as_str(), ApprovalChoice::AlwaysAllow, true)
+    }
+}
+
+impl Drop for PermanentDecision<'_> {
+    fn drop(&mut self) {
+        if !self.settled {
+            self.broker
+                .complete(self.request.id.as_str(), ApprovalChoice::Deny, true);
+        }
+    }
+}
+
+impl PendingEntry {
+    fn waiting(&self) -> bool {
+        self.choice.is_none() && !self.reserved && self.live()
+    }
+
+    fn live(&self) -> bool {
+        Instant::now() < self.deadline && !self.cancelled.is_cancelled()
+    }
 }
 
 #[derive(Debug, Default)]
@@ -235,12 +286,13 @@ impl ApprovalBroker {
         &self,
         req: ApprovalRequest,
         timeout: Duration,
-        cancelled: &dyn Fn() -> bool,
+        cancelled: &CancellationToken,
     ) -> ApprovalChoice {
-        if cancelled() {
+        if cancelled.is_cancelled() {
             return ApprovalChoice::Deny;
         }
 
+        let deadline = Instant::now() + timeout;
         let capability_mask = capability_mask(&req.capabilities);
         let key = SessionGrantKey {
             workspace: req.workspace.clone(),
@@ -262,13 +314,14 @@ impl ApprovalBroker {
             return ApprovalChoice::AllowSession;
         }
 
-        if !self.has_interactive_listener() || timeout.is_zero() {
+        if !self.has_interactive_listener() || now_instant >= deadline {
             return ApprovalChoice::Deny;
         }
 
         let id = ApprovalId::new();
         let created_at_ms = unix_now_ms();
-        let timeout_ms = u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX);
+        let timeout_ms = u64::try_from(deadline.saturating_duration_since(now_instant).as_millis())
+            .unwrap_or(u64::MAX);
         let expires_at_ms = created_at_ms.saturating_add(timeout_ms);
         state.pending.push(PendingEntry {
             approval: PendingApproval {
@@ -286,11 +339,13 @@ impl ApprovalBroker {
             },
             key,
             choice: None,
+            reserved: false,
+            cancelled: cancelled.clone(),
+            deadline,
         });
         drop(state);
         self.notify_change();
 
-        let deadline = now_instant + timeout;
         let mut state = lock(&self.inner.state);
         loop {
             if let Some(pos) = state
@@ -302,9 +357,13 @@ impl ApprovalBroker {
                     state.pending.remove(pos);
                     drop(state);
                     self.notify_change();
-                    return choice;
+                    return if cancelled.is_cancelled() || Instant::now() >= deadline {
+                        ApprovalChoice::Deny
+                    } else {
+                        choice
+                    };
                 }
-                if !self.has_interactive_listener() || cancelled() {
+                if !self.has_interactive_listener() || cancelled.is_cancelled() {
                     state.pending.remove(pos);
                     drop(state);
                     self.notify_change();
@@ -332,68 +391,61 @@ impl ApprovalBroker {
         }
     }
 
-    /// Resolve a pending approval by id. Returns `false` if no matching pending request exists.
-    pub fn resolve(&self, id: &str, choice: ApprovalChoice) -> bool {
+    /// Reserve a still-live permanent decision under the same lock as every competing choice.
+    /// The independent edit survives later cancellation or release of the originating operation.
+    pub(crate) fn reserve(&self, id: &str) -> Result<Option<PermanentDecision<'_>>, &'static str> {
         let mut state = lock(&self.inner.state);
-        let Some(pos) = state
+        let Some(entry) = state
             .pending
-            .iter()
-            .position(|entry| entry.approval.id.as_str() == id && entry.choice.is_none())
+            .iter_mut()
+            .find(|item| item.approval.id.as_str() == id && item.waiting())
         else {
+            return Ok(None);
+        };
+        if !entry.approval.can_always_allow || entry.approval.is_credential {
+            return Err("This request cannot be saved as a permanent rule in your local policy.");
+        }
+        entry.reserved = true;
+        Ok(Some(PermanentDecision {
+            broker: self,
+            request: entry.approval.clone(),
+            settled: false,
+        }))
+    }
+
+    /// Only a committed reservation may resolve an AlwaysAllow decision.
+    pub fn resolve(&self, id: &str, choice: ApprovalChoice) -> bool {
+        choice != ApprovalChoice::AlwaysAllow && self.complete(id, choice, false)
+    }
+
+    fn complete(&self, id: &str, choice: ApprovalChoice, reserved: bool) -> bool {
+        let mut state = lock(&self.inner.state);
+        let Some(entry) = state.pending.iter_mut().find(|entry| {
+            entry.approval.id.as_str() == id && entry.choice.is_none() && entry.reserved == reserved
+        }) else {
             return false;
         };
-        if choice == ApprovalChoice::AlwaysAllow
-            && (!state.pending[pos].approval.can_always_allow
-                || state.pending[pos].approval.is_credential)
-        {
-            return false;
-        }
-        let key = state.pending[pos].key.clone();
-        state.pending[pos].choice = Some(choice);
-        if matches!(
-            choice,
-            ApprovalChoice::AllowSession | ApprovalChoice::AlwaysAllow
-        ) {
+        let live = entry.live();
+        entry.choice = Some(if live { choice } else { ApprovalChoice::Deny });
+        if live && choice == ApprovalChoice::AllowSession {
+            let key = entry.key.clone();
             state
                 .session_grants
                 .insert(key, Instant::now() + SESSION_APPROVAL_TTL);
         }
-        self.inner.changed.notify_all();
         drop(state);
+        self.inner.changed.notify_all();
         self.notify_change();
-        true
-    }
-
-    /// Look up one currently waiting, unexpired approval request by id.
-    #[must_use]
-    pub fn pending_by_id(&self, id: &str) -> Option<PendingApproval> {
-        let now_ms = unix_now_ms();
-        let state = lock(&self.inner.state);
-        state
-            .pending
-            .iter()
-            .find(|entry| {
-                entry.approval.id.as_str() == id
-                    && entry.choice.is_none()
-                    && entry.approval.expires_at_ms > now_ms
-            })
-            .map(|entry| entry.approval.clone())
-    }
-
-    /// Alias for [`Self::resolve`] used by workbench and IPC callers.
-    pub fn decide(&self, id: &str, choice: ApprovalChoice) -> bool {
-        self.resolve(id, choice)
+        live
     }
 
     /// Return all currently waiting, unexpired approval requests.
     #[must_use]
     pub fn pending(&self) -> Vec<PendingApproval> {
-        let now_ms = unix_now_ms();
-        let state = lock(&self.inner.state);
-        state
+        lock(&self.inner.state)
             .pending
             .iter()
-            .filter(|entry| entry.choice.is_none() && entry.approval.expires_at_ms > now_ms)
+            .filter(|entry| entry.waiting())
             .map(|entry| entry.approval.clone())
             .collect()
     }
@@ -478,7 +530,11 @@ mod tests {
         // 1. Unattended fails closed immediately without inserting a pending entry.
         assert!(!broker.has_interactive_listener());
         assert_eq!(
-            broker.request_approval(sample_request(false), Duration::from_secs(5), &|| false),
+            broker.request_approval(
+                sample_request(false),
+                Duration::from_secs(5),
+                &CancellationToken::default()
+            ),
             ApprovalChoice::Deny
         );
         assert!(broker.pending().is_empty());
@@ -487,7 +543,11 @@ mod tests {
         broker.set_ui_attached(true);
         let worker_broker = broker.clone();
         let waiter = std::thread::spawn(move || {
-            worker_broker.request_approval(sample_request(false), Duration::from_secs(5), &|| false)
+            worker_broker.request_approval(
+                sample_request(false),
+                Duration::from_secs(5),
+                &CancellationToken::default(),
+            )
         });
         let item = wait_for_pending(&broker);
         assert!(item.id.as_str().starts_with("approval_"));
@@ -504,7 +564,11 @@ mod tests {
         // 3. AllowSession caches for the non-credential key, not for credential requests.
         let worker_broker = broker.clone();
         let waiter = std::thread::spawn(move || {
-            worker_broker.request_approval(sample_request(false), Duration::from_secs(5), &|| false)
+            worker_broker.request_approval(
+                sample_request(false),
+                Duration::from_secs(5),
+                &CancellationToken::default(),
+            )
         });
         let item = wait_for_pending(&broker);
         assert!(broker.resolve(item.id.as_str(), ApprovalChoice::AllowSession));
@@ -514,36 +578,65 @@ mod tests {
         // Cached AllowSession returns immediately without blocking even with UI detached.
         broker.set_ui_attached(false);
         assert_eq!(
-            broker.request_approval(sample_request(false), Duration::from_secs(5), &|| false),
+            broker.request_approval(
+                sample_request(false),
+                Duration::from_secs(5),
+                &CancellationToken::default()
+            ),
             ApprovalChoice::AllowSession
         );
         // Credential request has a distinct key and still fails closed when unattended.
         assert_eq!(
-            broker.request_approval(sample_request(true), Duration::from_secs(5), &|| false),
+            broker.request_approval(
+                sample_request(true),
+                Duration::from_secs(5),
+                &CancellationToken::default()
+            ),
             ApprovalChoice::Deny
         );
 
         // 4. Timeout denies and cleans up pending entry.
         broker.set_ui_attached(true);
         assert_eq!(
-            broker.request_approval(sample_request(true), Duration::from_millis(25), &|| false),
+            broker.request_approval(
+                sample_request(true),
+                Duration::from_millis(25),
+                &CancellationToken::default()
+            ),
             ApprovalChoice::Deny
         );
         assert!(broker.pending().is_empty());
 
         // 5. Cancellation wakes and denies cleanly, removing the pending entry.
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let worker_cancelled = Arc::clone(&cancelled);
+        let cancelled = CancellationToken::default();
+        let worker_cancelled = cancelled.clone();
         let worker_broker = broker.clone();
         let waiter = std::thread::spawn(move || {
-            worker_broker.request_approval(sample_request(true), Duration::from_secs(5), &|| {
-                worker_cancelled.load(Ordering::Acquire)
-            })
+            worker_broker.request_approval(
+                sample_request(true),
+                Duration::from_secs(5),
+                &worker_cancelled,
+            )
         });
         let _ = wait_for_pending(&broker);
-        cancelled.store(true, Ordering::Release);
+        cancelled.cancel(crate::language::outcome::CancelCause::Client);
         assert_eq!(waiter.join().unwrap(), ApprovalChoice::Deny);
         assert!(broker.pending().is_empty());
+
+        // A still-listed but expired prompt cannot win a decision before its waiter runs.
+        let worker = broker.clone();
+        let waiter = std::thread::spawn(move || {
+            worker.request_approval(
+                sample_request(true),
+                Duration::from_secs(5),
+                &CancellationToken::default(),
+            )
+        });
+        let expiring = wait_for_pending(&broker);
+        lock(&broker.inner.state).pending[0].deadline = Instant::now();
+        assert!(broker.reserve(expiring.id.as_str()).unwrap().is_none());
+        assert!(!broker.resolve(expiring.id.as_str(), ApprovalChoice::AllowSession));
+        assert_eq!(waiter.join().unwrap(), ApprovalChoice::Deny);
 
         for end in ["release", "reap", "reset"] {
             use crate::intake::session::{IntakeChannel, SessionMarker};
@@ -563,7 +656,11 @@ mod tests {
                 let mut req = sample_request(sensitive);
                 req.workspace = workspace.as_str().to_owned();
                 let waiter = std::thread::spawn(move || {
-                    worker.request_approval(req, Duration::from_secs(5), &|| false)
+                    worker.request_approval(
+                        req,
+                        Duration::from_secs(5),
+                        &CancellationToken::default(),
+                    )
                 });
                 (wait_for_pending(broker), waiter)
             };
@@ -588,7 +685,7 @@ mod tests {
             let cached = |workspace: &crate::session::WorkspaceId| {
                 let mut req = sample_request(false);
                 req.workspace = workspace.as_str().to_owned();
-                broker.request_approval(req, Duration::ZERO, &|| false)
+                broker.request_approval(req, Duration::ZERO, &CancellationToken::default())
             };
             assert_eq!(cached(&workspace), ApprovalChoice::Deny);
             assert_eq!(

@@ -22,6 +22,11 @@ pub enum Inbound {
         /// The event carried by the frame.
         event: Event,
     },
+    /// One popup gesture or its placement receipt.
+    PopupRequest {
+        correlation: String,
+        request: physical::PopupAction,
+    },
     /// The answer to a service heartbeat.
     HeartbeatAck {
         /// Sequence of the heartbeat being answered.
@@ -191,6 +196,8 @@ impl Event {
 pub enum Outbound {
     /// The answer to a hello: the service identity, control state and page assets.
     HelloAccepted {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        popup_protocol: Option<u8>,
         /// Identity of this service run; a change settles the extension's boundary state.
         service_epoch: String,
         /// Display-only service version.
@@ -235,6 +242,11 @@ pub enum Outbound {
     ControlState {
         /// The new state.
         state: RuntimeControlState,
+    },
+    /// Result on the generation that made the request.
+    PopupResult {
+        correlation: String,
+        result: physical::PopupResult,
     },
     /// Live popup context: pending step-up approval and active sessions (`ADR-0210`).
     PopupContext {

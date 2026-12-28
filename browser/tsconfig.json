@@ -8,7 +8,7 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
   "include": [
-    "protocol/**/*.d.ts",
+    "protocol/**/*.ts",
     "page-runtime/src/**/*.ts",
     "extension/src/**/*.ts"
   ]

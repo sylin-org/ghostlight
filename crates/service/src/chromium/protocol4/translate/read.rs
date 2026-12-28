@@ -397,12 +397,17 @@ pub fn describe_targets(
     tab_id: u64,
     locators: &[String],
 ) -> Result<BrowserOutcome, BrowserError> {
-    let mut groups: Vec<(FrameRef, Vec<String>)> = Vec::new();
-    for locator in locators {
+    // Preserve caller order even for alternating documents. Each field's admission
+    // must stay paired with the control that supplied its credential class.
+    let mut groups: Vec<(FrameRef, Vec<String>, Vec<usize>)> = Vec::new();
+    for (index, locator) in locators.iter().enumerate() {
         let target = Locator::decode(locator)?;
-        match groups.iter_mut().find(|(doc, _)| *doc == target.doc) {
-            Some((_, locals)) => locals.push(target.local),
-            None => groups.push((target.doc, vec![target.local])),
+        match groups.iter_mut().find(|(doc, _, _)| *doc == target.doc) {
+            Some((_, locals, positions)) => {
+                locals.push(target.local);
+                positions.push(index);
+            }
+            None => groups.push((target.doc, vec![target.local], vec![index])),
         }
     }
     if groups.is_empty() {
@@ -414,12 +419,25 @@ pub fn describe_targets(
     }
     let plans = groups
         .iter()
-        .map(|(doc, locals)| scope.call(doc, world::describe(locals)))
+        .map(|(doc, locals, _)| scope.call(doc, world::describe(locals)))
         .collect::<Result<Vec<_>, _>>()?;
     let answers = all(l, scope, tab_id, &plans, true)?;
-    let mut targets: Vec<ObservedTarget> = Vec::new();
-    for ((doc, _), answer) in groups.iter().zip(&answers) {
-        targets.extend(rescope(doc, value::<Targets>(answer)?.targets));
+    if answers.len() != groups.len() {
+        return Err(BrowserError::Protocol(
+            "missing control descriptions".into(),
+        ));
+    }
+    let mut targets = vec![ObservedTarget::default(); locators.len()];
+    for ((doc, _, positions), answer) in groups.iter().zip(&answers) {
+        let observed = rescope(doc, value::<Targets>(answer)?.targets);
+        if observed.len() != positions.len() {
+            return Err(BrowserError::Protocol(
+                "incorrect control description count".into(),
+            ));
+        }
+        for (&index, target) in positions.iter().zip(observed) {
+            targets[index] = target;
+        }
     }
     let rebound = answers.iter().any(world::answer_rebound);
     Ok(BrowserOutcome::TargetsDescribed {

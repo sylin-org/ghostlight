@@ -185,7 +185,8 @@ fn credential_input_needs_the_users_word_on_each_call() {
     let saved = serde_json::to_string(&*audit.0.lock().unwrap()).unwrap();
     assert!(!saved.contains("PRIVATE_FILE") && !saved.contains("eA=="));
 
-    // With it, the value reaches the browser and nowhere else, once.
+    // With acknowledgement and an interactive approval, the value reaches the browser
+    // and nowhere else. The subsequent call must acknowledge the credential again.
     for mode in ["fill", "target", "focused"] {
         for composed in [false, true] {
             let (executor, browser, _, workspace, audit) = fixture();
@@ -204,11 +205,33 @@ fn credential_input_needs_the_users_word_on_each_call() {
                     json!({"focused":true,"text":"PRIVATE_CREDENTIAL","user_authorized_credentials":true}),
                 ),
             };
-            browser.push(Ok(BrowserOutcome::TargetsDescribed {
-                rebound: false,
-                tab_id: 7,
-                targets: vec![credential()],
-            }));
+            for _ in 0..2 {
+                browser.push(Ok(BrowserOutcome::TargetsDescribed {
+                    rebound: false,
+                    tab_id: 7,
+                    targets: vec![credential()],
+                }));
+            }
+            let broker = executor.approvals().clone();
+            broker.set_ui_attached(true);
+            let prompt = std::thread::spawn(move || {
+                let limit = std::time::Instant::now() + Duration::from_secs(5);
+                loop {
+                    if let Some(item) = broker.pending().first() {
+                        assert!(item.is_credential && !item.can_always_allow);
+                        assert!(!item.summary.contains("PRIVATE_CREDENTIAL"));
+                        assert!(!broker.resolve(
+                            item.id.as_str(),
+                            crate::session::ApprovalChoice::AlwaysAllow
+                        ));
+                        assert!(broker
+                            .resolve(item.id.as_str(), crate::session::ApprovalChoice::AllowOnce));
+                        break;
+                    }
+                    assert!(std::time::Instant::now() < limit);
+                    std::thread::yield_now();
+                }
+            });
             browser.push(Ok(if mode == "fill" {
                 BrowserOutcome::Filled {
                     rebound: false,
@@ -236,6 +259,7 @@ fn credential_input_needs_the_users_word_on_each_call() {
                 },
                 &CancellationToken::default(),
             );
+            prompt.join().unwrap();
             assert_eq!(
                 result.status,
                 Status::Succeeded,
@@ -275,6 +299,96 @@ fn credential_input_needs_the_users_word_on_each_call() {
             assert_eq!(later.status, Status::Blocked);
             assert_eq!(later.facts["values_sent"], false);
         }
+    }
+
+    // A policy Ask on editing and the credential requirement share one decision.
+    // The browser never receives even the ordinary field when the live subject changes.
+    for boundary in ["no_ui", "deny", "changed_focus", "changed_policy", "cancel"] {
+        let policy = TestPolicy::new();
+        let (executor, browser, _, workspace, audit) = fixture_with_governance(policy.facade());
+        let sensitive = ObservedTarget {
+            name: if boundary == "changed_focus" {
+                "One-time code"
+            } else {
+                "Card number"
+            }
+            .into(),
+            ..credential()
+        };
+        let fields = if boundary == "changed_focus" {
+            vec![sensitive]
+        } else {
+            vec![ordinary(), sensitive]
+        };
+        let handles = inspected(&executor, &browser, &workspace, fields.clone());
+        policy.publish(&json!({
+            "schema":5, "name":"ask before editing", "version":"1",
+            "grants":[{"id":"example", "hosts":{"allow":["example.com"]},
+                "allowed":["read"], "ask":["action","write"]}]
+        }));
+        browser.push(Ok(BrowserOutcome::TargetsDescribed {
+            rebound: false,
+            tab_id: 7,
+            targets: fields,
+        }));
+        let (tool, arguments) = if boundary == "changed_focus" {
+            browser.push(Ok(BrowserOutcome::TargetsDescribed {
+                rebound: false,
+                tab_id: 7,
+                targets: vec![ordinary()],
+            }));
+            (
+                "browser_type_text",
+                json!({"focused":true,"text":"PRIVATE_CREDENTIAL","user_authorized_credentials":true}),
+            )
+        } else {
+            let values: Vec<_> = handles
+                .iter()
+                .map(|handle| json!({"target":handle,"value":"PRIVATE_CREDENTIAL"}))
+                .collect();
+            (
+                "browser_fill_form",
+                json!({"fields":values,"user_authorized_credentials":true}),
+            )
+        };
+        let token = CancellationToken::default();
+        let broker = executor.approvals();
+        broker.set_ui_attached(boundary != "no_ui");
+        let result = std::thread::scope(|scope| {
+            if boundary != "no_ui" {
+                scope.spawn(|| {
+                    let limit = std::time::Instant::now() + Duration::from_secs(5);
+                    loop {
+                        if let Some(item) = broker.pending().first() {
+                            assert!(item.is_credential && !item.can_always_allow);
+                            if boundary == "changed_policy" {
+                                policy.set(json!(["read"]));
+                            }
+                            if boundary == "cancel" {
+                                token.cancel(crate::ops::CancelCause::Client);
+                                break;
+                            }
+                            let choice = if boundary == "deny" {
+                                crate::session::ApprovalChoice::Deny
+                            } else {
+                                crate::session::ApprovalChoice::AllowOnce
+                            };
+                            assert!(broker.resolve(item.id.as_str(), choice));
+                            break;
+                        }
+                        assert!(std::time::Instant::now() < limit, "{boundary}");
+                        std::thread::yield_now();
+                    }
+                });
+            }
+            executor.execute(&workspace, tool, arguments, &token)
+        });
+        assert_ne!(result.status, Status::Succeeded, "{boundary}: {result:?}");
+        assert!(!typed_anything(&browser), "{boundary}");
+        assert!(broker.pending().is_empty());
+        assert!(!serde_json::to_string(&*audit.0.lock().unwrap())
+            .unwrap()
+            .contains("PRIVATE_CREDENTIAL"));
     }
 
     // Guidance inside a flow under `continue` holds no later step.

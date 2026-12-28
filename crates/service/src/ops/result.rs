@@ -80,8 +80,8 @@ impl UnexecutedStatus {
     }
 }
 
-/// The serialized name of a closed status or effect word.
-fn stored_name(word: impl Serialize) -> String {
+/// The serialized name of a closed status, effect or refusal word.
+pub(crate) fn stored_name(word: impl Serialize) -> String {
     serde_json::to_value(word)
         .ok()
         .and_then(|value| value.as_str().map(str::to_owned))

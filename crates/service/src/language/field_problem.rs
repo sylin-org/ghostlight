@@ -278,6 +278,11 @@ impl RejectedField {
         }
     }
 
+    /// The text renderer receives only the same credential-filtered fields as the facts.
+    pub(super) fn digest_fields(&self) -> (&str, &FieldProblem) {
+        (&self.target, &self.problem)
+    }
+
     /// The fact that describes this field: its position, its handle, the problem word and what
     /// would succeed. It never holds the given value.
     #[must_use]

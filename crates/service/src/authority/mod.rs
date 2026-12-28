@@ -365,6 +365,26 @@ pub struct Decision {
     attribution: Option<PolicyAttribution>,
 }
 
+/// Whether an input command is classifying controls, editing ordinary fields or
+/// entering credentials. A caller's acknowledgement alone never grants authority.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum InputSubject {
+    #[default]
+    Ordinary,
+    Describe,
+    Credential,
+}
+
+impl InputSubject {
+    pub(crate) fn classify(sensitive: bool, acknowledged: bool) -> Option<Self> {
+        match (sensitive, acknowledged) {
+            (false, _) => Some(Self::Ordinary),
+            (true, true) => Some(Self::Credential),
+            (true, false) => None,
+        }
+    }
+}
+
 impl Decision {
     const fn allow() -> Self {
         Self {
@@ -2293,6 +2313,14 @@ impl GovernanceFacade {
         self.own_origin.set(port);
     }
 
+    /// Human lending cannot expose the service window or bypass the runtime stop.
+    pub(crate) fn can_lend(&self, url: &str) -> bool {
+        self.runtime_state() == RuntimeControlState::Active
+            && Url::parse(url).is_ok_and(|parsed| {
+                matches!(parsed.scheme(), "http" | "https") && !self.own_origin.covers(&parsed)
+            })
+    }
+
     /// The published authority: an immutable snapshot that no call can change.
     ///
     /// This clones an `Arc` and reads no file and no network. A hand edit to a policy file shows
@@ -2431,6 +2459,8 @@ impl GovernanceFacade {
                 "host must be a valid exact hostname".into(),
             ));
         };
+        // The original prompt may have waited through a human policy edit.
+        self.refresh_local_now();
         if !self.can_persist_host_grant(&normalized_host, grant_caps) {
             return Err(AuthoringError::NotOwned);
         }
@@ -2452,6 +2482,11 @@ impl GovernanceFacade {
                     baseline_ask = baseline_ask.union(single);
                 }
             }
+        }
+        if !grant_caps.is_subset_of(baseline_ask) {
+            return Err(AuthoringError::Invalid(
+                "The policy changed. Review the action under the current rules.".into(),
+            ));
         }
         let next_allowed = baseline_allowed.union(grant_caps);
         let next_ask = baseline_ask.difference(next_allowed);

@@ -154,6 +154,7 @@ fn an_audit_failure_keeps_the_outcome_and_require_audit_refuses_later_work() {
     let snapshot = publication.snapshot();
     let cancellation = CancellationToken::default();
     let context = InvocationContext {
+        input: crate::authority::InputSubject::Ordinary,
         settlement_pending: &std::sync::atomic::AtomicBool::new(false),
         settlement_requested: false,
         provenance: &crate::provenance::ConnectionEvidence::claimed("test", IntakeChannel::Mcp),

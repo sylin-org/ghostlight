@@ -67,11 +67,18 @@ impl ApplicationExecutor {
                 Ok(described) => described,
                 Err(terminal) => return *terminal,
             };
-        if targets[0].credential_class && !value.user_authorized_credentials {
-            let control =
-                Self::credential_control(context, &targets[0], Some(target.handle.as_str()));
-            return self.credential_guidance(context, decision, &selected, control);
-        }
+        let (edit, decision) = match self.admit_input(
+            context,
+            &selected,
+            &targets,
+            value.user_authorized_credentials,
+            |_| Some(target.handle.as_str()),
+            Some(std::slice::from_ref(&target.locator)),
+        ) {
+            Ok(admitted) => admitted,
+            Err(terminal) => return *terminal,
+        };
+        let context = &edit;
         self.indicate_target(context, selected.physical_id, &target.locator, None);
         match self.dispatch(
             context,
@@ -80,7 +87,7 @@ impl ApplicationExecutor {
                 locator: target.locator,
                 text: value.text.clone(),
                 clear_first: value.clear_first,
-                allow_credentials: value.user_authorized_credentials,
+                allow_credentials: edit.input == crate::authority::InputSubject::Credential,
             }),
         ) {
             Ok(BrowserOutcome::Typed {
@@ -114,7 +121,10 @@ impl ApplicationExecutor {
                     &tab,
                     &committed_urls,
                     outcome,
-                    facts,
+                    super::ActionFacts {
+                        facts,
+                        handle: Some(super::Handle::Target(target.handle.as_str().to_owned())),
+                    },
                     value.expect.as_ref(),
                 )
             }
@@ -140,7 +150,7 @@ impl ApplicationExecutor {
                 // typing receipt's subject. The typed outcome itself carries no subject, so without
                 // this fallback a fully successful focused typing panicked after the effect landed
                 // (the work done, the operation never settled).
-                let focused = match self.dispatch(
+                let targets = match self.dispatch(
                     context,
                     BrowserCommand::DescribeFocused {
                         tab_id: selected.physical_id,
@@ -148,17 +158,7 @@ impl ApplicationExecutor {
                 ) {
                     Ok(BrowserOutcome::TargetsDescribed {
                         tab_id, targets, ..
-                    }) if tab_id == selected.physical_id && targets.len() == 1 => {
-                        if targets[0].credential_class && !value.user_authorized_credentials {
-                            let control = Self::credential_control(context, &targets[0], None);
-                            return self.credential_guidance(context, decision, selected, control);
-                        }
-                        Some(PhysicalActionSubject {
-                            role: targets[0].role.clone(),
-                            name: targets[0].name.clone(),
-                            rebound: false,
-                        })
-                    }
+                    }) if tab_id == selected.physical_id && targets.len() == 1 => targets,
                     Ok(_) => {
                         return self.protocol_failure(context, decision, Some(selected.physical_id))
                     }
@@ -171,13 +171,33 @@ impl ApplicationExecutor {
                         )
                     }
                 };
+                let (edit, decision) = match self.admit_input(
+                    context,
+                    selected,
+                    &targets,
+                    value.user_authorized_credentials,
+                    |_| None,
+                    None,
+                ) {
+                    Ok(admitted) => admitted,
+                    Err(terminal) => return *terminal,
+                };
+                let context = &edit;
+                let focused = Some(PhysicalActionSubject {
+                    role: targets[0].role.clone(),
+                    name: targets[0].name.clone(),
+                    rebound: false,
+                });
                 match self.dispatch(
                     context,
                     BrowserCommand::TypeFocused(PhysicalTypeFocused {
                         tab_id: selected.physical_id,
+                        credential_locator: targets[0]
+                            .credential_class
+                            .then(|| targets[0].locator.clone()),
                         text: value.text.clone(),
                         clear_first: value.clear_first,
-                        allow_credentials: value.user_authorized_credentials,
+                        allow_credentials: edit.input == crate::authority::InputSubject::Credential,
                     }),
                 ) {
                     Ok(BrowserOutcome::Typed {

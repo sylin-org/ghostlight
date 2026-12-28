@@ -66,6 +66,7 @@ impl ApplicationExecutor {
                 json!({}),
             );
         }
+        let handle = location.handle();
         let (command, facts, clicked) = match location {
             ResolvedLocation::Target { tab, target } => {
                 let clicked = Clicked::Target(target.role);
@@ -142,7 +143,10 @@ impl ApplicationExecutor {
                     &tab,
                     &committed_urls,
                     outcome,
-                    facts,
+                    super::ActionFacts {
+                        facts,
+                        handle: Some(handle),
+                    },
                     value.expect.as_ref(),
                 );
                 if terminal.result.status == Status::Succeeded
@@ -153,6 +157,9 @@ impl ApplicationExecutor {
                         if let Some(arrival) =
                             self.collect_arrival_digest(context, lease, &landed, &landed.url)
                         {
+                            terminal = terminal.with_digest(
+                                crate::language::controls_text::arrival(Some(&arrival)),
+                            );
                             terminal.result.facts["digest"] = json!(arrival);
                         }
                     }

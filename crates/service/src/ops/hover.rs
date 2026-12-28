@@ -55,6 +55,7 @@ impl ApplicationExecutor {
                 json!({}),
             );
         }
+        let handle = location.handle();
         let hovered_role = match &location {
             ResolvedLocation::Target { target, .. } => Some(target.role),
             ResolvedLocation::Point { .. } => None,
@@ -108,6 +109,7 @@ impl ApplicationExecutor {
                     },
                     facts,
                 )
+                .with_handle(Some(handle))
             }
             Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
             Err(error) => {

@@ -37,6 +37,7 @@ export interface WrongToolRoutesVocab {
 export interface FillFieldSpec {
   locator: string;
   value: unknown;
+  credential_class?: boolean;
 }
 
 export interface PrepareFillSpec {
@@ -102,6 +103,7 @@ interface FillStandingEntry {
 }
 
 export interface FormsApi {
+  inputSubject(field: Pick<FillFieldSpec, "locator" | "credential_class">, ctx?: WorldCallContext): Element;
   clearText(element: Element, allowCredentials?: boolean): { cleared: boolean; subject: ActionSubject };
   prepareBrowserText(element: Element, allowCredentials: boolean | undefined, ctx: WorldCallContext): { subject: ActionSubject };
   verifyBrowserTextFocus(element: Element | null, allowCredentials?: boolean): { focused: boolean };
@@ -666,6 +668,15 @@ export function createForms({ semantics, identity, FIELD_PROBLEMS, WRONG_TOOL_RO
     return choice;
   }
 
+  // An ordinary field in a mixed fill cannot borrow a sibling's credential assent.
+  function inputSubject(field: Pick<FillFieldSpec, "locator" | "credential_class">, ctx?: WorldCallContext): Element {
+    const element = identity.resolve(field.locator, ctx);
+    if (field.credential_class !== undefined && field.credential_class !== semantics.credentialClass(element)) {
+      throw new AssetError(ERROR_CODES.staleLocator, "the approved field changed", { stale: "removed" });
+    }
+    return element;
+  }
+
   // This is a read-only plan. Every known invalid field and submit target must be found
   // before an earlier field can be edited, including when the worker is preparing several frames.
   // Every field whose value cannot be taken is reported together, with what would be accepted.
@@ -673,7 +684,7 @@ export function createForms({ semantics, identity, FIELD_PROBLEMS, WRONG_TOOL_RO
     spec: PrepareFillSpec,
     ctx?: WorldCallContext
   ): { elements: Element[]; submitElement: Element | null; fieldKinds: Array<"browser_text" | "local"> } {
-    const elements = spec.fields.map((field) => identity.resolve(field.locator, ctx));
+    const elements = spec.fields.map((field) => inputSubject(field, ctx));
     const problems: FieldProblemRecord[] = [];
     elements.forEach((element, index) => {
       const { problem } = checkFillElement(element, spec.fields[index].value, spec.allow_credentials, true);
@@ -755,7 +766,7 @@ export function createForms({ semantics, identity, FIELD_PROBLEMS, WRONG_TOOL_RO
   // (text only, never a credential-class control), or changed by the page.
   function fillStanding(fields: FillFieldSpec[], allowCredentials = false): FillStandingEntry[] {
     return fields.map((field, index) => {
-      const element = identity.resolve(field.locator);
+      const element = inputSubject(field);
       const { choice, problem } = checkFillElement(element, field.value, allowCredentials);
       if (problem) return { index, element, state: "changed", reacted: true };
       if (choice) return { index, element, choice, state: choice.holds() ? "held" : "changed" };
@@ -954,6 +965,7 @@ export function createForms({ semantics, identity, FIELD_PROBLEMS, WRONG_TOOL_RO
     prepareBrowserText,
     verifyBrowserTextFocus,
     typeText,
+    inputSubject,
     validateFillElement,
     prepareFill,
     prepareStableFill,

@@ -1311,10 +1311,12 @@ test("focused password verification and clear honor only the current allowance",
   const harness = contentHarness();
   harness.input.hidden = false; harness.input.type = "password"; harness.input.value = "existing";
   harness.input.focus();
+  const locator = (await harness.send({ kind: "describe_focused" })).value.targets[0].locator;
   for (const kind of ["verify_focused_text", "clear_focused"]) {
     assert.equal(await harness.codeOf({ kind }), "credential_authorization_required");
+    assert.equal(await harness.codeOf({ kind, locator: locator + "_other", allow_credentials: true }), "focus_lost");
     assert.equal(harness.input.value, "existing");
-    assert.equal(await harness.codeOf({ kind, allow_credentials: true }), null, kind);
+    assert.equal(await harness.codeOf({ kind, locator, allow_credentials: true }), null, kind);
   }
   assert.equal(harness.input.value, "");
   harness.document.hasFocus = () => false;
@@ -1365,6 +1367,9 @@ test("credential allowance survives every staged fill check and does not weaken 
   ];
   for (const message of messages) {
     assert.equal(await harness.codeOf(message), "credential_authorization_required", message.kind);
+    field.credential_class = false;
+    assert.equal(await harness.codeOf({ ...message, allow_credentials: true }), "stale_locator", message.kind);
+    field.credential_class = true;
     assert.equal(await harness.codeOf({ ...message, allow_credentials: true }), null, message.kind);
     assert.equal(harness.input.value, "existing");
   }
@@ -3124,18 +3129,8 @@ test("a pre-effect refusal in a multi-field fill leaves the earlier fields alone
 
 // ---- the vocabulary ---------------------------------------------------------------------------------
 
-test("the dispatched kinds equal the vocabulary's world kinds exactly", () => {
-  const source = bundle.read(path.join("src", "content.ts"));
-  const open = "const HANDLERS = Object.freeze({";
-  const start = source.indexOf(open);
-  assert.notEqual(start, -1, "content.js defines HANDLERS");
-  const end = source.indexOf("\n  });", start + open.length);
-  assert.notEqual(end, -1, "HANDLERS closes cleanly");
-  const table = source.slice(start + open.length, end);
-  const dispatched = [...table.matchAll(/^    (?:async )?([a-z_]+)\(/gm)].map((match) => match[1]);
-  assert.equal(new Set(dispatched).size, dispatched.length, "no kind is dispatched twice");
-  assert.deepEqual([...dispatched].sort(), [...vocabulary.world_message_kinds].sort());
-});
+// Strict TypeScript checks the complete handler table against the generated WorldKind.
+// The golden messages below exercise every handler through the runtime.
 
 // The locator the golden fixtures carry is minted for a page that no longer exists; a message
 // that kept it would stop at stale_locator before any other field was read. Each page below mints

@@ -264,7 +264,7 @@ test("the hello is the first frame and matches the golden hello", async () => {
     assert.equal(worker.port.posted.length, 1);
     const hello = worker.port.posted[0];
     const fixture = golden("frames/hello");
-    assert.deepEqual(hello, { ...fixture, browser_id: hello.browser_id, life: hello.life });
+    assert.deepEqual(hello, { ...fixture, browser_id: hello.browser_id, life: hello.life, popup_protocol: 1 });
     assert.match(hello.browser_id, /^browser_[0-9a-f]{32}$/);
   } finally { worker.dispose(); }
 });
@@ -1189,10 +1189,111 @@ test("connection diagnostics are for the popup only", async () => {
   } finally { worker.dispose(); }
 });
 
-test("popup_context, approval_decision, and share_tab sync over protocol 4 events and clear on disconnect", async () => {
+async function replyPopup(worker, result, frame = worker.port.posted.at(-1)) {
+  assert.equal(frame.kind, "popup_request");
+  await worker.deliver({ kind: "popup_result", correlation: frame.correlation, result });
+}
+
+test("old or unrecognized service leaves confirmed actions unavailable and ordinary controls working", async () => {
+  for (const popup_protocol of [undefined, 2, "1"]) {
+    const worker = await boot();
+    try {
+      await worker.accept({ popup_protocol });
+      assert.match((await worker.ask({ kind: "share_tab" })).error, /Update Ghostlight/);
+      assert.match((await worker.ask({ kind: "approval_decision" })).error, /Update Ghostlight/);
+      assert.equal(worker.port.posted.some((f) => f.kind === "popup_request"), false);
+      await worker.deliver({ kind: "heartbeat", sequence: 14 });
+      assert.equal(worker.port.posted.at(-1).sequence, 14);
+    } finally { worker.dispose(); }
+  }
+});
+
+test("only a confirmed handoff marks custody, a late refusal cannot move a new group", async () => {
+  for (const outcome of ["accepted", "buffered", "rejected", "moved", "closed", "post", "placement", "lost"]) {
+    const worker = await boot();
+    try {
+      await worker.accept({ popup_protocol: 1 });
+      const before = controlledStore(worker);
+      const disabled = await worker.ask({ kind: "share_tab" }, { id: EXTENSION_ID, url: ACCOUNT.url });
+      assert.equal(disabled.ok, false);
+      const answer = worker.ask({ kind: "share_tab" });
+      await flush();
+      const offer = worker.port.posted.at(-1);
+      assert.equal(offer.request.action, "offer");
+      assert.equal(offer.request.tab.tab_id, TAB);
+      assert.deepEqual(await worker.chrome.tabGroups.query({}), []);
+      const waiting = outcome === "buffered";
+      if (outcome === "placement") worker.chrome.tabGroups.update = async () => { throw new Error("placement failed"); };
+      if (outcome === "post") worker.port.postMessage = () => { throw new Error("gone"); };
+      await replyPopup(worker, { status: "reserved", workspace: waiting ? null : "ws", group_title: waiting ? null : "Agent" });
+      if (outcome === "placement" || outcome === "post") {
+        assert.equal((await answer).ok, false);
+        assert.deepEqual(await worker.chrome.tabGroups.query({}), []);
+        assert.deepEqual(controlledStore(worker), before);
+        continue;
+      }
+      const placed = worker.port.posted.at(-1);
+      assert.equal(placed.request.action, "placed");
+      assert.equal(placed.request.offer, offer.correlation);
+      assert.deepEqual(controlledStore(worker), before);
+      if (outcome === "closed") {
+        await worker.chrome.tabs.remove(TAB);
+        worker.chrome.tabs.onRemoved.emit(TAB);
+        await replyPopup(worker, { status: "accepted" }, placed);
+        assert.equal((await answer).ok, false);
+        assert.deepEqual(controlledStore(worker), before);
+        continue;
+      }
+      let moved;
+      if (outcome === "moved") moved = await worker.chrome.tabs.group({ tabIds: [TAB] });
+      if (outcome === "lost") {
+        worker.timers.fire(4000);
+        await flush();
+        assert.deepEqual(worker.port.posted.at(-1).request, { action: "check", offer: offer.correlation });
+        await replyPopup(worker, { status: "uncertain" });
+        assert.match((await answer).error, /could not confirm/);
+        await replyPopup(worker, { status: "accepted" }, placed);
+        assert.deepEqual(controlledStore(worker), before);
+        continue;
+      }
+      await replyPopup(worker, { status: moved ? "rejected" : outcome });
+      const result = await answer;
+      assert.equal(result.ok, waiting || outcome === "accepted", outcome);
+      const tab = await worker.chrome.tabs.get(TAB);
+      if (outcome === "accepted") {
+        assert.ok(worker.attached.has(TAB));
+        assert.notEqual(tab.groupId, -1);
+        await replyPopup(worker, { status: "rejected" }, placed);
+        assert.equal((await worker.chrome.tabs.get(TAB)).groupId, tab.groupId);
+      } else {
+        assert.deepEqual(controlledStore(worker), before);
+        assert.equal(tab.groupId, moved ?? -1);
+        if (waiting) assert.match(result.value.message, /Waiting/);
+      }
+    } finally { worker.dispose(); }
+  }
+});
+
+test("retired popup selection never groups a human tab, marks control or falls back", async () => {
   const worker = await boot();
   try {
-    await worker.accept();
+    await worker.accept({ popup_protocol: 1 });
+    const before = controlledStore(worker);
+    const groups = await worker.chrome.tabGroups.query({});
+    const result = await worker.ask({ kind: "share_tab", workspace: "gone" });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /session/i);
+    assert.deepEqual(await worker.chrome.tabGroups.query({}), groups);
+    assert.deepEqual(controlledStore(worker), before);
+    assert.equal(worker.events().some((event) => event.event === "tab_shared"), false);
+    assert.equal(worker.port.posted.some((frame) => frame.kind === "popup_request"), false);
+  } finally { worker.dispose(); }
+});
+
+test("popup decisions require a correlated outcome and clear on disconnect", async () => {
+  const worker = await boot();
+  try {
+    await worker.accept({ popup_protocol: 1 });
     const pending = {
       id: "approval_7",
       agent: "Claude Code",
@@ -1204,7 +1305,7 @@ test("popup_context, approval_decision, and share_tab sync over protocol 4 event
       can_always_allow: true
     };
     const sessions = [{ workspace: "workspace_1", agent: "Claude Code", group_title: "\ud83d\udc7b Claude Code" }];
-    await worker.deliver({ kind: "popup_context", approval: pending, sessions });
+    await worker.deliver({ kind: "popup_context", pending_approval: pending, sessions });
     const snap = (await worker.ask({ kind: "ui_snapshot" })).value;
     assert.deepEqual(snap.pending_approval, pending);
     assert.deepEqual(snap.sessions, sessions);
@@ -1213,15 +1314,36 @@ test("popup_context, approval_decision, and share_tab sync over protocol 4 event
     assert.equal(bad.ok, false);
     assert.match(bad.error, /Unknown approval choice/);
 
-    const sent = await worker.ask({ kind: "approval_decision", approval_id: "approval_7", choice: "always_allow" });
-    assert.deepEqual(sent, { ok: true, value: { queued: true } });
-    assert.deepEqual(worker.port.posted.at(-1), {
-      kind: "event",
-      event: { event: "approval_decided", approval_id: "approval_7", choice: "always_allow" }
-    });
+    const ask = { kind: "approval_decision", approval_id: "approval_7", choice: "always_allow" };
+    assert.equal((await worker.ask(ask, { id: EXTENSION_ID, url: worker.chrome.runtime.getURL("options.html") })).ok, false);
+    const lost = worker.ask(ask);
+    await flush();
+    assert.deepEqual(worker.port.posted.at(-1).request, { action: "decide", approval_id: "approval_7", choice: "always_allow" });
+    assert.deepEqual((await worker.ask({ kind: "ui_snapshot" })).value.pending_approval, pending);
+    assert.equal((await worker.ask(ask)).ok, false);
+    worker.timers.fire(4000);
+    assert.match((await lost).error, /could not confirm/);
+    assert.equal(worker.port.posted.filter((f) => f.kind === "popup_request").length, 1);
+    const failed = worker.ask(ask);
+    await flush();
+    await replyPopup(worker, { status: "save_failed" });
+    assert.match((await failed).error, /could not be saved/);
+    assert.deepEqual((await worker.ask({ kind: "ui_snapshot" })).value.pending_approval, pending);
+    const post = worker.port.postMessage;
+    worker.port.postMessage = () => { throw new Error("gone"); };
+    assert.match((await worker.ask(ask)).error, /could not send/);
+    worker.port.postMessage = post;
+    const saved = worker.ask(ask);
+    await flush();
+    const next = { ...pending, id: "approval_8" };
+    await worker.deliver({ kind: "popup_context", pending_approval: next, sessions });
+    await replyPopup(worker, { status: "saved_stopped" });
+    assert.match((await saved).value.message, /saved.*stopped/);
+    assert.deepEqual((await worker.ask({ kind: "ui_snapshot" })).value.pending_approval, next);
+    assert.equal((await worker.ask(ask)).ok, false);
+    await worker.deliver({ kind: "popup_context", pending_approval: null, approval: pending, sessions });
     assert.equal((await worker.ask({ kind: "ui_snapshot" })).value.pending_approval, null);
-
-    await worker.deliver({ kind: "pending_approval", approval: pending });
+    await worker.deliver({ kind: "popup_context", approval: pending, sessions });
     assert.deepEqual((await worker.ask({ kind: "ui_snapshot" })).value.pending_approval, pending);
     await worker.close("Native host has exited.");
     const cleared = (await worker.ask({ kind: "ui_snapshot" })).value;

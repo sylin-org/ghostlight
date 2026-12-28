@@ -6,6 +6,9 @@
 // Chrome's events to the modules in lib/. It makes no policy decision: whether a tab may be touched, what a
 // page message means and what an effect was are the service's business.
 import type {
+  ApprovalChoice,
+  PopupRequest,
+  PopupResult,
   Assets,
   Primitive,
   ProtocolEvent,
@@ -82,6 +85,7 @@ interface NativeMessageFrame {
   kind?: string;
   state?: string;
   pending_approval?: unknown;
+  result?: PopupResult;
   approval?: unknown;
   correlation?: string;
   primitive?: Primitive;
@@ -426,6 +430,7 @@ const world = globalThis.GhostlightWorld.create({
 // of a tab the person kept: it is observed until its next top-level commit and then forgotten.
 const controlledTabs = Object.freeze({
   async manage(tabId: number): Promise<void> {
+    waitingTabs.delete(tabId);
     const was = controlled.get(tabId);
     const attached = lifecycle.rootSession(tabId) !== null;
     controlled.set(tabId, CONTROL.MANAGED);
@@ -558,6 +563,9 @@ const link = globalThis.GhostlightLink.create({
 // What must not outlive the service it belonged to: work in flight, partial transfers, focus
 // emulation, recordings and diagnostics.
 async function settleServiceBoundaryState(): Promise<void> {
+  popupPort = null;
+  waitingTabs.clear();
+  for (const done of outstanding.values()) done({ status: "uncertain" });
   if (liveState.pending_approval !== null || liveState.sessions.length > 0) {
     setConnection({ pending_approval: null, sessions: [] });
   }
@@ -630,11 +638,16 @@ async function onNativeMessage(frame: NativeMessageFrame | null | undefined, por
       }
       return;
     }
+    case FRAME.POPUP_RESULT:
+      if (port === popupPort?.native && typeof frame.correlation === "string" && frame.result) {
+        outstanding.get(frame.correlation)?.(frame.result);
+      }
+      return;
     case FRAME.POPUP_CONTEXT:
       await negotiation;
       if (link.isCurrent(port)) {
         setConnection({
-          pending_approval: normalizePendingApproval("approval" in frame ? frame.approval : null),
+          pending_approval: normalizePendingApproval("pending_approval" in frame ? frame.pending_approval : frame.approval),
           sessions: normalizeSessions(frame.sessions)
         });
       }
@@ -686,6 +699,7 @@ async function negotiate(frame: NativeMessageFrame, port: NativePort): Promise<v
     await chrome.storage.session.set({ [SERVICE_EPOCH_KEY]: serviceEpoch }).catch(() => {});
     if (!link.isCurrent(port)) return;
   }
+  popupPort = life && frame.popup_protocol === 1 ? { native: port } : null;
   link.serviceBack();
   connectionLog.record(connectionEvents.HELLO_ACCEPTED, { service_version: frame.service_version });
   setConnection({
@@ -733,49 +747,126 @@ function requestShow(): void {
   sendEvent({ event: EVENT.SHOW_REQUESTED });
 }
 
-function sendApprovalDecision(approvalId: unknown, choice: unknown): void {
+const POPUP_TIMEOUT = 4000;
+const UNCERTAIN = "Ghostlight could not confirm the result. Check the workbench before trying again.";
+interface PopupConnection { native: NativePort }
+let popupPort: PopupConnection | null = null;
+const outstanding = new Map<string, (result: PopupResult) => void>();
+const waitingTabs = new Set<number>();
+const lending = new Set<number>();
+const deciding = new Set<string>();
+
+function popupConnection(): PopupConnection {
   if (!link.open() || !liveState.connected || !liveState.compatible) throw new Error(SERVICE_DISCONNECTED);
-  if (typeof approvalId !== "string" || approvalId === "") throw new Error("Missing approval identifier.");
-  if (typeof choice !== "string" || !APPROVAL_CHOICES.has(choice)) throw new Error("Unknown approval choice.");
-  sendEvent({
-    event: EVENT.APPROVAL_DECIDED,
-    approval_id: approvalId,
-    choice: choice as "allow_once" | "allow_session" | "always_allow" | "deny"
-  });
-  if (liveState.pending_approval?.id === approvalId) setConnection({ pending_approval: null });
+  if (!popupPort) throw new Error("Update Ghostlight and reconnect to confirm popup actions.");
+  return popupPort;
 }
 
-async function shareActiveTab(requestedWorkspace: unknown): Promise<{ tab_id: number }> {
-  if (!link.open() || !liveState.connected || !liveState.compatible) throw new Error(SERVICE_DISCONNECTED);
+function popupId(): string {
+  return "popup_" + crypto.randomUUID().replaceAll("-", "");
+}
+
+// Failure to send is distinct from loss after dispatch. A decision is never retried.
+function exchange(port: PopupConnection, request: PopupRequest, correlation = popupId()): Promise<PopupResult> {
+  if (port !== popupPort || !link.isCurrent(port.native)) throw new Error(SERVICE_DISCONNECTED);
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => done({ status: "uncertain" }), POPUP_TIMEOUT);
+    function done(result: PopupResult) {
+      clearTimeout(timer);
+      outstanding.delete(correlation);
+      resolve(result);
+    }
+    outstanding.set(correlation, done);
+    if (!send({ kind: FRAME.POPUP_REQUEST, correlation, request })) {
+      outstanding.delete(correlation);
+      clearTimeout(timer);
+      reject(new Error("Ghostlight could not send that request."));
+    }
+  });
+}
+
+async function sendApprovalDecision(approvalId: unknown, choice: unknown) {
+  const port = popupConnection();
+  if (typeof approvalId !== "string" || approvalId === "") throw new Error("Missing approval identifier.");
+  if (typeof choice !== "string" || !APPROVAL_CHOICES.has(choice)) throw new Error("Unknown approval choice.");
+  if (liveState.pending_approval?.id !== approvalId || deciding.has(approvalId)) throw new Error("This prompt is no longer available.");
+  deciding.add(approvalId);
+  try {
+    const result = await exchange(port, { action: "decide", approval_id: approvalId, choice: choice as ApprovalChoice });
+    if (port !== popupPort) throw new Error(UNCERTAIN);
+    switch (result.status) {
+      case "decided":
+      case "saved":
+      case "saved_stopped":
+        if (liveState.pending_approval?.id === approvalId) setConnection({ pending_approval: null });
+        return { message: result.status === "decided" ? "Decision recorded."
+          : result.status === "saved" ? "Permission saved." : "Permission saved. The action stopped." };
+      case "save_failed": throw new Error("Permission could not be saved. Check the workbench.");
+      case "rejected": throw new Error("The service declined this decision. Check the current prompt.");
+      default: throw new Error(UNCERTAIN);
+    }
+  } finally {
+    deciding.delete(approvalId);
+  }
+}
+
+async function shareActiveTab(requestedWorkspace: unknown) {
+  const port = popupConnection();
   if (liveState.control_state !== RUNTIME.ACTIVE) throw new Error("Resume Ghostlight before sharing a tab.");
-  const queried = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  const active = queried[0];
-  if (!active || typeof active.id !== "number") throw new Error("No active browser tab found.");
-  const rawUrl = typeof active.url === "string" && active.url !== "" ? active.url : (typeof active.pendingUrl === "string" ? active.pendingUrl : "");
-  if (!parseHttpHost(rawUrl)) throw new Error("Only http and https pages can be handed to Ghostlight.");
-  const workspaceArg = typeof requestedWorkspace === "string" && requestedWorkspace !== "" ? requestedWorkspace : null;
-  let session: PopupSessionEntry | null = null;
-  if (workspaceArg) {
-    session = liveState.sessions.find((entry) => entry.workspace === workspaceArg) ?? null;
-  } else if (liveState.sessions.length === 1) {
-    session = liveState.sessions[0] ?? null;
-  } else if (liveState.sessions.length > 1) {
+  const session = requestedWorkspace === undefined
+    ? liveState.sessions[0] : liveState.sessions.find((entry) => entry.workspace === requestedWorkspace);
+  if (requestedWorkspace !== undefined && !session) throw new Error("This session is no longer available.");
+  if (requestedWorkspace === undefined && liveState.sessions.length > 1) {
     throw new Error("Choose which Ghostlight session should receive this tab.");
   }
-  const groupKey = session?.workspace ?? "shared_default";
-  const groupTitle = session?.group_title ?? "\ud83d\udc7b Ghostlight";
-  const fact = await tabs.shareTab(active.id, groupKey, groupTitle);
-  const targetWorkspace = session?.workspace ?? workspaceArg ?? undefined;
-  sendEvent({
-    event: EVENT.TAB_SHARED,
-    tab_id: fact.tab_id,
-    url: fact.url,
-    title: fact.title,
-    readiness: fact.readiness,
-    ...(targetWorkspace ? { workspace: targetWorkspace } : {})
-  });
-  publishUiState();
-  return { tab_id: fact.tab_id };
+  const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!active || typeof active.id !== "number") throw new Error("No active browser tab found.");
+  if (!parseHttpHost(active.url) || active.pendingUrl) throw new Error("Only settled http and https pages can be shared.");
+  const tabId = active.id;
+  if (lending.has(tabId)) throw new Error("This tab is already being shared.");
+  lending.add(tabId);
+  const offer = popupId();
+  try {
+    const workspace = session?.workspace ?? null;
+    const reservation = await exchange(port, { action: "offer", tab: globalThis.GhostlightTabs.tabFact(active), workspace }, offer);
+    if (port !== popupPort || reservation.status === "uncertain") throw new Error(UNCERTAIN);
+    if (reservation.status !== "reserved" || (workspace !== null && reservation.workspace !== workspace)) {
+      throw new Error("Ghostlight declined this handoff. Check the tab and session.");
+    }
+    const placement = await tabs.shareTab(active, reservation.workspace, reservation.group_title).catch((error: unknown) => {
+      if (port === popupPort) void exchange(port, { action: "abort", offer }).catch(recordError);
+      throw error;
+    });
+    let result: PopupResult;
+    try {
+      result = await exchange(port, { action: "placed", offer, tab: placement.fact });
+    } catch (error) {
+      await placement.undo();
+      throw error;
+    }
+    if (result.status === "uncertain" && port === popupPort) {
+      result = await exchange(port, { action: "check", offer }).catch(() => ({ status: "uncertain" as const }));
+    }
+    if (port !== popupPort) throw new Error(UNCERTAIN);
+    if (result.status === "rejected") {
+      await placement.undo();
+      throw new Error("The tab or session changed. Ghostlight declined this handoff.");
+    }
+    if (result.status === "buffered") {
+      await placement.current();
+      if (port !== popupPort) throw new Error(UNCERTAIN);
+      waitingTabs.add(tabId);
+      return { tab_id: tabId, message: "Waiting for a Ghostlight session to claim this tab." };
+    }
+    if (result.status !== "accepted") throw new Error(UNCERTAIN);
+    await placement.current();
+    if (port !== popupPort) throw new Error(UNCERTAIN);
+    await controlledTabs.manage(tabId);
+    publishUiState();
+    return { tab_id: tabId, message: "Tab shared." };
+  } finally {
+    lending.delete(tabId);
+  }
 }
 
 // A purely local, mechanical release: it never touches the native port. If the service is gone for
@@ -814,7 +905,8 @@ chrome.webNavigation.onCommitted.addListener((details: CommittedEventDetails) =>
   primitives.committed(details.tabId, details.url);
   input.cancelDragInterception(details.tabId);
   const state = controlled.get(details.tabId);
-  if (!state) return;
+  const waiting = waitingTabs.delete(details.tabId);
+  if (!state && !waiting && !lending.has(details.tabId)) return;
   sendEvent({ event: EVENT.DOCUMENT_COMMITTED, tab_id: details.tabId, url: shared.bounded(details.url, protocol.URL_CHARS) });
   if (state === CONTROL.RELEASED) {
     controlled.delete(details.tabId);
@@ -849,7 +941,9 @@ chrome.windows.onFocusChanged.addListener((windowId: number) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId: number) => {
-  sendControlledEvent({ event: EVENT.TAB_CLOSED, tab_id: tabId });
+  const closing = { event: EVENT.TAB_CLOSED, tab_id: tabId };
+  if (waitingTabs.delete(tabId) || lending.has(tabId)) sendEvent(closing);
+  else sendControlledEvent(closing);
   buffers.tabDetached(tabId);
   lifecycle.forget(tabId);
   world.dropTab(tabId);
@@ -905,6 +999,10 @@ chrome.debugger.onDetach.addListener((source: DebuggerSource) => {
 // ---- extension pages ----------------------------------------------------------------------------
 
 async function handleUiMessage(message: UiMessage | null | undefined, sender: MessageSender): Promise<unknown> {
+  if ((message?.kind === MESSAGE.APPROVAL_DECISION || message?.kind === MESSAGE.SHARE_TAB)
+      && (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL("popup.html"))) {
+    throw new Error("Use the Ghostlight popup for this action.");
+  }
   switch (message?.kind) {
     case MESSAGE.UI_SNAPSHOT:
       return await uiSnapshot();
@@ -921,8 +1019,7 @@ async function handleUiMessage(message: UiMessage | null | undefined, sender: Me
       requestRuntimeControl(message.intent);
       return { queued: true };
     case MESSAGE.APPROVAL_DECISION:
-      sendApprovalDecision(message.approval_id, message.choice);
-      return { queued: true };
+      return await sendApprovalDecision(message.approval_id, message.choice);
     case MESSAGE.SHARE_TAB:
       return await shareActiveTab(message.workspace);
     case MESSAGE.SHOW_GHOSTLIGHT:

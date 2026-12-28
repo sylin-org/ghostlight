@@ -137,6 +137,11 @@ impl ApplicationExecutor {
                                 Some(selected.physical_id),
                             );
                         }
+                        // The last poll may have slept through the remaining budget.
+                        // Finish with the measured miss before asking the writer again.
+                        if Instant::now() >= budget_end {
+                            break;
+                        }
                         match self.dispatch(
                             context,
                             BrowserCommand::QuerySemantic(PhysicalSemantic {
@@ -171,13 +176,11 @@ impl ApplicationExecutor {
                                 )
                             }
                         }
-                        if Instant::now() >= budget_end || Instant::now() >= context.deadline {
+                        let left = budget_end.saturating_duration_since(Instant::now());
+                        if left.is_zero() {
                             break;
                         }
-                        std::thread::sleep(std::cmp::min(
-                            SELECTOR_POLL,
-                            context.deadline.saturating_duration_since(Instant::now()),
-                        ));
+                        std::thread::sleep(std::cmp::min(SELECTOR_POLL, left));
                     }
                     let elapsed_ms =
                         u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -320,6 +323,7 @@ impl ApplicationExecutor {
             decision,
             Some(selected.physical_id),
         )
+        .with_handle(measured.target.map(super::Handle::Target))
     }
 
     /// Best-effort visual preparation never changes a satisfied primary wait condition.

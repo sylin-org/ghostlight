@@ -581,6 +581,53 @@ pub enum Outcome {
     },
 }
 
+/// A compact copy for text-only clients. The structured value and flow references
+/// keep their separate operation budget. JSON quoting preserves string boundaries.
+pub(crate) fn script_digest(value: &serde_json::Value, truncated: bool) -> String {
+    const LIMIT: usize = 4096;
+    let encoded = value.to_string();
+    let mut chars = encoded.chars();
+    let excerpt: String = chars.by_ref().take(LIMIT).collect();
+    let suffix = if truncated || chars.next().is_some() {
+        " (truncated)"
+    } else {
+        ""
+    };
+    format!("Result{suffix}: {excerpt}")
+}
+
+/// Language for sequences that stopped before a normal completion.
+#[derive(Clone, Copy)]
+pub(crate) enum MemberKind {
+    Close,
+    Key,
+}
+
+impl MemberKind {
+    pub(crate) fn stopped(
+        self,
+        done: usize,
+        kept: usize,
+        total: usize,
+        uncertain: bool,
+        reason: &str,
+    ) -> String {
+        let progress = match self {
+            Self::Close => format!("Closed {done} of {total} tabs and kept {kept}."),
+            Self::Key => format!("Confirmed {done} of {total} keystrokes."),
+        };
+        let detail = if uncertain {
+            "The last attempt could not be confirmed."
+        } else {
+            reason
+        };
+        format!("{progress} {detail}")
+            .chars()
+            .take(SUMMARY_MAX_CHARS)
+            .collect()
+    }
+}
+
 impl Outcome {
     /// Render the bounded Ghostlight-authored account of what happened.
     #[must_use]

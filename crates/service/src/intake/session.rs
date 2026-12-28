@@ -61,6 +61,8 @@ pub struct ToolDefinition {
 /// Model content that travels beside a result's structured facts.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ServiceContent {
+    /// Bounded model text for clients whose text block omits the JSON envelope.
+    Digest(String),
     /// One bounded base64-encoded image.
     Image {
         /// Image media type.

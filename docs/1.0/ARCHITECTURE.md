@@ -1121,8 +1121,10 @@ fabricating input/change events or replacing the existing draft.
 
 Fill and typing decode `user_authorized_credentials`, false by default, in the orchestrator's
 language. It acknowledges an explicit user instruction for that request, not independently
-verified intent or a policy grant. The executor carries it through a closed physical command field
-to browser preflight and the immediate input check. Without it, credential detection returns
+verified intent or a policy grant. The executor checks the live subject and requires separate
+credential assent before setting the closed physical permission bit (ADR-0211 D1).
+Ordinary targets keep that bit clear even when the caller supplied the acknowledgement.
+The remaining request budget bounds approval. Without acknowledgement, credential detection returns
 guidance before input and creates no workspace state. Grouped fill checks every field before
 editing any. Values remain absent from audit, diagnostics, and presentation (ADR-0185).
 

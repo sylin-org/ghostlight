@@ -190,6 +190,27 @@ pub fn addressed_tab(command: &BrowserCommand) -> Option<u64> {
     }
 }
 
+/// Native effects with a known recipient cannot prove completion on a different tab.
+/// A successful but misaddressed receipt also cannot establish that no effect occurred.
+fn checked_tab_effect(
+    expected: Option<u64>,
+    outcome: BrowserOutcome,
+) -> Result<BrowserOutcome, BrowserError> {
+    let actual = match &outcome {
+        BrowserOutcome::TabFocused { tab_id, .. }
+        | BrowserOutcome::TabClosed { tab_id }
+        | BrowserOutcome::Zoomed { tab_id, .. } => *tab_id,
+        BrowserOutcome::TabOpened { tab, .. } | BrowserOutcome::Navigated { tab, .. } => tab.tab_id,
+        _ => return Ok(outcome),
+    };
+    if expected.is_some_and(|id| id != actual) {
+        return Err(BrowserError::EffectUnknown(
+            "tab effect receipt addressed a different tab".into(),
+        ));
+    }
+    Ok(outcome)
+}
+
 /// A synchronous physical primitive port used only by the orchestrator executor.
 pub trait BrowserPort: Send + Sync {
     /// Dispatch one primitive to one exact browser and await a decisive receipt, cancellation,
@@ -204,23 +225,27 @@ pub trait BrowserPort: Send + Sync {
         command: BrowserCommand,
         deadline: Instant,
         cancelled: &AtomicBool,
-    ) -> Result<BrowserOutcome, BrowserError>;
+    ) -> Result<BrowserOutcome, BrowserError> {
+        self.call_guarded(
+            browser,
+            command,
+            BrowserDispatch {
+                deadline,
+                cancelled,
+                admit: &|| Ok(()),
+                written: &AtomicBool::new(false),
+            },
+        )
+    }
 
-    /// Recheck live controls immediately before dispatch; real relays do this after writer wait.
-    /// The port sets `dispatch.written` when it starts writing the command to the browser.
-    ///
-    /// This default has no write boundary of its own to observe, so it counts the command as
-    /// written once runtime control admits it and it hands the command to [`Self::call`].
+    /// Recheck live controls at the write boundary after any wait. A transport must
+    /// indicate when it actually starts writing. Admission alone cannot establish that.
     fn call_guarded(
         &self,
         browser: &str,
         command: BrowserCommand,
         dispatch: BrowserDispatch<'_>,
-    ) -> Result<BrowserOutcome, BrowserError> {
-        (dispatch.admit)()?;
-        dispatch.written.store(true, Ordering::SeqCst);
-        self.call(browser, command, dispatch.deadline, dispatch.cancelled)
-    }
+    ) -> Result<BrowserOutcome, BrowserError>;
 
     /// Every connected browser, most recently attended first.
     fn browsers(&self) -> Vec<BrowserSummary>;
@@ -356,21 +381,17 @@ pub trait BrowserPort: Send + Sync {
     /// Publish authoritative content-free runtime state to every browser without awaiting a
     /// receipt.
     fn publish_control_state(&self, _state: RuntimeControlState) -> Result<(), BrowserError> {
-        Ok(())
+        Err(BrowserError::Unsupported {
+            primitive: "control_state".into(),
+        })
     }
 
     /// Publish live popup context (pending step-up approval and active sessions) to every
     /// connected browser without awaiting a receipt (`ADR-0210`).
     fn publish_popup_context(&self, _context: &PopupContext) -> Result<(), BrowserError> {
-        Ok(())
-    }
-
-    /// Whether this browser port supports automatic post-navigation arrival digests (`ADR-0209`).
-    ///
-    /// Real browser ports return `true`; deterministic test fakes default to `false` unless
-    /// explicitly enabled so unscripted inspect dispatches do not consume queued test outcomes.
-    fn supports_arrival_digest(&self) -> bool {
-        true
+        Err(BrowserError::Unsupported {
+            primitive: "popup_context".into(),
+        })
     }
 }
 
@@ -432,6 +453,17 @@ pub fn choose_browser(
 
 /// Sink for asynchronous physical browser facts.
 pub trait BrowserEventSink: Send + Sync {
+    /// Resolve a negotiated popup interaction only on its requesting generation.
+    fn on_popup(
+        &self,
+        _browser: &str,
+        _generation: &str,
+        _correlation: &str,
+        _request: PopupAction,
+    ) -> PopupResult {
+        PopupResult::Rejected
+    }
+
     /// React to one adapter event without granting authority or fabricating completion.
     ///
     /// The browser that produced the event is always named. Physical tab ids are unique only
@@ -444,6 +476,7 @@ pub trait BrowserEventSink: Send + Sync {
 #[derive(Debug)]
 struct Connection {
     id: String,
+    popup: Arc<Mutex<protocol4::link::PopupDelivery>>,
     /// What each command carried over the connection uses: its writer, its awaited receipts and
     /// its recordings.
     line: Line,
@@ -1082,22 +1115,19 @@ impl RelayBrowserPort {
         lock(&self.control_state)
     }
 
-    /// Snapshot of the current popup context translated for protocol-4 wire frames.
-    pub(crate) fn wire_popup_context(
+    pub(crate) fn settle_popup_context(
         &self,
-    ) -> (Option<wire::PopupApproval>, Vec<wire::PopupSession>) {
-        let context = lock(&self.popup_context);
-        (
-            context
-                .pending_approval
-                .as_ref()
-                .map(wire::PopupApproval::from),
-            context
-                .sessions
-                .iter()
-                .map(wire::PopupSession::from)
-                .collect(),
-        )
+        registration: &Registration,
+    ) -> Result<(), BrowserError> {
+        let view = lock(&self.popup_context);
+        if let Some(conn) = lock(&self.adapters)
+            .connections
+            .get(&registration.tag.browser_id)
+            .filter(|conn| conn.id == registration.tag.connection_id)
+        {
+            conn.line.queue_popup(&conn.popup, &view)?;
+        }
+        Ok(())
     }
 
     /// Register one connection a protocol accepted, under the browser identity its hello named,
@@ -1119,6 +1149,7 @@ impl RelayBrowserPort {
         self.register(
             Connection {
                 id: tag.connection_id.clone(),
+                popup: Arc::default(),
                 line: admitted.line,
                 adapter_version: admitted.adapter_version,
                 browser_id: tag.browser_id.clone(),
@@ -1207,7 +1238,9 @@ impl RelayBrowserPort {
             }
             connection.line.clone()
         };
-        protocol4::run(command, &mut Link::new(line, dispatch))
+        let expected = addressed_tab(&command);
+        let outcome = protocol4::run(command, &mut Link::new(line, dispatch))?;
+        checked_tab_effect(expected, outcome)
     }
 
     /// Wait for one browser's connection to be registered and answering.
@@ -1228,25 +1261,6 @@ impl RelayBrowserPort {
 }
 
 impl BrowserPort for RelayBrowserPort {
-    fn call(
-        &self,
-        browser: &str,
-        command: BrowserCommand,
-        deadline: Instant,
-        cancelled: &AtomicBool,
-    ) -> Result<BrowserOutcome, BrowserError> {
-        self.call_inner(
-            browser,
-            command,
-            BrowserDispatch {
-                deadline,
-                cancelled,
-                admit: &|| Ok(()),
-                written: &AtomicBool::new(false),
-            },
-        )
-    }
-
     fn call_guarded(
         &self,
         browser: &str,
@@ -1352,29 +1366,12 @@ impl BrowserPort for RelayBrowserPort {
     }
 
     fn publish_popup_context(&self, context: &PopupContext) -> Result<(), BrowserError> {
-        *lock(&self.popup_context) = context.clone();
-        let pending = context
-            .pending_approval
-            .as_ref()
-            .map(wire::PopupApproval::from);
-        let sessions: Vec<_> = context
-            .sessions
-            .iter()
-            .map(wire::PopupSession::from)
-            .collect();
-        let lines: Vec<_> = lock(&self.adapters)
-            .connections
-            .values()
-            .map(|connection| connection.line.clone())
-            .collect();
+        let mut view = lock(&self.popup_context);
+        *view = context.clone();
         let mut published = Ok(());
-        let deadline = Instant::now() + CONTROL_DELIVERY_TIMEOUT;
-        for line in lines {
-            if line
-                .popup_context(pending.clone(), sessions.clone(), deadline)
-                .is_err()
-            {
-                published = Err(BrowserError::DisconnectedAfterDispatch);
+        for connection in lock(&self.adapters).connections.values() {
+            if let Err(error) = connection.line.queue_popup(&connection.popup, &view) {
+                published = Err(error);
             }
         }
         published
@@ -1423,6 +1420,18 @@ impl Registration {
         if let Some(sink) = &self.notifications.sink {
             sink.on_event(&self.tag.browser_id, event);
         }
+    }
+
+    pub(crate) fn popup(&self, correlation: &str, request: PopupAction) -> PopupResult {
+        let Some(sink) = &self.notifications.sink else {
+            return PopupResult::Rejected;
+        };
+        sink.on_popup(
+            &self.tag.browser_id,
+            &self.tag.connection_id,
+            correlation,
+            request,
+        )
     }
 
     /// The browser acknowledged the liveness probe `sequence`.

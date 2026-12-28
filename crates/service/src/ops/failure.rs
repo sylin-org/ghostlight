@@ -422,6 +422,7 @@ impl ApplicationExecutor {
             _ => None,
         };
         let offer = context.findings.take_offer();
+        let mut digest = String::new();
         // A held tab repeats the refusal of the page that held it, never a pause.
         let held = match &error {
             WorkspaceError::Held(hold) => Some(self.held_decision(context, hold)),
@@ -445,7 +446,7 @@ impl ApplicationExecutor {
                     facts[STALE_FACT] = Value::String(reason.word().into());
                 }
                 WorkspaceReason::AmbiguousTab => {
-                    facts[CANDIDATE_TABS_FACT] = self.candidate_tabs(context);
+                    (facts[CANDIDATE_TABS_FACT], digest) = self.candidate_tabs(context);
                 }
                 WorkspaceReason::HandleOnOtherTab(Some(tab)) => {
                     facts[HANDLE_TAB_FACT] = Value::String(tab.clone());
@@ -457,7 +458,8 @@ impl ApplicationExecutor {
             }
         }
         if let Some(offer) = offer {
-            facts[RECOVERY_CANDIDATES_FACT] = Value::Array(offer.candidates);
+            language::text_view::append_candidates(&mut digest, &offer.candidates);
+            facts[RECOVERY_CANDIDATES_FACT] = super::into_facts(offer.candidates);
             if let Refusal::WorkspaceUnusable {
                 reason:
                     WorkspaceReason::StaleTarget {
@@ -492,6 +494,7 @@ impl ApplicationExecutor {
             held.unwrap_or_else(Decision::permitted),
             acted_on,
         )
+        .with_digest(digest)
     }
 }
 

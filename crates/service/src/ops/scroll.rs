@@ -143,6 +143,7 @@ impl ApplicationExecutor {
                             },
                             facts,
                         )
+                        .with_handle(value.target.clone().map(super::Handle::Target))
                     }
                     Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
                     Err(error) => {
@@ -240,6 +241,7 @@ impl ApplicationExecutor {
                     },
                     facts,
                 )
+                .with_handle(Some(super::Handle::View(view.handle.as_str().to_owned())))
             }
             Ok(_) => self.protocol_failure(context, decision, Some(selected.physical_id)),
             Err(error) => {

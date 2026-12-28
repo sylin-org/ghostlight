@@ -10,10 +10,10 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import {
-  QUIT_LATCH, buildVersion, controlOp, createHome, delay, imagePath, openPolicy, quitReason, repository, samePath,
+  DIAGNOSTICS_DIRECTORY, QUIT_LATCH, buildVersion, controlOp, createHome, delay, imagePath, openPolicy, quitReason, repository, samePath,
   startReason, templateKind, until, vocabulary, within
 } from "./lib/home.mjs";
-import { COLD_REQUEST_MS, EXTENSION_ORIGIN, McpEdge, RelayMcp, SyntheticBrowser, World, structured } from "./lib/peers.mjs";
+import { COLD_REQUEST_MS, EXTENSION_ORIGIN, McpEdge, RelayMcp, SyntheticBrowser, World, structured, textOf } from "./lib/peers.mjs";
 
 // docs/1.0/catalog.json is written on Windows. The catalog advertises an upload example path in the
 // service's own platform form (EXAMPLE_UPLOAD_PATH in crates/orchestrator/src/language/catalog.rs),
@@ -133,6 +133,15 @@ async function mainFlow() {
     assert.equal(browser.requested("capture").length, 1);
     console.log("PASS a synthetic browser serves list_tabs, navigate, a call and a capture");
 
+    // Use only the text block, as a client that drops structuredContent would.
+    const sentinel = "process_only_value_8be943";
+    const expression = "document.title";
+    browser.evaluation = { expression, value: JSON.stringify({ answer: sentinel }) };
+    const text = textOf(await mcp.call("browser_execute", { tab: handle, script: expression }));
+    assert.ok(text.includes(sentinel), "the script answer reaches a text-only client");
+    assert.equal(browser.requested("evaluate_main").length, 1, "the script ran once");
+    console.log("PASS a text-only MCP client receives the script value");
+
     // The service is killed under a call in flight. The read carries the longest timeout_ms a call
     // allows, so the kill lands before the read's own deadline however slow the runner is.
     const probe = await RelayMcp.open(home);
@@ -246,6 +255,16 @@ async function mainFlow() {
     assert.equal(last.requested("call").length, 0, "nothing reads a tab the quit released");
     await until(() => last.heartbeats > 0, "the service sends a heartbeat", 40_000);
     const records = home.auditRecords();
+    assert.ok(records.some((record) => record.tool === "browser_execute"), "a script is in the audit");
+    assert.ok(!readFileSync(home.auditFile, "utf8").includes(sentinel), "the value stays out of audit");
+    const diagnostics = home.file(DIAGNOSTICS_DIRECTORY);
+    if (existsSync(diagnostics)) {
+      for (const file of readdirSync(diagnostics, { recursive: true, withFileTypes: true })) {
+        if (file.isFile()) {
+          assert.ok(!readFileSync(join(file.parentPath, file.name)).includes(sentinel), "the value stays out of diagnostics");
+        }
+      }
+    }
     assert.equal(records.some((record) => record.tool === "browser_read" && record.allowed === true), true, "a read is in the audit");
     assert.equal(records.some((record) => record.tool === "browser_navigate" && record.allowed === false), true, "the refusal is in the audit");
     console.log("PASS a heartbeat is answered and the audit holds the work");

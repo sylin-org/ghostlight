@@ -3,6 +3,7 @@ use std::path::Path;
 
 use crate::intake::session::{ServiceContent, ServiceRequest, ServiceResponse};
 use crate::language::audit_health::Storage;
+use crate::language::text;
 use crate::ops::result::{Effect, Status};
 use crate::ops::InvocationId;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -96,9 +97,9 @@ fn older_revisions_get_the_lean_json_in_the_text_block() {
         let lines = session.render(ServiceResponse::Result {
             id,
             text: "Captured the view.".into(),
-            result: json!({"status": "succeeded", "readiness": "not_applicable", "facts": {"view": "view_1"}}),
+            result: json!({"status": "succeeded", "readiness": "not_applicable", "facts": {"view": "view_1", "width": 400, "height": 300}}),
             is_error: false,
-            content: vec![ServiceContent::Image {
+            content: vec![ServiceContent::Digest(text::screenshot("view_1", 400, 300, None)), ServiceContent::Image {
                 mime_type: "image/jpeg".into(),
                 data: "base64-image".into(),
             }],
@@ -108,13 +109,16 @@ fn older_revisions_get_the_lean_json_in_the_text_block() {
         let lean = &result["structuredContent"];
         assert_eq!(
             lean,
-            &json!({"status": "succeeded", "facts": {"view": "view_1"}})
+            &json!({"status": "succeeded", "facts": {"view": "view_1", "width": 400, "height": 300}})
         );
         if revision < "2025-06-18" {
             let expected = format!("Captured the view.{TEXT_RESULT_LABEL}{lean}");
             assert_eq!(text, expected, "{revision}");
         } else {
-            assert_eq!(text, "Captured the view.\n\nView: view_1", "{revision}");
+            assert_eq!(
+                text, "Captured the view.\n\nView: view_1 (400x300)",
+                "{revision}"
+            );
         }
         assert_eq!(result["content"][1]["type"], "image");
     }
@@ -425,11 +429,31 @@ fn a_batch_is_answered_as_one_array_with_its_tool_results_in_it() {
 /// results gain no trailing digest.
 #[test]
 fn latest_revision_surfaces_facts_digest_in_text_content() {
+    use crate::authority::{
+        effective::{CapabilityLine, CapabilityState},
+        Capability,
+    };
+    use crate::chromium::DiagnosticEntry;
+    use crate::language::field_problem::{
+        FieldProblem, OfferedOption, RejectedControl, RejectedField,
+    };
+    use crate::language::outcome::TargetRole;
+    use crate::language::text_view::{append_candidates, field_problems, FlowStep, Handle};
+    use crate::ops::{
+        result::{Readiness, UnexecutedStatus},
+        BrowserChoiceFact, CandidateItem, ListedTabFact,
+    };
+
     let mut session = McpSession::new();
     session.accept(&initialize_line(json!(1), LATEST_REVISION));
     session.accept(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
 
-    let mut render = |req_id: i64, tool: &str, summary: &str, envelope: Value| -> (String, Value) {
+    let mut render = |req_id: i64,
+                      tool: &str,
+                      summary: &str,
+                      envelope: Value,
+                      digest: String|
+     -> (String, Value) {
         let call = json!({
             "jsonrpc": "2.0",
             "id": req_id,
@@ -443,7 +467,11 @@ fn latest_revision_surfaces_facts_digest_in_text_content() {
             text: summary.into(),
             result: envelope,
             is_error: false,
-            content: Vec::new(),
+            content: if digest.is_empty() {
+                Vec::new()
+            } else {
+                vec![ServiceContent::Digest(digest)]
+            },
         });
         let result = &lines[0]["result"];
         let text = result["content"][0]["text"].as_str().unwrap().to_owned();
@@ -452,6 +480,18 @@ fn latest_revision_surfaces_facts_digest_in_text_content() {
     };
 
     // 1. browser_tabs: tabs list + empty tabs with browsers fallback.
+    let tabs = [ListedTabFact::Readable {
+        tab: "tab_1".into(),
+        title: "Example".into(),
+        url: "https://example.com/".into(),
+        active: true,
+        readiness: Readiness::Complete,
+    }];
+    let browsers = [BrowserChoiceFact {
+        browser: "browser_1".into(),
+        name: "Chrome".into(),
+        attended: true,
+    }];
     let (text, structured) = render(
         2,
         "browser_tabs",
@@ -460,10 +500,11 @@ fn latest_revision_surfaces_facts_digest_in_text_content() {
             "status": "succeeded",
             "summary": "Listed 1 tab in this session.",
             "facts": {
-                "tabs": [{"tab": "tab_1", "title": "Example", "url": "https://example.com/"}],
-                "browsers": [{"browser": "browser_1", "name": "Chrome", "attended": true}]
+                "tabs": tabs,
+                "browsers": browsers
             }
         }),
+        text::tabs(&tabs, &browsers),
     );
     assert_eq!(
         text,
@@ -480,9 +521,10 @@ fn latest_revision_surfaces_facts_digest_in_text_content() {
             "summary": "Listed 0 tabs in this session.",
             "facts": {
                 "tabs": [],
-                "browsers": [{"browser": "browser_1", "name": "Chrome", "attended": true}]
+                "browsers": browsers
             }
         }),
+        text::tabs(&[], &browsers),
     );
     assert_eq!(
         text,
@@ -504,52 +546,95 @@ fn latest_revision_surfaces_facts_digest_in_text_content() {
                 "text": "Hello world"
             }
         }),
+        text::read("Hello world", Some(100), Some(500)),
     );
     assert_eq!(
         text,
         "Read 2 words on example.com.\n\n[chars 100..111 of 500]\nHello world"
     );
 
-    // 3. browser_inspect: items with handles, values, type, state, options, group.
+    let withheld = ListedTabFact::Withheld {
+        tab: "tab_2".into(),
+        host: Some("example.com".into()),
+        reason: "held",
+        active: false,
+        readiness: Readiness::Unknown,
+    };
+    assert_eq!(
+        text::tabs(&[withheld], &browsers),
+        "- [tab_2] (example.com)"
+    );
+    assert!(text::tabs(&[], &[]).is_empty());
+    assert!(text::read("", None, None).is_empty());
+    assert_eq!(text::read("", Some(10), None), "[chars 10..10]");
+    let large = "\u{1f4c4}".repeat(50_000);
+    assert_eq!(
+        text::read(&large, None, Some(50_001)),
+        format!("[chars 0..50000 of 50001]\n{large}")
+    );
+
+    // 3. Exercise the same typed controls used by inspect and find.
+    use crate::language::controls_text;
+    use crate::ops::{ControlItem, OutlineNode};
+    let items = [
+        ControlItem {
+            target: "target_k1".into(),
+            role: "textbox".into(),
+            name: "Email".into(),
+            value: Some(json!("")),
+            input_type: Some("email".into()),
+            state: vec!["required".into()],
+            group: Some("Account".into()),
+            ..ControlItem::default()
+        },
+        ControlItem {
+            target: "target_k2".into(),
+            role: "combobox".into(),
+            name: "Plan".into(),
+            value: Some(json!("Free")),
+            options: Some(vec![
+                OfferedOption::Text("Free".into()),
+                OfferedOption::Entry {
+                    text: "Pro".into(),
+                    value: None,
+                    disabled: true,
+                },
+            ]),
+            options_total: Some(3),
+            ..ControlItem::default()
+        },
+    ];
     let (text, _) = render(
         5,
         "browser_inspect",
         "Inspected 2 controls on example.com.",
-        json!({
-            "status": "succeeded",
-            "summary": "Inspected 2 controls on example.com.",
-            "facts": {
-                "tab": "tab_1",
-                "items": [
-                    {
-                        "target": "target_k1",
-                        "role": "textbox",
-                        "name": "Email",
-                        "value": "",
-                        "type": "email",
-                        "state": ["required"],
-                        "group": "Account"
-                    },
-                    {
-                        "target": "target_k2",
-                        "role": "combobox",
-                        "name": "Plan",
-                        "value": "Free",
-                        "options": ["Free", {"text": "Pro", "disabled": true}],
-                        "options_total": 3
-                    }
-                ]
-            }
-        }),
+        json!({"status":"succeeded", "facts":{"tab":"tab_1", "items":items}}),
+        controls_text::controls(&items),
     );
-    assert_eq!(
-        text,
-        "Inspected 2 controls on example.com.\n\n\
-         - [target_k1] textbox \"Email\" = \"\" (type: email, state: required, group: Account)\n\
-         - [target_k2] combobox \"Plan\" = \"Free\" (options: \"Free\", \"Pro\" [disabled], ... (3 total))"
-    );
+    assert_eq!(text, "Inspected 2 controls on example.com.\n\n- [target_k1] textbox \"Email\" = \"\" (type: email, state: required, group: Account)\n- [target_k2] combobox \"Plan\" = \"Free\" (options: \"Free\", \"Pro\" [disabled], ... (3 total))");
 
     // 4. policy_explain: capabilities + ceilings.
+    let line = |capability, state, detail: &str| CapabilityLine {
+        capability,
+        label: "",
+        covers: "",
+        state,
+        detail: detail.into(),
+        decided_by: vec![],
+    };
+    let capabilities = [
+        line(
+            Capability::Read,
+            CapabilityState::Available,
+            "Allowed everywhere.",
+        ),
+        line(
+            Capability::Write,
+            CapabilityState::SomeAllowed,
+            "Allowed on example.com.",
+        ),
+    ];
+    let ceilings = ["Never reads credential values.".to_owned()];
     let (text, _) = render(
         6,
         "policy_explain",
@@ -558,14 +643,12 @@ fn latest_revision_surfaces_facts_digest_in_text_content() {
             "status": "succeeded",
             "summary": "Explained policy: 2 capabilities across 1 layer.",
             "facts": {
-                "capabilities": [
-                    {"capability": "read", "state": "available", "detail": "Allowed everywhere."},
-                    {"capability": "write", "state": "some_allowed", "detail": "Allowed on example.com."}
-                ],
-                "ceilings": ["Never reads credential values."],
+                "capabilities": capabilities,
+                "ceilings": ceilings,
                 "layers": []
             }
         }),
+        text::policy(&capabilities, &ceilings),
     );
     assert_eq!(
         text,
@@ -576,24 +659,49 @@ fn latest_revision_surfaces_facts_digest_in_text_content() {
     );
 
     // 5. Additional shapes: tree (bounded to 120 lines), diagnose, flow, target, screenshot, refusals, empty digest.
-    let deep_children: Vec<Value> = (0..130)
-        .map(|i| json!({"kind": "control", "label": format!("Item {i}")}))
-        .collect();
+    use crate::chromium::TreeNodeKind;
+    let tree = OutlineNode {
+        kind: TreeNodeKind::Container,
+        label: "Root".into(),
+        children: (0..130)
+            .map(|i| OutlineNode {
+                kind: TreeNodeKind::Control,
+                label: format!("Item {i}"),
+                children: vec![],
+            })
+            .collect(),
+    };
     let (text, _) = render(
         7,
         "browser_inspect",
         "Inspected document.",
-        json!({
-            "status": "succeeded",
-            "summary": "Inspected document.",
-            "facts": {"tree": {"kind": "container", "label": "Root", "children": deep_children}}
-        }),
+        json!({"status":"succeeded","facts":{"tree":tree}}),
+        controls_text::outline(Some(&tree)),
     );
     let digest_lines: Vec<&str> = text.split("\n\n").nth(1).unwrap().lines().collect();
     assert_eq!(digest_lines.len(), 120);
     assert_eq!(digest_lines[0], "container \"Root\"");
     assert_eq!(digest_lines[1], "  control \"Item 0\"");
 
+    let entries = [
+        DiagnosticEntry::Console {
+            cursor: "c".into(),
+            timestamp_ms: 0,
+            level: "error".into(),
+            text: "Boom".into(),
+            url: "https://example.com/app.js".into(),
+        },
+        DiagnosticEntry::Network {
+            cursor: "n".into(),
+            timestamp_ms: 0,
+            method: "GET".into(),
+            url: "https://example.com/api".into(),
+            resource_type: "fetch".into(),
+            status: Some(500),
+            failure: None,
+            body_preview: None,
+        },
+    ];
     let (text, _) = render(
         8,
         "browser_diagnose",
@@ -602,12 +710,10 @@ fn latest_revision_surfaces_facts_digest_in_text_content() {
             "status": "succeeded",
             "summary": "Read 2 diagnostics.",
             "facts": {
-                "entries": [
-                    {"entry": "console", "level": "error", "text": "Boom", "url": "https://example.com/app.js"},
-                    {"entry": "network", "method": "GET", "url": "https://example.com/api", "status": 500}
-                ]
+                "entries": entries
             }
         }),
+        text::diagnostics(&entries),
     );
     assert_eq!(
         text,
@@ -626,17 +732,34 @@ fn latest_revision_surfaces_facts_digest_in_text_content() {
             "facts": {
                 "steps": [{
                     "id": "open",
-                    "tool": "browser_navigate",
                     "status": "succeeded",
                     "effect": "applied",
                     "result": {"summary": "Navigated to example.com."}
                 }]
             }
         }),
+        FlowStep::Completed(
+            Status::Succeeded,
+            Effect::Applied,
+            Some("Navigated to example.com."),
+        )
+        .render("open"),
     );
     assert_eq!(
         text,
-        "Ran 1 step.\n\n- [open] browser_navigate: succeeded (applied) -- Navigated to example.com."
+        "Ran 1 step.\n\n- [open] succeeded (applied) -- Navigated to example.com."
+    );
+    assert_eq!(
+        FlowStep::Completed(Status::Succeeded, Effect::None, None).render("oversized"),
+        "- [oversized] succeeded (none)"
+    );
+    assert_eq!(
+        FlowStep::Unexecuted(UnexecutedStatus::NotStarted, Some("bad\nreference")).render("err"),
+        "- [err] not_started (none) -- bad reference"
+    );
+    assert_eq!(
+        FlowStep::Unexecuted(UnexecutedStatus::NotRun, None).render("skip"),
+        "- [skip] not_run (none)"
     );
 
     let (text, _) = render(
@@ -648,8 +771,16 @@ fn latest_revision_surfaces_facts_digest_in_text_content() {
             "summary": "Condition satisfied.",
             "facts": {"target": "target_w1"}
         }),
+        Handle::Target("target_w1".into()).render("Condition satisfied."),
     );
     assert_eq!(text, "Condition satisfied.\n\nTarget: target_w1");
+    assert!(Handle::Target("target_w1".into())
+        .render("Matched target_w1.")
+        .is_empty());
+    assert_eq!(
+        Handle::View("view_1".into()).render("Scrolled."),
+        "View: view_1"
+    );
 
     let (text, _) = render(
         11,
@@ -660,12 +791,35 @@ fn latest_revision_surfaces_facts_digest_in_text_content() {
             "summary": "Captured viewport.",
             "facts": {"view": "view_2", "width": 1280, "height": 720, "image": "img_1"}
         }),
+        text::screenshot("view_2", 1280, 720, Some("img_1")),
     );
     assert_eq!(
         text,
         "Captured viewport.\n\nView: view_2 (1280x720), Image: img_1"
     );
 
+    let problem: FieldProblem = serde_json::from_value(json!({
+        "field":0, "problem":"option_missing", "options":["A","B"]
+    }))
+    .unwrap();
+    let control = RejectedControl {
+        target: "target_f1".into(),
+        role: TargetRole::Combobox,
+        name: "Plan".into(),
+        given: "hidden-value".into(),
+        credential: false,
+        follows_choice: false,
+    };
+    let fields = [RejectedField::new(problem.clone(), control.clone(), true)];
+    let candidates = [CandidateItem {
+        target: "target_c1".into(),
+        role: "button".into(),
+        name: Some("Save".into()),
+        context: None,
+        nth: None,
+    }];
+    let mut recovery = field_problems(&fields);
+    append_candidates(&mut recovery, &candidates);
     let (text, _) = render(
         12,
         "browser_fill_form",
@@ -674,16 +828,30 @@ fn latest_revision_surfaces_facts_digest_in_text_content() {
             "status": "failed",
             "summary": "Refused fill.",
             "facts": {
-                "problems": [{"target": "target_f1", "problem": "option_missing", "options": ["A", "B"]}],
-                "recovery_candidates": [{"target": "target_c1", "role": "button", "name": "Save"}]
+                "problems": [fields[0].fact()],
+                "recovery_candidates": candidates
             }
         }),
+        recovery,
     );
     assert_eq!(
         text,
         "Refused fill.\n\n\
          - [target_f1] option_missing (options: \"A\", \"B\")\n\
          - [target_c1] button \"Save\""
+    );
+
+    let credential = RejectedField::new(
+        problem,
+        RejectedControl {
+            credential: true,
+            ..control
+        },
+        true,
+    );
+    assert_eq!(
+        field_problems(&[credential]),
+        "- [target_f1] option_missing"
     );
 
     let (text, _) = render(
@@ -695,6 +863,7 @@ fn latest_revision_surfaces_facts_digest_in_text_content() {
             "summary": "Closed tab.",
             "facts": {"reason": "closed"}
         }),
+        String::new(),
     );
     assert_eq!(text, "Closed tab.");
 }

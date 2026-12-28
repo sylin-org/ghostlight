@@ -2101,8 +2101,8 @@ fn tab_with_everything(
 #[test]
 fn human_tab_lending_wakes_waiters_and_named_cli_scopes_isolate_attribution() {
     use crate::language::provenance::group_title;
+    use crate::ops::CancellationToken;
     use crate::provenance::{Attribution, ConnectionEvidence};
-    use std::sync::atomic::AtomicBool;
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
@@ -2148,11 +2148,45 @@ fn human_tab_lending_wakes_waiters_and_named_cli_scopes_isolate_attribution() {
         "non-http(s) tabs must never be adopted"
     );
 
+    use crate::chromium::PopupResult;
+    let tab = physical(15, "https://offered.example/");
+    let reserve = |browser: &str, target: &str| {
+        store.reserve_share(browser, "generation", "offer", &tab, Some(target))
+    };
+    assert_eq!(reserve(TEST_BROWSER, "retired"), PopupResult::Rejected);
+    assert_eq!(reserve("other", ws.as_str()), PopupResult::Rejected);
+    assert!(matches!(
+        reserve(TEST_BROWSER, ws.as_str()),
+        PopupResult::Reserved { .. }
+    ));
+    assert_eq!(
+        store.settle_share(TEST_BROWSER, "replaced", "offer", Some(tab.clone())),
+        PopupResult::Uncertain
+    );
+    assert_eq!(
+        store.settle_share("other", "generation", "offer", Some(tab.clone())),
+        PopupResult::Uncertain
+    );
+    assert_eq!(
+        store.settle_share(
+            TEST_BROWSER,
+            "generation",
+            "offer",
+            Some(physical(15, "https://moved.example/"))
+        ),
+        PopupResult::Rejected
+    );
+    assert_eq!(
+        store.settle_share(TEST_BROWSER, "generation", "offer", Some(tab)),
+        PopupResult::Rejected
+    );
+    assert_eq!(store.tabs(&ws).unwrap().len(), 1);
+
     let waiter_store = store.clone();
     let waiter_ws = ws.clone();
     let handle = std::thread::spawn(move || {
         let lease = waiter_store.acquire(&waiter_ws).unwrap();
-        let cancelled = AtomicBool::new(false);
+        let cancelled = CancellationToken::default();
         lease
             .await_shared_tab(Instant::now() + Duration::from_secs(5), &cancelled)
             .unwrap()
@@ -2185,6 +2219,26 @@ fn human_tab_lending_wakes_waiters_and_named_cli_scopes_isolate_attribution() {
         shared.handle,
         "omitted tab selects newly human-shared preferred_tab even beside an earlier tab"
     );
+    let earlier = lease
+        .tabs()
+        .unwrap()
+        .into_iter()
+        .find(|tab| tab.physical_id == 10)
+        .unwrap();
+    lease.confirm_focus(&shared).unwrap();
+    assert_eq!(lease.select_tab(None).unwrap().handle, shared.handle);
+    lease.confirm_focus(&earlier).unwrap();
+    assert!(matches!(
+        lease.select_tab(None),
+        Err(WorkspaceError::AmbiguousTab)
+    ));
+    store
+        .share_tab_from_browser(
+            TEST_BROWSER,
+            physical(12, "https://shared.example/app"),
+            Some(ws.as_str()),
+        )
+        .unwrap();
     lease
         .add_tab(TEST_BROWSER, &physical(13, "https://third.example"))
         .unwrap();
@@ -2192,6 +2246,112 @@ fn human_tab_lending_wakes_waiters_and_named_cli_scopes_isolate_attribution() {
         matches!(lease.select_tab(None), Err(WorkspaceError::AmbiguousTab)),
         "opening another tab restores normal multi-tab ambiguity"
     );
+    let cancelled = CancellationToken::default();
+    cancelled.cancel(crate::language::outcome::CancelCause::Client);
+    let live = CancellationToken::default();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    assert!(lease
+        .await_shared_tab(deadline, &cancelled)
+        .unwrap()
+        .is_none());
+    assert!(lease
+        .await_shared_tab(Instant::now(), &live)
+        .unwrap()
+        .is_none());
+    assert_eq!(
+        lease
+            .await_shared_tab(deadline, &live)
+            .unwrap()
+            .unwrap()
+            .physical_id,
+        12
+    );
+    let waiter = live.clone();
+    let parked = std::thread::spawn(move || lease.await_shared_tab(deadline, &waiter));
+    while !store.lock().workspaces[&ws].waiting_for_shared {
+        assert!(Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    live.cancel(crate::language::outcome::CancelCause::Client);
+    assert!(parked.join().unwrap().unwrap().is_none());
+    assert!(Instant::now() < deadline);
+    assert!(!store.lock().workspaces[&ws].waiting_for_shared);
+
+    let retire = WorkspaceStore::default();
+    let named = admit_test(&retire);
+    let moving = physical(16, "https://moving.example/");
+    assert!(matches!(
+        retire.reserve_share(TEST_BROWSER, "life", "offer", &moving, Some(named.as_str())),
+        PopupResult::Reserved { .. }
+    ));
+    retire.release(&named);
+    let next = admit_test(&retire);
+    assert_eq!(
+        retire.settle_share(TEST_BROWSER, "life", "offer", Some(moving.clone())),
+        PopupResult::Rejected
+    );
+    assert!(retire.tabs(&next).unwrap().is_empty());
+    assert!(matches!(
+        retire.reserve_share(TEST_BROWSER, "life", "next", &moving, Some(next.as_str())),
+        PopupResult::Reserved { .. }
+    ));
+    assert_eq!(
+        retire.settle_share(TEST_BROWSER, "life", "next", Some(moving)),
+        PopupResult::Accepted
+    );
+    assert_eq!(
+        retire.share_status(TEST_BROWSER, "life", "next"),
+        PopupResult::Accepted
+    );
+    retire.release(&next);
+    assert_eq!(
+        retire.share_status(TEST_BROWSER, "life", "next"),
+        PopupResult::Uncertain
+    );
+
+    let buffered = WorkspaceStore::default();
+    let waiting = physical(99, "https://waiting.example/");
+    let reserve = buffered.reserve_share(TEST_BROWSER, "first", "wait", &waiting, None);
+    assert_eq!(
+        reserve,
+        PopupResult::Reserved {
+            workspace: None,
+            group_title: None
+        }
+    );
+    for _ in 0..2 {
+        assert_eq!(
+            buffered.settle_share(TEST_BROWSER, "first", "wait", Some(waiting.clone())),
+            PopupResult::Buffered
+        );
+    }
+    assert_eq!(buffered.lock().shared_handoffs.len(), 1);
+    assert_eq!(
+        buffered.share_status(TEST_BROWSER, "first", "wait"),
+        PopupResult::Buffered
+    );
+    buffered.apply_browser_close(TEST_BROWSER, 99);
+    assert_eq!(
+        buffered.share_status(TEST_BROWSER, "first", "wait"),
+        PopupResult::Uncertain
+    );
+    assert!(buffered.lock().shared_handoffs.is_empty());
+    for id in 1..=9 {
+        buffered.share_tab_from_browser(TEST_BROWSER, physical(id, "https://example.org"), None);
+    }
+    buffered.apply_browser_close(TEST_BROWSER, 2);
+    let first = admit_test(&buffered);
+    let lease = buffered.acquire(&first).unwrap();
+    for id in [3, 4] {
+        let selected = lease
+            .await_shared_tab(deadline, &CancellationToken::default())
+            .unwrap()
+            .unwrap();
+        assert_eq!(selected.physical_id, id);
+    }
+    buffered.apply_browser_disconnect(TEST_BROWSER, Some("old-life"));
+    assert!(buffered.lock().shared_handoffs.is_empty());
+    assert!(buffered.tabs(&admit_test(&buffered)).unwrap().is_empty());
 }
 
 fn whole_document() -> SnapshotScope {

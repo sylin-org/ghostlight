@@ -200,7 +200,7 @@ pub(crate) fn rendered_result(
         text: envelope.model_text(),
         result: serde_json::to_value(envelope).expect("envelope serializes"),
         is_error: envelope.is_error(),
-        content: Vec::new(),
+        content: envelope.content.clone(),
     });
     let mut result = lines[0]["result"].clone();
     normalize(&mut result);

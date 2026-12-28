@@ -25,6 +25,7 @@ fn field(locator: &str, value: &str) -> PhysicalField {
     PhysicalField {
         locator: locator.into(),
         value: value.into(),
+        credential_class: None,
     }
 }
 

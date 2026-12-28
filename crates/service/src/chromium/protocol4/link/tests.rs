@@ -701,6 +701,26 @@ fn a_cancel_during_navigate_is_forwarded_and_the_receipt_decides_before_or_after
 /// runtime hold refuses.
 #[test]
 fn a_written_command_reached_the_browser_whatever_its_failure() {
+    let command = || BrowserCommand::CloseTab {
+        tab_id: 12,
+        released: false,
+    };
+    let (mismatched, _peer) = port(Box::new(|correlation, _| {
+        Reply::Now(FakeExtension::ok(correlation, json!({"tab_id": 13})))
+    }));
+    let scripted = crate::chromium::testing::FakeBrowser::default();
+    scripted.push(Ok(BrowserOutcome::TabClosed { tab_id: 13 }));
+    for transport in [&mismatched as &dyn BrowserPort, &scripted] {
+        assert!(matches!(
+            transport.call(
+                FOUR,
+                command(),
+                Instant::now() + PATIENCE,
+                &AtomicBool::new(false)
+            ),
+            Err(BrowserError::EffectUnknown(_))
+        ));
+    }
     let (port, fake) = port(Box::new(|correlation, primitive| match primitive {
         wire::Primitive::ListTabs(_) => Reply::Never,
         _ => Reply::Now(FakeExtension::failed(
@@ -763,6 +783,27 @@ fn a_written_command_reached_the_browser_whatever_its_failure() {
         "a held effect is never written"
     );
     assert_eq!(fake.wait(|seen| seen.requests.len() == 2).requests.len(), 2);
+
+    // Retire this generation during the last admission check under the writer lock.
+    let retired = lock(&port.adapters).connections[FOUR].line.clone();
+    let replace = || {
+        retired.end();
+        Ok(())
+    };
+    assert_eq!(
+        port.call_guarded(
+            FOUR,
+            navigate(),
+            BrowserDispatch {
+                deadline: Instant::now() + PATIENCE,
+                cancelled: &cancelled,
+                admit: &replace,
+                written: &held,
+            }
+        ),
+        Err(BrowserError::DisconnectedBeforeDispatch)
+    );
+    assert!(!held.load(Ordering::SeqCst));
 }
 
 fn signal(

@@ -155,21 +155,26 @@ impl ApplicationExecutor {
                 Ok(described) => described,
                 Err(terminal) => return *terminal,
             };
-        if !value.user_authorized_credentials {
-            if let Some(index) = described.iter().position(|target| target.credential_class) {
-                let control = Self::credential_control(
-                    context,
-                    &described[index],
-                    given.get(index).map(|(handle, _)| handle.as_str()),
-                );
-                return self.credential_guidance(context, decision, &selected, control);
-            }
-        }
+        let (edit, decision) = match self.admit_input(
+            context,
+            &selected,
+            &described,
+            value.user_authorized_credentials,
+            |index| given.get(index).map(|(handle, _)| handle.as_str()),
+            Some(&locators),
+        ) {
+            Ok(admitted) => admitted,
+            Err(terminal) => return *terminal,
+        };
+        let context = &edit;
         let fields = resolved
             .into_iter()
-            .map(|(target, value)| PhysicalField {
+            .zip(&described)
+            .map(|((target, value), observed)| PhysicalField {
                 locator: target.locator,
                 value,
+                credential_class: (edit.input == crate::authority::InputSubject::Credential)
+                    .then_some(observed.credential_class),
             })
             .collect();
         match self.dispatch(
@@ -177,7 +182,7 @@ impl ApplicationExecutor {
             BrowserCommand::Fill(PhysicalFill {
                 tab_id: selected.physical_id,
                 fields,
-                allow_credentials: value.user_authorized_credentials,
+                allow_credentials: edit.input == crate::authority::InputSubject::Credential,
                 submit_locator: submit.map(|target| target.locator),
                 timeout_ms: adapter_budget_ms(
                     value.timeout_ms,
@@ -265,6 +270,7 @@ impl ApplicationExecutor {
         let Some(rejected) = rejected_fields(context, problems, given, described) else {
             return self.protocol_failure(context, decision, Some(physical_id));
         };
+        let digest = crate::language::text_view::field_problems(&rejected);
         let facts = field_problem::rejected_facts(&rejected);
         self.failed(
             context,
@@ -276,6 +282,7 @@ impl ApplicationExecutor {
             },
             facts,
         )
+        .with_digest(digest)
     }
 
     /// The result of a fill the page partly undid: some fields hold their values and the named
@@ -298,6 +305,7 @@ impl ApplicationExecutor {
         let Some(reverted) = rejected_fields(context, problems, given, described) else {
             return self.protocol_failure(context, decision, Some(physical_id));
         };
+        let digest = crate::language::text_view::field_problems(&reverted);
         let facts = field_problem::reverted_facts(set, &reverted);
         Terminal::refused(
             context.invocation,
@@ -312,6 +320,7 @@ impl ApplicationExecutor {
             decision,
             Some(physical_id),
         )
+        .with_digest(digest)
     }
 }
 

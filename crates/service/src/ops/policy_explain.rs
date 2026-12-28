@@ -74,6 +74,7 @@ impl ApplicationExecutor {
                 settings: layer.settings,
             })
             .collect();
+        let digest = crate::language::text::policy(&authority.capabilities, &authority.ceilings);
         let facts = super::into_facts(PolicyExplainFacts {
             situation: authority.headline,
             organization: authority.organization.map(|org| OrganizationFact {
@@ -100,5 +101,6 @@ impl ApplicationExecutor {
             },
             facts,
         )
+        .with_digest(digest)
     }
 }

@@ -73,6 +73,7 @@ pub fn group_by_document(fields: &[PhysicalField]) -> Result<Vec<Group>, Browser
         let local = PhysicalField {
             locator: target.local,
             value: field.value.clone(),
+            credential_class: field.credential_class,
         };
         match groups.iter_mut().find(|group| group.doc == target.doc) {
             Some(group) => {

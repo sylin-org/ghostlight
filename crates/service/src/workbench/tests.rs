@@ -176,12 +176,11 @@ impl ControlledBrowser {
 }
 
 impl crate::chromium::BrowserPort for ControlledBrowser {
-    fn call(
+    fn call_guarded(
         &self,
         _: &str,
         _: crate::chromium::BrowserCommand,
-        _: std::time::Instant,
-        _: &std::sync::atomic::AtomicBool,
+        _: crate::chromium::BrowserDispatch<'_>,
     ) -> Result<crate::chromium::BrowserOutcome, crate::chromium::BrowserError> {
         panic!("a workbench control must not dispatch browser work");
     }
@@ -396,12 +395,11 @@ struct BusyBrowser {
 }
 
 impl crate::chromium::BrowserPort for BusyBrowser {
-    fn call(
+    fn call_guarded(
         &self,
         _: &str,
         _: crate::chromium::BrowserCommand,
-        _: std::time::Instant,
-        _: &std::sync::atomic::AtomicBool,
+        _: crate::chromium::BrowserDispatch<'_>,
     ) -> Result<crate::chromium::BrowserOutcome, crate::chromium::BrowserError> {
         panic!("a snapshot must not dispatch browser work");
     }
@@ -1501,12 +1499,11 @@ impl ComingAndGoing {
 }
 
 impl crate::chromium::BrowserPort for ComingAndGoing {
-    fn call(
+    fn call_guarded(
         &self,
         _: &str,
         _: crate::chromium::BrowserCommand,
-        _: std::time::Instant,
-        _: &std::sync::atomic::AtomicBool,
+        _: crate::chromium::BrowserDispatch<'_>,
     ) -> Result<crate::chromium::BrowserOutcome, crate::chromium::BrowserError> {
         panic!("setup must not dispatch browser work");
     }

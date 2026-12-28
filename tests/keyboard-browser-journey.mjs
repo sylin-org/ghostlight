@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { BrowserRig } from "./lib/browser.mjs";
-import { createHome } from "./lib/home.mjs";
+import { BrowserRig, PageSession } from "./lib/browser.mjs";
+import { createHome, until } from "./lib/home.mjs";
 import { policyRefreshed } from "./lib/policy-refresh.mjs";
 import { structured } from "./lib/peers.mjs";
 
@@ -144,12 +144,43 @@ try {
     assert.equal(result.effect, "none", name);
     assert.equal(JSON.stringify(lastResponse).includes(SECRET), false, `${name}: the refusal contains no input value`);
   };
+  // Only the isolated test home and this scratch profile participate. Keep the fixture focused
+  // while checking the extension's actual popup and clicking its one-use choice.
+  const allowFixtureOnce = async (start, name) => {
+    const prompt = await until(() => rig.bridge.received.slice(start)
+      .find((frame) => frame.kind === "popup_context" && frame.pending_approval)?.pending_approval,
+    `${name} credential prompt`);
+    assert.equal(prompt.host, FIXTURE_HOST);
+    assert.equal(prompt.is_credential, true);
+    assert.equal(prompt.can_always_allow, false);
+    assert.equal(JSON.stringify(prompt).includes(SECRET), false);
+    assert.equal(await page.evaluate("credential.value === 'existing' && inputs.length === 0"), true,
+      `${name} waits for the person before editing`);
+    const { targetId } = await rig.cdp.send("Target.createTarget", {
+      url: `chrome-extension://${rig.id}/popup.html`, background: true
+    });
+    try {
+      const { sessionId } = await rig.cdp.send("Target.attachToTarget", { targetId, flatten: true });
+      const popup = new PageSession(rig, targetId, sessionId);
+      await until(() => popup.evaluate(`document.getElementById("approval")?.hidden === false &&
+        document.getElementById("approval-summary")?.textContent === ${JSON.stringify(prompt.summary)}`),
+      `${name} fixture prompt appears in popup`);
+      assert.equal(await popup.evaluate('document.getElementById("approval-always-allow").hidden'), true);
+      await popup.evaluate('document.getElementById("approval-allow-once").click()');
+      await until(() => rig.bridge.received.slice(start)
+        .filter((frame) => frame.kind === "popup_context").at(-1)?.pending_approval == null,
+      `${name} prompt consumed`);
+    } finally {
+      await rig.cdp.send("Target.closeTarget", { targetId });
+    }
+  };
   for (const [name, invoke] of credentialCases) {
     await page.evaluate("credential.value = 'existing'; credential.focus(); window.inputs = []; true");
     refused(name, await invoke({}));
     assert.equal(await page.evaluate("credential.value === 'existing' && inputs.length === 0"), true,
       `${name} refusal preserves the existing field without input`);
-    const result = await invoke(authorized);
+    const start = rig.bridge.received.length;
+    const [result] = await Promise.all([invoke(authorized), allowFixtureOnce(start, name)]);
     assert.equal(result.status, "succeeded", `${name}: ${JSON.stringify(result)}`);
     responses.push(lastResponse);
     const observed = await page.evaluate(`({ retained: credential.value === ${JSON.stringify(SECRET)}, inputs: window.inputs, submits: window.submits })`);
@@ -164,7 +195,7 @@ try {
   }
   assert.equal(JSON.stringify(responses).includes(SECRET), false, "results contain no credential value");
   assert.equal(readFileSync(home.auditFile, "utf8").includes(SECRET), false, "the audit contains no credential value");
-  console.log(`PASS: ${credentialCases.length} credential input paths honor the per-request allowance, retain real password input and keep the value out of results and audit.`);
+  console.log(`PASS: ${credentialCases.length} credential input paths require acknowledgment and popup approval, retain password input and keep the value out of results and audit.`);
 
   // Denial feedback is passive: no controls, no pointer events and no focus taken, even when the
   // stylesheet is missing. The first denial mounts the presentation; its stylesheet is then removed

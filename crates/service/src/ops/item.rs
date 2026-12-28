@@ -16,7 +16,9 @@ use serde_json::{json, Map, Value};
 use crate::chromium::ObservedTarget;
 use crate::language::area::PageArea;
 
-use super::{bounded, into_facts};
+use crate::language::field_problem::OfferedOption;
+
+use super::bounded;
 
 /// The longest role the item carries.
 const ROLE_MAX: usize = 100;
@@ -57,6 +59,7 @@ const MULTIPLE_LIMIT: &str = "multiple";
 
 /// The bounded item the model sees for one observed control.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(test, derive(Default))]
 pub(crate) struct ControlItem {
     pub target: String,
     pub role: String,
@@ -78,7 +81,7 @@ pub(crate) struct ControlItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value_chars: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub options: Option<Value>,
+    pub options: Option<Vec<OfferedOption>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub options_total: Option<usize>,
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
@@ -95,7 +98,7 @@ pub(crate) struct ControlItem {
 
 /// The item a stale-target refusal lists for one candidate control.
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub(super) struct CandidateItem {
+pub(crate) struct CandidateItem {
     pub target: String,
     pub role: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -186,7 +189,11 @@ pub(super) fn control_item(handle: &str, target: &ObservedTarget) -> ControlItem
 /// only when governance preserves target names. A credential-class control carries neither
 /// context nor place. The page's verdict on whether the candidate is the same control never
 /// appears here.
-pub(super) fn candidate_item(handle: &str, target: &ObservedTarget, preserve_names: bool) -> Value {
+pub(super) fn candidate_item(
+    handle: &str,
+    target: &ObservedTarget,
+    preserve_names: bool,
+) -> CandidateItem {
     let name = preserve_names
         .then(|| bounded_non_empty(&target.name, NAME_MAX))
         .flatten();
@@ -199,13 +206,13 @@ pub(super) fn candidate_item(handle: &str, target: &ObservedTarget, preserve_nam
                 .and_then(|text| bounded_non_empty(&text, CONTEXT_MAX))
         })
         .flatten();
-    into_facts(CandidateItem {
+    CandidateItem {
         target: handle.to_owned(),
         role: bounded(&target.role, ROLE_MAX),
         name,
         context,
         nth: target.nth.filter(|_| !target.credential_class),
-    })
+    }
 }
 
 /// The text on one line: every run of whitespace, line breaks included, becomes a single space.
@@ -245,15 +252,12 @@ fn bounded_value(value: &Value) -> Option<Value> {
 
 /// Rebuild a select's option list: bare texts, `{text,value,disabled}` entries and
 /// `{group,options}` groups only, the option total capped, every string cut.
-fn bounded_options(options: &Value) -> Option<Value> {
+fn bounded_options(options: &Value) -> Option<Vec<OfferedOption>> {
     let mut remaining = OPTIONS_MAX;
-    Some(Value::Array(option_entries(
-        options.as_array()?,
-        &mut remaining,
-    )))
+    Some(option_entries(options.as_array()?, &mut remaining))
 }
 
-fn option_entries(entries: &[Value], remaining: &mut usize) -> Vec<Value> {
+fn option_entries(entries: &[Value], remaining: &mut usize) -> Vec<OfferedOption> {
     let mut kept = Vec::new();
     for entry in entries {
         if *remaining == 0 {
@@ -266,7 +270,10 @@ fn option_entries(entries: &[Value], remaining: &mut usize) -> Vec<Value> {
                 .map(|inner| option_entries(inner, remaining))
                 .unwrap_or_default();
             if !inner.is_empty() {
-                kept.push(json!({"group": bounded(group, OPTION_TEXT_MAX), "options": inner}));
+                kept.push(OfferedOption::Group {
+                    group: bounded(group, OPTION_TEXT_MAX),
+                    options: inner,
+                });
             }
             continue;
         }
@@ -278,20 +285,18 @@ fn option_entries(entries: &[Value], remaining: &mut usize) -> Vec<Value> {
     kept
 }
 
-fn option_entry(entry: &Value) -> Option<Value> {
+fn option_entry(entry: &Value) -> Option<OfferedOption> {
     if let Some(text) = entry.as_str() {
-        return Some(json!(bounded(text, OPTION_TEXT_MAX)));
+        return Some(OfferedOption::Text(bounded(text, OPTION_TEXT_MAX)));
     }
-    let text = entry.get("text")?.as_str()?;
-    let mut option = Map::new();
-    option.insert("text".into(), json!(bounded(text, OPTION_TEXT_MAX)));
-    if let Some(value) = entry.get("value").and_then(Value::as_str) {
-        option.insert("value".into(), json!(bounded(value, OPTION_TEXT_MAX)));
-    }
-    if entry.get("disabled") == Some(&Value::Bool(true)) {
-        option.insert("disabled".into(), Value::Bool(true));
-    }
-    Some(Value::Object(option))
+    Some(OfferedOption::Entry {
+        text: bounded(entry.get("text")?.as_str()?, OPTION_TEXT_MAX),
+        value: entry
+            .get("value")
+            .and_then(Value::as_str)
+            .map(|value| bounded(value, OPTION_TEXT_MAX)),
+        disabled: entry.get("disabled") == Some(&Value::Bool(true)),
+    })
 }
 
 /// Keep the declared constraint attributes, cut, and the multiple flag.

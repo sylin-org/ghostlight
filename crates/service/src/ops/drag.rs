@@ -70,7 +70,7 @@ impl ApplicationExecutor {
                 source_locator: source.locator,
                 destination_locator: destination.locator,
             });
-            (selected, command, facts)
+            (selected, command, super::ActionFacts::from(facts))
         } else {
             let view_handle = value.view.as_deref().expect("language validated view");
             let start_location = match self.resolve_location(
@@ -115,7 +115,14 @@ impl ApplicationExecutor {
                 end,
                 expected_viewport: view.viewport,
             });
-            (selected, command, facts)
+            (
+                selected,
+                command,
+                super::ActionFacts {
+                    facts,
+                    handle: Some(super::Handle::View(view.handle.as_str().to_owned())),
+                },
+            )
         };
         let decision = self.authorize(context, context.requirements, Some(selected.url.as_str()));
         if !decision.allowed {

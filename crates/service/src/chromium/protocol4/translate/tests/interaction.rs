@@ -176,6 +176,7 @@ fn press(locator: Option<&str>, key: &str, modifiers: &[&str]) -> BrowserCommand
 fn type_focused(clear_first: bool) -> BrowserCommand {
     BrowserCommand::TypeFocused(PhysicalTypeFocused {
         tab_id: 12,
+        credential_locator: None,
         text: "hello".into(),
         clear_first,
         allow_credentials: false,
