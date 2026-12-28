@@ -1,0 +1,46 @@
+# Protocol 4 popup compatibility
+
+This is the P12 design evidence for [ADR-0211 D7](../../adr/0211-generic-invokers-specific-implementors.md).
+The published peer is 3.0.0 at `1b8f249a`. A candidate speaks the same adapter
+protocol and offers one additive popup exchange. Keep the 3.0 release block intact.
+Versions alone never enable the exchange.
+
+## Negotiation
+
+The worker offers `popup_protocol: 1` on hello. The service echoes exactly 1 in
+`hello_accepted` only for a recognized offer with a valid browser life. A missing,
+malformed or unknown offer or response does not enable confirmation. Reconnect and
+replacement start with no negotiated state. Match results to the live connection and
+the requesting interaction. No action is replayed on timeout or reconnect.
+
+| Service | Extension | Required behavior |
+| --- | --- | --- |
+| Published | Published | Keep original one-way events. There is no confirmation. |
+| Published | Candidate | Missing echo leaves the browser connected. Explain that the service cannot confirm these popup actions. Workbench decisions and ordinary browser work remain available. |
+| Candidate | Published | Omit the echo and new results. Continue accepting the old events and checking ownership. Never credit the old worker with confirmed placement or policy persistence. |
+| Candidate | Candidate | Only exact negotiation permits reserved placement and correlated decision results. A stale reply, lost reply or retired recipient cannot announce success. |
+
+The legacy extension places a tab before the service sees it. Only updating that
+extension can reverse this ordering. Do not ship the new guarantee as a property of
+every legacy pairing. Reverting either peer loses confirmation at the next handshake.
+Preserve accepted tabs, grants and unrelated relay traffic. Never down-install a
+running service as a compatibility test.
+
+## Evidence on 2026-12-28
+
+- The released worker harness in `browser/extension/tests/worker.test.js` sent no
+  offer. It accepted a hello answer without an echo, with 1 and with unknown 2,
+  ignored a future popup-result frame and acknowledged heartbeat 113 in all three.
+  Each run used a fresh in-memory fake Chrome port.
+- Feeding the actual `frames/popup_context.json` fixture to that worker displayed
+  one session and no pending approval. Adding the alias `approval` displayed
+  `approval_1`. The checked-in service sends `pending_approval`. The existing
+  worker test used the alias alone. The new worker must read the canonical field
+  first, including explicit null, and tolerate the old alias.
+- The connection tests exercise the real Protocol 4 reader, unknown choices,
+  defaulted readiness, repeated attachment and invalid life. P12 uses a simulated
+  confirmation responder for the candidate. P6 must replace it with the production
+  handshake and repeat the matrix with candidate bytes. The relay 4, 5 and 6 opening
+  check belongs to `intake::opening`. None of these fixtures proves desktop display.
+
+Record final packaged and installed evidence in the [ledger](LEDGER.md).

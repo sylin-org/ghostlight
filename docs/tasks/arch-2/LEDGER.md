@@ -41,7 +41,7 @@ two findings share a package.
 | P3 | D1 reserved edit survives invocation cancellation | Barrier cases and expected HTTP and event-handler results. P6 verifies popup delivery later. | Accepted |
 | P4 | D3 kept tabs count separately on successful sweep | Mixed and all-kept fixtures | Accepted |
 | P5 | D2 oldest compatible buffer, latest workspace notification | Overflow and concurrent claim table | Accepted |
-| P6 | D2 reservation before placement, D7 peer compatibility | P12 mixed pairs and recorded ADR decision before packaged edits | Waiting |
+| P6 | D2 reservation before placement, D7 peer compatibility | P12 mixed pairs and recorded ADR decision before packaged edits | [D7 recorded](PAIRS.md) |
 
 ## Linux run board
 
@@ -77,6 +77,9 @@ Windows targeted service tests (verdict_ask and approval_broker) passed 2/2.
 P2 and P3 start from this contract. Integrated desktop B remains separate.
 
 2026-12-28. Owner accepted ADR-0211. Approval and transport start P1 and P12 in parallel. Integration owns the lab inventory, checks and commits.
+
+2026-12-28. P12 GI-16. Baseline worker, relay openings and simulated peer pairs
+settled D7 before the P6 worker change. See [compatibility evidence](PAIRS.md).
 
 ## Integration and close
 

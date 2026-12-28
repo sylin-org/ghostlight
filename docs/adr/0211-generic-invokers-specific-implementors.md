@@ -161,6 +161,22 @@ same shell and different session types on the same candidate. CI package install
 cannot establish focus, tray, broker visibility or browser recovery. No macOS distribution
 or additional browser family is implied.
 
+### D7 amendment of 2026-12-28. Negotiate confirmed popup interactions
+
+Use the [four peer combinations](../tasks/arch-2/PAIRS.md) on Protocol 4. A candidate
+worker offers `popup_protocol: 1`. Only an exact echo linked to a valid browser life
+enables correlated outcomes for that connection. Clear negotiation on reconnect.
+A candidate worker without confirmation explains the missing interaction and leaves
+ordinary operations usable. A candidate service continues to check legacy one-way
+requests but cannot promise that an old worker waited before moving a tab. Keep the
+published 3.0 block. Never send new exchanges to a peer that did not negotiate them.
+
+The published worker ignored the service's canonical `pending_approval` field in the
+fixture. The candidate reads that field, including explicit null, before the older
+`approval` alias. Rolling back either side loses confirmation on reconnect and cannot
+undo a committed decision or trigger a retry. Packaged and installed checks remain
+required before making a public claim.
+
 ## Consequences and alternatives
 
 Small private result types, reservations and per-attempt state add lifecycle tests. They
