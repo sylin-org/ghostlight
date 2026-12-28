@@ -655,6 +655,29 @@ the original workspace. The same Chrome process stayed up throughout.
 Final status showed Ready, the desktop in the tray, one browser, no CLI
 or MCP clients and four current native registrations.
 
+### Debian labwc Store acceptance on 2026-12-28
+
+L6, Debian 13.8, labwc 0.8.3 on Wayland, 800 by 480. The three GNU
+images matched the [fleet build](#fleet-deployment-on-2026-12-28).
+Tests at ed430f4c. Opened the distribution Chromium 156.0.8078.159 in
+the active desktop session. Installed Ghostlight in Browser through the
+Chrome Web Store. The default profile had Store 3.0.0. All published
+scripts matched v3.0.0. Only the manifest and four icons differed.
+No browser restart, toggle or Store sign-in. Doctor reported Ready with
+four current registrations. One browser connected with no tray.
+
+All four installed recovery phases passed. Reinstalled registrations
+with Chromium open, recovered the native edge, retained the initialized
+MCP stream through service loss and observed no replay of the interrupted
+effect.
+
+Remote access failed during the full live journey. New SSH connections
+timed out over IPv6 and IPv4. The local name then stopped resolving.
+The cause and the journey outcome are unknown. Check the saved results,
+current service and browser before repeating any work. Verify cleanup
+after reconnect. The unused unpacked copy matched all 44 files from
+d63b261a including the keyed development manifest.
+
 ### Outstanding evidence
 
 Resume A on signed-in and awake desktops. Check L6 content visually,
