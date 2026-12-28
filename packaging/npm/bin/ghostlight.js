@@ -67,10 +67,15 @@ export function runtimeLibc(platform = process.platform, report = () => process.
   if (platform !== "linux") {
     return null;
   }
-  return report()?.header?.glibcVersionRuntime ? GLIBC : MUSL;
+  const header = report()?.header;
+  if (!header) throw new Error("Ghostlight cannot identify the Linux C library without a Node runtime report");
+  return header.glibcVersionRuntime ? GLIBC : MUSL;
 }
 
 export function releaseTarget(platform = process.platform, architecture = process.arch, libc = runtimeLibc(platform)) {
+  if (platform === "linux" && libc !== GLIBC && libc !== MUSL) {
+    throw new Error("Ghostlight does not publish binaries for this Linux C library");
+  }
   const key = libc === MUSL ? `${platform}/${architecture}/${MUSL}` : `${platform}/${architecture}`;
   const targets = {
     "win32/x64": "x86_64-pc-windows-msvc",
@@ -92,7 +97,8 @@ export function assetNames(platform = process.platform, architecture = process.a
 
 /** The images' names once installed, the same for either C library. */
 export function executableNames(platform = process.platform, architecture = process.arch) {
-  releaseTarget(platform, architecture, null);
+  // The local executable names are identical for both Linux targets.
+  releaseTarget(platform, architecture, platform === "linux" ? GLIBC : null);
   const extension = platform === "win32" ? ".exe" : "";
   return EXECUTABLES.map((name) => `${name}${extension}`);
 }

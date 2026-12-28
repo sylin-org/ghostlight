@@ -10,10 +10,10 @@ not create a hidden browsing world or ask a model to reproduce browser orchestra
 Ghostlight governs only work requested through its executor. Human browsing produces no
 Ghostlight activity, policy response, or automatic tab ownership (ADR-0164).
 
-Ghostlight 1.0 supports Windows and x86_64 glibc-based desktop Linux. Linux requires a native
-Chrome, Edge, Brave, or Chromium package for browser native messaging. Snap and Flatpak browser
-packages are detected but unsupported. Runtime behavior, installers, packages, launchers,
-continuous integration, and release evidence use only Windows and that declared Linux surface.
+The [target matrix](ACCEPTANCE.md#target-matrix) distinguishes published x86_64
+Windows and Linux images from source-only ports and desktop evidence. Linux requires a
+native Chrome, Edge, Brave or Chromium package for browser native messaging. Snap and
+Flatpak browser packages are detected but unsupported.
 
 ## User jobs
 

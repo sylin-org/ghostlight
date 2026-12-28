@@ -51,8 +51,11 @@ linux_target() {
     *)
       if [ -e /lib/ld-musl-x86_64.so.1 ] && [ ! -e /lib64/ld-linux-x86-64.so.2 ]; then
         echo "x86_64-unknown-linux-musl"
-      else
+      elif [ -e /lib64/ld-linux-x86-64.so.2 ] && [ ! -e /lib/ld-musl-x86_64.so.1 ]; then
         echo "x86_64-unknown-linux-gnu"
+      else
+        echo "ghostlight: cannot identify a supported Linux C library (glibc or musl)" >&2
+        return 1
       fi
       ;;
   esac

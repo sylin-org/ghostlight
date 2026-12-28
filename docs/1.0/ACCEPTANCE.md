@@ -3,8 +3,24 @@
 Acceptance is the smallest executable proof of the product language, architecture, safety, and
 real journey. Each fact is protected once at its narrowest meaningful seam.
 
-The supported operating-system matrix is Windows and Linux. Every cross-platform source,
-process, package, launcher, install, upgrade, and uninstall gate runs against that matrix.
+## Target matrix
+
+Use this table for target selection and support claims. A carrier installs all three
+matching images. Source coverage, CI packaging and an observed desktop session answer
+separate questions. See [Linux acceptance](../tasks/arch-2/LINUX.md) for session proof.
+
+| Target | Source and release build | Carriers and update | Interactive evidence required |
+| --- | --- | --- | --- |
+| x86_64 Windows MSVC | Windows adapters, windows-2025 | get.ps1, npm, MCPB, manual, native update | Installed shell, taskbar, browser and native host on Windows |
+| x86_64 Linux GNU | Linux adapters, Ubuntu 22.04 build, 22.04 and 24.04 bundle checks | get.sh, npm, manual, native update | WebKitGTK 4.1, signed-in desktop and native browser, separate X11 and Wayland observations |
+| x86_64 Linux musl | Linux adapters, Alpine 3.24.2 container, static edge and service, dynamic shell, Alpine bundle check | get.sh, npm, manual, native update | Verify the musl loader and shell dependencies on a signed-in Alpine desktop |
+| macOS | Native source and fixture contexts, no release build job | No published target in these selectors | Physical login, browser, registration and removal remain separate proof |
+| Other OS, CPU (including i686), or unidentified Linux runtime | No matching release lane | Refuse unsupported selection before installation | No inference from a nearby target |
+
+The [release workflow](../../.github/workflows/release.yml) defines build lanes.
+Check the shell installer, npm launcher, Windows-only MCPB and service updater together
+when a target changes. Missing assets or a failed verification must stop replacement.
+A headless service pass does not establish native messaging or window behavior.
 
 ## Contract gates
 
@@ -664,7 +680,7 @@ workbench shows waiting becoming running once.
    journeys lacking implementation.
 10. The bundled workbench HTML, CSS, and JavaScript render against a representative plural-state
     fixture, every destination is keyboard reachable, and frontend scripts pass syntax checks.
-11. Release Linux binaries are built on Ubuntu 22.04.
+11. Build GNU and musl release images on their respective [target lanes](#target-matrix).
 
 ## Grouped history evidence (ADR-0156)
 

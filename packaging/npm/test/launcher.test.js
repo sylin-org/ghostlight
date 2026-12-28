@@ -70,6 +70,12 @@ test("the published platforms resolve to exact release targets", () => {
   assert.equal(releaseTarget("win32", "x64", null), "x86_64-pc-windows-msvc");
   assert.equal(releaseTarget("linux", "x64", GLIBC), "x86_64-unknown-linux-gnu");
   assert.equal(releaseTarget("linux", "x64", MUSL), "x86_64-unknown-linux-musl");
+  for (const libc of [null, "unknown", "uclibc"]) {
+    assert.throws(() => releaseTarget("linux", "x64", libc), /Linux C library/);
+  }
+  assert.throws(() => runtimeLibc("linux", () => null), /runtime report/);
+  assert.throws(() => releaseTarget("linux", "ia32", GLIBC), /does not publish/);
+  assert.throws(() => releaseTarget("darwin", "arm64", null), /does not publish/);
   assert.throws(() => releaseTarget("linux", "arm64", GLIBC), /does not publish/);
   assert.throws(() => releaseTarget("linux", "arm64", MUSL), /does not publish binaries for linux\/arm64\/musl/);
 });

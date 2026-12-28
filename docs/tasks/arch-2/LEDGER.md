@@ -31,7 +31,7 @@ two findings share a package.
 | [P9](P9.md) | Reconcile registration resources by intent | GI-12 | - | Verifying | Host |
 | [P10](P10.md) | Make roster data effective | GI-13 | P9 | Verifying | Host |
 | [P11](P11.md) | Protect detached update attempts | GI-14 | - | Verifying | Host |
-| [P12](P12.md) | Prove target, writer and wire contracts | GI-11 GI-15 GI-16 | - | Active | Transport and integration |
+| [P12](P12.md) | Prove target, writer and wire contracts | GI-11 GI-15 GI-16 | - | Verifying | Transport and integration |
 | [P13](P13.md) | Bind control observation in assembly | GI-19 | - | Active | Integration |
 
 ## Decision checkpoints
@@ -61,8 +61,8 @@ when superseding a result. Track individual journeys within a row.
 | L7 | Pop!_OS COSMIC | Prerequisites and available journeys | Unrun |
 | L8a | Guix System | Loader and native registration, applicable journeys | Unrun |
 | L8b | NixOS | Loader and native registration, applicable journeys | Unrun |
-| L9 | Ubuntu and Debian | F, separate no-display records | Concurrent startup passed on each. Ask and idle pending. |
-| L10 | Debian i686 | F, unsupported selector only | Unrun |
+| L9 | Ubuntu and Debian | F, separate no-display records | F passed on each (GNU host slice). |
+| L10 | Debian i686 | F, unsupported selector only | Refused before transfer |
 
 ## Execution log
 
@@ -111,6 +111,17 @@ set passed, including CLI, catalog, values, authority and arrival cases. Compact
 catalog size remains 32,992 of 33,000 characters. Exhaustive dispatch and schema
 matches require new arms. Independent mutation and installed parity are outstanding.
 The pilot stops at tabs.
+
+2026-12-28. P12 GI-15 on 600675ed. Reviewed the [carrier and target matrix](../../1.0/ACCEPTANCE.md#target-matrix)
+against the release workflow, both installers, npm, MCPB and native update.
+Launcher tests passed 40/40. The shell selector refused i686 on Debian 12 and
+unidentified libc on Guix. The remaining lab selectors reached a deliberately
+missing local bundle and refused installation. On NixOS the generic GNU service
+hit the distribution's loader stub before preview. No unsupported image installed.
+The opt-in Linux startup check now includes the real desktop image and observes
+the ten-minute idle limit without resetting it through status. On the GNU host
+slice both L9 runs blocked the Ask with no effect and had no shell. Debian exited
+after 600,540 ms and Ubuntu after 600,697 ms following client disconnect.
 
 ## Integration and close
 
