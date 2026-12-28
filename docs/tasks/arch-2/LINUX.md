@@ -204,8 +204,10 @@ the active address to the replacement window, its PID to the installed shell
 and status to the actual window. The locked preflight blocked on L5. Local
 fixtures covered missing lock evidence, sleep, relock, stale and duplicate
 windows, focus failure and a successful sequence. No compositor settings or
-application focus policy changed. An unlocked run and a launcher gesture
-are still required.
+application focus policy changed. After verifying zero connections,
+Quit via the exported menu stopped both test images. The opted-in check
+returned exit 2 and left the service stopped. An unlocked run and a
+launcher gesture are still required.
 
 ### Installed tabs checks on 2026-12-28
 
@@ -231,11 +233,33 @@ tab lists. No browser was launched. These are partial C checks.
   completed before the scoped CLI wait reached its own deadline. Both clients
   exited. A real lend, digest and successful claim still require a browser.
 
+### Installed registration checks on 2026-12-28
+
+Rechecked all three installed GNU hashes on L1 and L6. Both match the
+integrated images above. No release channel changed.
+
+- L1, Plasma 6.8.4. Codex CLI 0.153.4 read its own registration through
+  `codex mcp get ghostlight --json`. The enabled stdio transport named the
+  installed edge with the sole argument `mcp`. Doctor agreed about the client
+  and all four native hosts. Its Ready message indicated Chromium could
+  start on demand. Status reported zero connected browsers. This proves
+  client discovery only. The unpacked candidate awaits manual loading.
+- L6, Debian 13 labwc. With the installation idle, verified ownership of the
+  command link and all four native manifests. Previewed removal and ran
+  `ghostlight uninstall --no-clients --all-browsers` twice. Doctor reported
+  four missing registrations each time. The command link and Applications
+  entry were absent. Previewed restoration and ran
+  `ghostlight install --no-clients --all-browsers --no-open` twice.
+  The original command target and hashes of six files including all four
+  manifests and the Applications entry matched after each install. Doctor
+  again reported four current registrations. Client states stayed unchanged
+  and the service remained stopped until the separate CLI checks.
+
 ### Outstanding evidence
 
 A greeter cannot establish desktop acceptance. Resume the second Plasma, GNOME
 and X11 comparison after user login. Recheck L5 focus and finish B and C with
-attended lending and inert credentials. D still needs discovery by a live
-consumer, repair and owned removal. E still needs installed release replacement
+attended lending and inert credentials. D still needs live browser discovery,
+repair and the remaining desktop and client removal checks. E still needs installed release replacement
 and browser reconnection. No personal profile, live browser settings or release
 channel was changed for these tests.

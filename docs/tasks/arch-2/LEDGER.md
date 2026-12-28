@@ -58,7 +58,7 @@ when superseding a result. Track individual journeys within a row.
 
 | ID | Planned coverage | Required evidence | State |
 | --- | --- | --- | --- |
-| L1 | CachyOS Plasma 6.8 | A B C D E | A window, tray and recovery passed. D partial. B, C, E open. |
+| L1 | CachyOS Plasma 6.8 | A B C D E | A window, tray and recovery passed. [D client discovery](LINUX.md#installed-registration-checks-on-2026-12-28) passed. B, C, E open. |
 | L2 | Alpine Plasma 6.6 | A B C D E, musl | Preview and musl processes passed. Greeter only. |
 | L3 | Bluefin GNOME 51 | A B C D E, host deployment | Preview and GNU processes passed. Greeter only. |
 | L4 | Void Xfce 4.20 | A B C D E, X11 | Preview and GNU processes passed. Missing WebKitGTK and user X11 session. |
@@ -165,6 +165,17 @@ Workspace fmt, clippy with warnings denied and the Rust budget guard passed.
 P5 and P8 also ran against the installed L6 edge and service. See the
 [CLI and MCP checks](LINUX.md#installed-tabs-checks-on-2026-12-28).
 
+2026-12-28. Host follow-up, P9 and P10 on 85965491. Expanded the roster
+fixture to compare all 23 rows across Windows, Linux and Mac contexts with
+and without overrides. Checked both OS-specific path fields independently,
+the directory and file fallbacks, alternate embedded tile, invalid dialect,
+obsolete monogram field and invalid path combinations. Existing Windows
+and Linux writer and native goldens passed unchanged in the Windows and
+GNU service runs (403 and 402 passed, two ignored each). See [installed
+registration evidence](LINUX.md#installed-registration-checks-on-2026-12-28)
+for L1 consumer discovery and L6 removal and restoration. No client was
+removed. L5 was left stopped and the locked opt-in run returned 2.
+
 ## Finding review
 
 These rows describe the evidence of this run. Each package retains its full
@@ -183,8 +194,8 @@ acceptance checklist. An unchecked combined criterion still lacks some proof.
 | GI-09, P7 | Private page-change cause. Tests vary or omit public reason and count two dispatches for read, inspect, find and capture versus one for a key. Expired admission sent none. Hold, cancellation and a newly denied destination after the first call each stopped a second dispatch. | No open GI-09 fixture case. |
 | GI-10, P8 | Five variants, unchanged compact catalog, CLI and dispatch fixtures. Adding an unhandled Probe in a scratch copy failed both catalog and decode with E0004. Restoring it passed cargo check. | Installed L6 CLI aliases, raw calls, MCP and empty-workspace flows checked. Repeat on a real shared tab. |
 | GI-11, P12 | Guarded dispatch is explicit. Delayed writer tests cover Hold, cancellation, deadlines, replacement, unsupported requests and lost receipts. The selector loop no longer dispatches past its deadline. | Repeat final Hold and End with an actual browser writer. |
-| GI-12, P9 | Shared inspection and repair inventory, including owned LaunchAgent removal. Three real GNU installs, second install, byte checks and doctor passed. | Check removal on designated installations and client reload. Mac and Windows native checks remain open. |
-| GI-13, P10 | Typed roots, fallback and tile validation feed resolution. Roster, writer, guide and image checks passed without fixture churn. | Complete field-by-field mutation coverage and real consumer discovery on each OS. |
+| GI-12, P9 | Shared inspection and repair inventory, including owned LaunchAgent removal. Three real GNU installs, second install, byte checks and doctor passed. | L6 owned browser registration removal and restoration passed twice. Client removal, repair, Mac and Windows native checks remain open. |
+| GI-13, P10 | Typed roots, fallback and tile validation feed resolution. Roster, writer, guide and image checks passed without fixture churn. | L1 Codex discovery and path and tile mutations passed. Other roster fields, clients and native OS reload checks remain open. |
 | GI-14, P11 | Attempt-specific staging with conservative cleanup. Failed and overlapping stages exercised. Fixed-installation journeys on GNU and musl retained the waiting child and verified replacement with an active MCP client. | Windows detached child and a controlled installed release upgrade with a connected browser. |
 | GI-15, P12 | [Target matrix](../../1.0/ACCEPTANCE.md#target-matrix), launcher tests and native Windows, GNU and musl builds. Unknown libc and i686 refused. | Release-runner evidence remains distinct. No Mac distribution claim. |
 | GI-16, P12 | Generated approval choices, strict TypeScript frame checks and serialized Rust, worker and relay-opening tests passed. [Mixed peer results](PAIRS.md) cover the published worker and candidate archive. | Installed reload and real mixed service/extension pairs. |

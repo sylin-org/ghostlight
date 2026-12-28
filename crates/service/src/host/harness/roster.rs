@@ -820,6 +820,18 @@ mod tests {
         );
         for (from, to, expected) in [
             ("codex.svg", "missing.svg", "monogram tile"),
+            (
+                "[harness.monogram]",
+                "[harness.monogram]\nletters = 'XX'",
+                "letters",
+            ),
+            ("codex_toml", "unknown_writer", "unsupported dialect"),
+            ("env_dir_file", "unknown_root", "config_path.kind"),
+            (
+                "file = \"config.toml\"",
+                "file = 'dir/file'",
+                "config_path.file",
+            ),
             ("CODEX_HOME", "NOT_AN_OVERRIDE", "config_path.env"),
             (".codex/config.toml", "../escape", "relative"),
             (
@@ -834,18 +846,67 @@ mod tests {
             };
             assert!(error.contains(expected), "{error}");
         }
-        // All rows resolve on both desktop Unix contexts, independent of
-        // Codex's Linux-only session forwarding in its writer.
+        // Change just the OS-specific field and check the other OS stays put.
+        let (head, _) = fixture.split_once("[harness.config_path]").unwrap();
+        let resolve = |rule: &str, windows| {
+            let mut host = super::super::isolated_context(base, base, base);
+            host.windows = windows;
+            host.linux = !windows;
+            path(&format!("{head}[harness.config_path]\n{rule}"), &host)
+        };
+        let os = "kind='config_root_os'\nwindows='win.json'\nunix='unix.json'";
+        for (rule, windows, unix) in [
+            (os.to_owned(), "win.json", "unix.json"),
+            (os.replace("win.json", "new.json"), "new.json", "unix.json"),
+            (os.replace("unix.json", "new.json"), "win.json", "new.json"),
+        ] {
+            assert_eq!(resolve(&rule, true), base.join("config").join(windows));
+            assert_eq!(resolve(&rule, false), base.join("config").join(unix));
+        }
+        for (kind, root) in [("config_root", "config"), ("home", "home")] {
+            let rule = format!("kind='{kind}'\nrelative='sub/file'");
+            assert_eq!(resolve(&rule, false), base.join(root).join("sub/file"));
+        }
+        let retiled = parse_agents_manifest(&fixture.replace("codex.svg", "zed.svg")).unwrap();
+        assert_eq!(
+            retiled[0].monogram,
+            rows.iter().find(|r| r.id == "zed").unwrap().monogram
+        );
+        assert_ne!(
+            retiled[0].monogram,
+            rows.iter().find(|r| r.id == "codex").unwrap().monogram
+        );
+
+        // Exercise the real file and directory overrides on each host. Only
+        // the OS-specific path may differ when the config roots are identical.
         for overrides in [false, true] {
-            context.windows = false;
             context.codex_home = overrides.then(|| base.join("codex"));
             context.claude_config_dir = overrides.then(|| base.join("claude"));
             context.crush_config = overrides.then(|| base.join("crush.json"));
             for row in rows {
+                context.windows = false;
                 context.linux = true;
                 let linux = row.resolve_path(&context);
+                let expected = match (row.id, overrides) {
+                    ("codex", true) => base.join("codex/config.toml"),
+                    ("codex", false) => base.join("home/.codex/config.toml"),
+                    ("claude-code", true) => base.join("claude/.claude.json"),
+                    ("claude-code", false) => base.join("home/.claude.json"),
+                    ("crush", true) => base.join("crush.json"),
+                    ("crush", false) => base.join("home/.config/crush/crush.json"),
+                    ("zed", _) => base.join("config/zed/settings.json"),
+                    _ => linux.clone(),
+                };
+                assert_eq!(linux, expected, "{}", row.id);
                 context.linux = false;
-                assert_eq!(row.resolve_path(&context), linux, "{}", row.id);
+                assert_eq!(row.resolve_path(&context), expected, "Mac {}", row.id);
+                context.windows = true;
+                let windows = if row.id == "zed" {
+                    base.join("config/Zed/settings.json")
+                } else {
+                    expected
+                };
+                assert_eq!(row.resolve_path(&context), windows, "Windows {}", row.id);
             }
         }
     }
