@@ -1,14 +1,16 @@
 """The Ghostlight window on the real installation, as KDE Plasma (Wayland) sees it.
 
 Drives the installed `ghostlight` and reads the compositor's own list of windows through KWin
-scripting, so it counts the windows a person would see. It checks: Open shows one active window;
-Open after minimize brings one back; closing keeps the service and Open builds the window again;
-eight concurrent Opens give one window; and a service lost with the window closed comes back
-without opening it. It needs KDE KWin, `qdbus6`, a user journal or KWin session log and a running installation.
-It closes and reopens the real window and stops the real service once (it comes back).
+scripting. Open and restore from minimize must show one active window. Closing it keeps
+the service alive. Eight concurrent Opens must leave one window and one WebKit network
+process. A service lost with the window closed must recover without opening it.
+Requires KDE KWin, qdbus6, a user journal or KWin session log and a running installation.
+The default run closes and reopens the window and stops the real service once.
 
+Use --window-only with a connected browser to omit the service crash and recovery phase.
 Run: python3 tests/linux/installed/desktop-check.py
 """
+import argparse
 import concurrent.futures
 import json
 import os
@@ -103,6 +105,21 @@ def processes(image):
     return found
 
 
+def network_processes(shell):
+    """Count only this shell's WebKit network children, independent of other GTK apps."""
+    found = []
+    for entry in pathlib.Path("/proc").glob("[0-9]*"):
+        try:
+            if not (entry / "comm").read_bytes().startswith(b"WebKitNetwork"):
+                continue
+            status = (entry / "status").read_bytes().splitlines()
+            if any(line.split() == [b"PPid:", str(shell).encode()] for line in status):
+                found.append(int(entry.name))
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+    return found
+
+
 def window_word():
     return json.loads(command([str(EDGE), "status", "--json"])).get("window")
 
@@ -135,7 +152,11 @@ def recovered():
     return window_word() == "tray" and len(processes(SHELL)) == len(processes(SERVICE)) == 1
 
 
-require_idle()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--window-only", action="store_true", help="skip service loss and recovery")
+window_only = parser.parse_args().window_only
+if not window_only:
+    require_idle()
 WORK.mkdir(parents=True, exist_ok=True)
 checks = []
 first = opened()
@@ -160,17 +181,22 @@ for _ in range(10):
     assert shown == settled, "expected the same active installed workbench"
     samples.append(shown)
 checks.append({"phase": "eight-concurrent-opens-give-one-window", "samples": samples})
+assert first["pid"] == settled["pid"], "the shell restarted during the window checks"
+network = network_processes(settled["pid"])
+assert len(network) == 1, f"expected one WebKit network process after reopens, found {network}"
+checks.append({"phase": "reopens-share-one-webkit-network-process", "network": network})
 
 act("w.closeWindow();")
-until(closed, "close before recovery", stable=1)
-[lost] = processes(SERVICE)
-require_idle()
-assert processes(SERVICE) == [lost]
-os.kill(lost, 9)
-until(lambda: any(pid != lost for pid in processes(SERVICE)), "replacement service", timeout=30)
-until(recovered, "one recovered service and tray", stable=3)
-checks.append({"phase": "a-lost-service-comes-back-without-opening-the-window"})
+until(closed, "final close to tray", stable=1)
+if not window_only:
+    [lost] = processes(SERVICE)
+    require_idle()
+    assert processes(SERVICE) == [lost]
+    os.kill(lost, 9)
+    until(lambda: any(pid != lost for pid in processes(SERVICE)), "replacement service", timeout=30)
+    until(recovered, "one recovered service and tray", stable=3)
+    checks.append({"phase": "a-lost-service-comes-back-without-opening-the-window"})
 
 report = {"passed": True, "desktop": "KDE Plasma, Wayland", "bin": str(BIN), "checks": checks}
-(WORK / "desktop.json").write_text(json.dumps(report, indent=2) + "\n")
+(WORK / ("desktop-window.json" if window_only else "desktop.json")).write_text(json.dumps(report, indent=2) + "\n")
 print(json.dumps({"passed": True, "phases": [check["phase"] for check in checks]}))

@@ -14,7 +14,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use wry::{NewWindowResponse, WebViewBuilder};
+use wry::{NewWindowResponse, WebContext, WebViewBuilder};
 
 use crate::palette;
 use crate::states::{self, Navigation, StateButton, StateScreen};
@@ -78,19 +78,54 @@ pub fn profile_directory(home: &Path) -> PathBuf {
     home.join(STATE_DIRECTORY_NAME).join(PROFILE_DIRECTORY_NAME)
 }
 
-/// Creates the profile folder and any missing parent, closed to everyone but the user.
-pub fn prepare_profile(directory: &Path) -> io::Result<()> {
-    ghostlight_relay::private::create_dir_all(directory)
+/// One persistent profile per shell. A tray-only start needs no WebKit context.
+/// Each view still gets its own navigation rules and initialization script.
+pub struct Profile {
+    directory: PathBuf,
+    context: Option<WebContext>,
+}
+
+impl Profile {
+    pub fn new(home: &Path) -> Self {
+        Self {
+            directory: profile_directory(home),
+            context: None,
+        }
+    }
+
+    /// Check the private storage directory before opening a native window.
+    pub fn prepare(&self) -> io::Result<()> {
+        ghostlight_relay::private::create_dir_all(&self.directory)
+    }
+
+    /// WebKitGTK attaches the download handler to the context. Other platforms
+    /// attach it to the view. Only retain a context after a successful build.
+    pub fn build<E>(
+        &mut self,
+        build: impl FnOnce(WebViewBuilder<'_>) -> Result<wry::WebView, E>,
+    ) -> Result<wry::WebView, E> {
+        let fresh = self.context.is_none();
+        let mut context = self
+            .context
+            .take()
+            .unwrap_or_else(|| WebContext::new(Some(self.directory.clone())));
+        let mut builder = WebViewBuilder::new_with_web_context(&mut context);
+        if fresh || !cfg!(target_os = "linux") {
+            builder = builder.with_download_started_handler(|_, _| false);
+        }
+        let view = build(harden(builder))?;
+        self.context = Some(context);
+        Ok(view)
+    }
 }
 
 /// Applies every webview setting that keeps the window on its page: new windows denied,
-/// downloads refused, zoom hotkeys enabled, no autofill, the clipboard on so the page can copy
+/// zoom hotkeys enabled, no autofill, the clipboard on so the page can copy
 /// text, the night ground, and devtools only in debug builds. The caller adds the navigation rule.
 /// This is checked live, not in `cargo test`.
-pub fn harden(builder: WebViewBuilder<'_>) -> WebViewBuilder<'_> {
+fn harden(builder: WebViewBuilder<'_>) -> WebViewBuilder<'_> {
     builder
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-        .with_download_started_handler(|_, _| false)
         .with_devtools(cfg!(debug_assertions))
         .with_hotkeys_zoom(true)
         .with_clipboard(true)
@@ -107,7 +142,7 @@ pub fn workbench<'a>(
     start_url: String,
 ) -> WebViewBuilder<'a> {
     let navigable = origin.to_owned();
-    harden(builder)
+    builder
         .with_navigation_handler(move |url| allows_navigation(&navigable, &url))
         .with_initialization_script_for_main_only(access_script(origin, bearer), true)
         .with_url(start_url)
@@ -121,7 +156,7 @@ pub fn state_screen<'a>(
     screen: StateScreen,
     pressed: impl Fn(StateButton) + 'static,
 ) -> WebViewBuilder<'a> {
-    harden(builder)
+    builder
         .with_navigation_handler(move |url| match states::navigation(&url) {
             Navigation::Allow => true,
             Navigation::Refuse => false,

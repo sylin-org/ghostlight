@@ -16,13 +16,17 @@ Reports and generated state stay under the ignored `.tmp/`.
 | File | What it checks |
 | --- | --- |
 | `installed-journey.mjs` | Recovery of the real installation: the browser registrations reinstalled while the browser runs, a crashed browser edge, a crashed service under an initialized MCP stream, and an in-flight effect that is not replayed. It uses `~/.ghostlight/bin`, the real registered native host and the running system browser, and stops the service and the browser edge by exact process. |
-| `installed/desktop-check.py` | The real installation's window as KWin counts it: Open shows one active window, Open after minimize brings one back, closing keeps the service, eight concurrent Opens give one window, and a lost service comes back without opening the window. Needs KDE KWin, `qdbus6` and the user journal or KWin session log. |
+| `installed/desktop-check.py` | The real installation's window as KWin counts it: Open shows one active window, Open after minimize brings one back, closing keeps the service, eight concurrent Opens leave one window and one WebKit network process, and a lost service comes back without opening the window. Needs KDE KWin, `qdbus6` and the user journal or KWin session log. |
 | `installed/hyprland-check.py` | Checks Hyprland lock and monitor state. With explicit opt-in, verifies a new focused installed window on Open, reopen and eight simultaneous Opens. |
 | `release-install.mjs` | The release candidate as a person on Linux installs it: the real `get.sh` from the bundle, the browser's own connection through the registration the install wrote, `doctor` reading Ready, one browser task from an MCP client through the installed edge, and uninstall. The release workflow runs it on fresh Ubuntu 22.04 and 24.04 runners; it installs into the home it runs in, so it refuses to run outside CI. |
 | `startup-recovery.mjs` | A start with no desktop session and four MCP clients at once converge on one service. It runs in a temporary test home with no browser, from the build `GHOSTLIGHT_BIN_DIR` names. On a test machine, pass `--observe-idle` with all three images to check an unattended Ask, absence of a shell and natural ten-minute exit through /proc. |
 | `installed-reporting.test.mjs`, `lib/reporting.mjs` | The installed journey's result reporting. The hardening suite's browser-harness runs this test. |
 
 ## Running
+
+For a connected browser, `--window-only` runs the KWin window checks and
+writes `desktop-window.json`. It skips service loss and recovery. Use the
+default run below for the full desktop check.
 
 Run the KWin desktop check first, from the signed-in Plasma session with no
 connected clients or browsers. It closes the workbench and stops the service

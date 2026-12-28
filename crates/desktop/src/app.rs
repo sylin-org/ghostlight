@@ -54,7 +54,7 @@ use crate::native::{self, ThisComputer};
 use crate::session::{self, Session, ThisSession};
 use crate::states::{StateButton, StateScreen};
 use crate::tray::{Taskbar, Tray, TrayEvent, TrayModel};
-use crate::webview::{prepare_profile, profile_directory, runtime_available};
+use crate::webview::{runtime_available, Profile};
 use crate::window::{
     self, Callbacks, Content, LifecycleEvent, ShellWindow, WindowAct, WindowError, WindowLifecycle,
     WindowState,
@@ -372,7 +372,7 @@ struct Shell {
     /// Names the stream in `link`, so a late event of an older stream is ignored.
     generation: u64,
     home: PathBuf,
-    profile: PathBuf,
+    profile: Profile,
     /// The section the service asked the window to open at, until a window shows it.
     requested: Option<String>,
     /// Reaches the event loop from callbacks that end after the call that started them.
@@ -566,7 +566,10 @@ impl Shell {
                 return;
             };
             let is_workbench = matches!(content, Content::Workbench { .. });
-            let shown = self.window.as_mut().map(|window| window.show(content));
+            let shown = self
+                .window
+                .as_mut()
+                .map(|window| window.show(content, &mut self.profile));
             match shown {
                 Some(Ok(())) if is_workbench => self.requested = None,
                 Some(Err(error)) => {
@@ -611,7 +614,7 @@ impl Shell {
     }
 
     fn create_window(&mut self, target: &EventLoopWindowTarget<ShellEvent>) {
-        if let Err(error) = prepare_profile(&self.profile) {
+        if let Err(error) = self.profile.prepare() {
             eprintln!("ghostlight-desktop: the window's storage folder cannot be made: {error}");
             self.apply(LifecycleEvent::Destroyed, target);
             return;
@@ -630,7 +633,7 @@ impl Shell {
             #[cfg(target_os = "linux")]
             renderer_lost: Rc::new(move || post(&lost, ShellEvent::RendererLost)),
         };
-        match ShellWindow::create(target, self.profile.clone(), content, callbacks) {
+        match ShellWindow::create(target, &mut self.profile, content, callbacks) {
             Ok(window) => {
                 if is_workbench {
                     self.requested = None;
@@ -943,7 +946,7 @@ pub fn run(launch: Launch) -> ExitCode {
         workbench: None,
         link: None,
         generation: 0,
-        profile: profile_directory(&home),
+        profile: Profile::new(&home),
         home,
         requested: None,
         proxy,

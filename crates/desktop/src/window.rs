@@ -24,7 +24,6 @@
 
 use std::ffi::OsStr;
 use std::fmt;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -32,7 +31,7 @@ use tao::dpi::{LogicalSize, PhysicalPosition};
 use tao::event_loop::EventLoopWindowTarget;
 use tao::monitor::MonitorHandle;
 use tao::window::{Icon, Theme, Window, WindowBuilder, WindowId};
-use wry::{WebContext, WebView, WebViewBuilder};
+use wry::{WebView, WebViewBuilder};
 
 use crate::native::section_url;
 use crate::states::{self, StateButton, StateScreen};
@@ -441,10 +440,9 @@ struct Shown {
 
 /// The shell's one window with its webview.
 pub struct ShellWindow {
-    // The webview drops before the window it is attached to, and both before the context.
+    // The webview drops before the window it is attached to, and both before the shell profile.
     shown: Option<Shown>,
     window: Window,
-    context: WebContext,
     callbacks: Callbacks,
 }
 
@@ -454,11 +452,11 @@ fn window_icon(rgba: Vec<u8>, width: u32, height: u32) -> Result<Icon, WindowErr
 
 impl ShellWindow {
     /// Builds the window at the size that fits the primary monitor ([`fitted_size`]), shows it
-    /// centered above the taskbar of its monitor with `content` in it, and keeps `profile` as the
-    /// folder the webviews store web data in. Call on the event-loop thread.
+    /// centered above the taskbar of its monitor with `content` in it, using the shell's
+    /// profile. Call on the event-loop thread.
     pub fn create<T: 'static>(
         target: &EventLoopWindowTarget<T>,
-        profile: PathBuf,
+        profile: &mut webview::Profile,
         content: Content,
         callbacks: Callbacks,
     ) -> Result<ShellWindow, WindowError> {
@@ -483,17 +481,20 @@ impl ShellWindow {
         let mut shell_window = ShellWindow {
             shown: None,
             window,
-            context: WebContext::new(Some(profile)),
             callbacks,
         };
-        shell_window.show(content)?;
+        shell_window.show(content, profile)?;
         shell_window.window.set_visible(true);
         Ok(shell_window)
     }
 
     /// Makes the window show `wanted`, the way [`plan`] says. A failure leaves the window with no
     /// webview, and the caller discards it.
-    pub fn show(&mut self, wanted: Content) -> Result<(), WindowError> {
+    pub fn show(
+        &mut self,
+        wanted: Content,
+        profile: &mut webview::Profile,
+    ) -> Result<(), WindowError> {
         match plan(self.shown.as_ref().map(|shown| &shown.content), &wanted) {
             ContentAct::Keep => Ok(()),
             ContentAct::Reload => {
@@ -510,7 +511,7 @@ impl ShellWindow {
                 // The old webview goes first: dropping it removes the window's resize hook, which
                 // a webview built before the drop would lose with it.
                 self.shown = None;
-                let webview = self.build(&wanted)?;
+                let webview = self.build(&wanted, profile)?;
                 self.shown = Some(Shown {
                     webview,
                     content: wanted,
@@ -520,20 +521,25 @@ impl ShellWindow {
         }
     }
 
-    fn build(&mut self, content: &Content) -> Result<WebView, WindowError> {
+    fn build(
+        &self,
+        content: &Content,
+        profile: &mut webview::Profile,
+    ) -> Result<WebView, WindowError> {
         let pressed = Rc::clone(&self.callbacks.pressed);
-        let builder = WebViewBuilder::new_with_web_context(&mut self.context);
-        let builder = match content {
-            Content::Workbench {
-                start_url,
-                origin,
-                bearer,
-            } => webview::workbench(builder, origin, bearer, start_url.clone()),
-            Content::State(screen) => {
-                webview::state_screen(builder, *screen, move |button| pressed(button))
-            }
-        };
-        let webview = build_webview(builder, &self.window)?;
+        let webview = profile.build(|builder| {
+            let builder = match content {
+                Content::Workbench {
+                    start_url,
+                    origin,
+                    bearer,
+                } => webview::workbench(builder, origin, bearer, start_url.clone()),
+                Content::State(screen) => {
+                    webview::state_screen(builder, *screen, move |button| pressed(button))
+                }
+            };
+            build_webview(builder, &self.window)
+        })?;
         #[cfg(target_os = "linux")]
         {
             use webkit2gtk::WebViewExt;

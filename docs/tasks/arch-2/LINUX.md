@@ -927,13 +927,70 @@ or MCP clients remained connected. Removed the test helpers and temporary
 downloads. Preserved the test tabs. Session exit, Store migration and
 the final dispatch race remain open.
 
+### Alpine Store follow-up and WebKit lifetime on 2026-12-28
+
+L2 ran the 3d4f1fb1 checks on the installed 83004966 musl images and
+published 3.0.0 worker. Chromium was already connected. All physical
+outputs were disconnected. The popup stayed blank until the owner
+connected a display. The original waiter expired. A toolbar gesture
+with no current waiter buffered the loopback tab. A fresh MCP waiter
+claimed it once. The digest contained 15 distinct handles. A read
+reached control 19 and the second wait expired.
+
+- Verified two isolated workspaces. A flow marked only B. A later read
+  without a handle reported ambiguity. The script result appeared in
+  both text and structured output. A new CLI lend passed read, explicit
+  focus and sibling isolation.
+- Navigation on stroke two left two completed, one remaining and none
+  uncertain. The stale target reported partial effect and unsafe retry.
+  The landing received no keys. Close all kept both tabs with no effect.
+- Pause blocked the read with `runtime_hold`. Resume restored it. Popup
+  End session returned `session_ended` on read. Start a new session
+  restored Ready. The published popup still named an exited recovery
+  client and showed Ready during the visible desktop approval.
+- Missing acknowledgement, cancellation, expiry and Deny left the test
+  fields untouched. Accessibility automation selected Allow once on the
+  desktop. Exact values, 17 and 15 input events, no submission. No test
+  markers in the audit or diagnostics. These were automated gestures.
+
+The shell created a WebKit context for each replacement window. Under
+one shell, four consecutive Opens left six, seven, eight and nine
+network children. After several minutes all nine were still live. The
+KWin check then found 20 after minimize, close and eight parallel Opens.
+This reproduces in Ghostlight without changing Chromium or the compositor.
+A tray-only shell now creates its profile context on the first window
+and keeps it across replacements. Each new webview gets its own page
+rules and bearer. WebKitGTK receives one download veto per context.
+
+The Debian GNU component comparison used disposable Xvfb sessions and
+the same 12 window replacements. The old shell retained 13 network
+processes. The new one retained one. Both settled on one live renderer.
+
+Previewed and applied the standard development install on Alpine and
+Bluefin. The service and edge matched the fleet hashes above. Only the
+shell bytes changed. Both existing browsers reconnected. Doctor showed
+Ready and four current registrations on each.
+
+| Desktop | New installed shell SHA-256 |
+| --- | --- |
+| L2 musl | c9699881af81f3d57aadfd586030660d726aae41c8ceae20c92cc318e0543e61 |
+| L3 GNU | aaa37972729d1e6a4cef16a9b1f23520f486570fc1584358e70503b4f41f2c01 |
+
+The installed KWin `--window-only` check passed on L2. One active window
+after minimize, close and eight simultaneous Opens. One network process
+under the same shell. A second automated Allow once after deployment
+passed with the same counts. Close left that one network process and
+no renderer. The original Chromium process remained connected. Removed
+the test helpers. The window check skipped service loss with a connected
+browser. See the separate [installed recovery](#alpine-toolbar-handoff-on-2026-12-28).
+
 ### Outstanding evidence
 
-Resume A on signed-in and awake desktops. Check L5 rendering, WebKit
-lifetime on L4, L5, L7 and L8a, the L7 tray watcher and session exit.
-L8a needs native browser startup, cross-origin frames, settlement and
-Swaybar interaction retested.
-L2 still needs attended checks. Confirm a connected browser
+Resume A on signed-in and awake desktops. Check L5 rendering and session
+exit. Retest WebKit lifetime on L4, L5, L7 and L8a after deploying the
+shell change there. Isolate browser and compositor behavior before
+assigning the L7 tray list or L8a startup, frame, settlement and Swaybar
+observations to Ghostlight. L2 used automated decisions. Confirm a connected browser
 before recovery, lending or inert credential decisions. B and C remain
 open. D needs live discovery, client removal and the remaining desktop
 checks. E requires a separate controlled release installation, exact
