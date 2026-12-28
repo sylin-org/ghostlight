@@ -63,7 +63,7 @@ when superseding a result. Track individual journeys within a row.
 | L3 | Bluefin GNOME 51 | A B C D E, host deployment | Preview and GNU processes passed. Greeter only. |
 | L4 | Void Xfce 4.20 | A B C D E, X11 | Preview and GNU processes passed. Missing WebKitGTK and user X11 session. |
 | L5 | Omarchy Hyprland | A B C, recovery | A single window and recovery passed. Focus failed previously. [Retest blocked by lock](LINUX.md#hyprland-focus-investigation-on-2026-12-28). B and C blocked. |
-| L6 | Debian labwc | A B C, recovery | A focus and no-tray recovery passed. B and C blocked. |
+| L6 | Debian labwc | A B C, recovery | A focus and no-tray recovery passed. [C partial](LINUX.md#installed-tabs-checks-on-2026-12-28). B and real lend blocked. |
 | L7 | Pop!_OS COSMIC | Prerequisites and available journeys | Preview and GNU processes passed. No graphical login. |
 | L8a | Guix System | Loader and native registration, applicable journeys | Selector refused unknown runtime. No deployment. |
 | L8b | NixOS | Loader and native registration, applicable journeys | GNU loader stub refused before preview. |
@@ -154,6 +154,17 @@ a lock. Added and exercised the preflight and tested the focus verdict with
 fixtures. See [L5](LINUX.md#hyprland-focus-investigation-on-2026-12-28).
 Staged the matching unpacked worker on L1. Awaiting a browser connection.
 
+2026-12-28. Integration, P4 and P7 on 690a29b2. The old capture fixture
+could not place a denial or cancellation at the reply boundary. The first
+probe counted document inventory as an operation. Restrict the hook to
+scripted calls through the guarded fake. The expanded tabs regressions
+passed, including denied preflight, late arrival, lost workspace after a
+receipt, target invalidation, stopped keys and renewed admission. Windows
+service tests passed 403 with two ignored, GNU release 402 with two ignored.
+Workspace fmt, clippy with warnings denied and the Rust budget guard passed.
+P5 and P8 also ran against the installed L6 edge and service. See the
+[CLI and MCP checks](LINUX.md#installed-tabs-checks-on-2026-12-28).
+
 ## Finding review
 
 These rows describe the evidence of this run. Each package retains its full
@@ -166,11 +177,11 @@ acceptance checklist. An unchecked combined criterion still lacks some proof.
 | GI-03, P3 | The broker reserves before the writer. Workbench HTTP and browser decisions share the result. Concurrent submission, abandonment, busy storage, cancellation and policy recheck cases passed. Saved and stopped have distinct outcomes. | Check both surfaces across an installed restart and a real permanent rule change in a controlled policy. |
 | GI-04, P6 | Reproduced the retired-recipient failure. Added reservation, placement, confirmation and status lookup tied to a connection. Worker tests cover stale selection, rejected placement, lost replies and group restoration. | Observe actual group, controlled set and workspace before and after a physical lend, reload and reconnect. |
 | GI-05, P5 | Session transitions now carry the selected or closed handle into flow. The focus, preference and ambiguity tests run against the same session store. | Repeat the concurrent handoff and flow sequence on two live workspaces. |
-| GI-06, P5 | Replaced periodic cancellation polling with a wake on cancellation. Session cases exercise expiry, cancellation before and during wait, overflow, latest notification, closed tab and browser gap. | Verify two simultaneous real waiters, including a scoped CLI and an MCP client. |
-| GI-07, P4 | Close freezes the selection and preflights it. Three-tab prefixes cover cancellation, wrong and lost receipts, and kept tabs. The result retains confirmed closes and suppresses unsafe retry advice. | Installed partial sweep and late lend. Check local forget failure independently. |
+| GI-06, P5 | Replaced periodic cancellation polling with a wake on cancellation. Session cases exercise expiry, cancellation before and during wait, overflow, latest notification, closed tab and browser gap. | L6 isolated simultaneous MCP and named CLI waits through cancellation and expiry. Verify a successful real claim and digest. |
+| GI-07, P4 | Close freezes the selection and preflights it. Three-tab prefixes cover cancellation, wrong and lost receipts, and kept tabs. The result retains confirmed closes and suppresses unsafe retry advice. | Release at each receipt, Hold, preflight refusal and late lend passed. Repeat the partial sweep with real tabs. |
 | GI-08, P7 | Typed projections replace shape readers in MCP. Four revision fixtures, flow references, handle and field recovery, images and result goldens passed. Six real Linux edge journeys read the script sentinel from text with a simulated browser. Audit contained the operation without the value. | Verify actual browser values and installed client display. |
-| GI-09, P7 | Private page-change cause. Tests vary or omit public reason and count two dispatches for read, inspect, find and capture versus one for a key. Cancellation and deadline guard the second attempt. | Check an authority change exactly between observation attempts. |
-| GI-10, P8 | Five variants, unchanged compact catalog, CLI and dispatch fixtures. Adding an unhandled Probe in a scratch copy failed both catalog and decode with E0004. Restoring it passed cargo check. | Keep the pilot limited to tabs. Check installed alias and flow parity. |
+| GI-09, P7 | Private page-change cause. Tests vary or omit public reason and count two dispatches for read, inspect, find and capture versus one for a key. Expired admission sent none. Hold, cancellation and a newly denied destination after the first call each stopped a second dispatch. | No open GI-09 fixture case. |
+| GI-10, P8 | Five variants, unchanged compact catalog, CLI and dispatch fixtures. Adding an unhandled Probe in a scratch copy failed both catalog and decode with E0004. Restoring it passed cargo check. | Installed L6 CLI aliases, raw calls, MCP and empty-workspace flows checked. Repeat on a real shared tab. |
 | GI-11, P12 | Guarded dispatch is explicit. Delayed writer tests cover Hold, cancellation, deadlines, replacement, unsupported requests and lost receipts. The selector loop no longer dispatches past its deadline. | Repeat final Hold and End with an actual browser writer. |
 | GI-12, P9 | Shared inspection and repair inventory, including owned LaunchAgent removal. Three real GNU installs, second install, byte checks and doctor passed. | Check removal on designated installations and client reload. Mac and Windows native checks remain open. |
 | GI-13, P10 | Typed roots, fallback and tile validation feed resolution. Roster, writer, guide and image checks passed without fixture churn. | Complete field-by-field mutation coverage and real consumer discovery on each OS. |
@@ -178,7 +189,7 @@ acceptance checklist. An unchecked combined criterion still lacks some proof.
 | GI-15, P12 | [Target matrix](../../1.0/ACCEPTANCE.md#target-matrix), launcher tests and native Windows, GNU and musl builds. Unknown libc and i686 refused. | Release-runner evidence remains distinct. No Mac distribution claim. |
 | GI-16, P12 | Generated approval choices, strict TypeScript frame checks and serialized Rust, worker and relay-opening tests passed. [Mixed peer results](PAIRS.md) cover the published worker and candidate archive. | Installed reload and real mixed service/extension pairs. |
 | GI-17, P6 | A blocked line no longer starves a healthy one. Tests cover publication retry, generation replacement, stale prompts, failed save and lost replies. A send alone cannot report success. | Compare popup and HTTP on a real prompt through reconnect. |
-| GI-18, P4 | Key sequences settle each stroke and recheck the binding. Prefix tests cover a middle navigation, interlock and an uncertain last receipt. Counts and repeat safety survive failure. | Repeat document replacement and expectation checks on batch-owned tabs. |
+| GI-18, P4 | Key sequences settle each stroke and recheck the binding. Prefix tests cover a middle navigation, interlock and an uncertain last receipt. Counts and repeat safety survive failure. | Target document replacement, denied landing and cancellation after two strokes passed. Repeat with real tabs. |
 | GI-19, P13 | Service assembly owns the observer. Runtime transitions, no-op intents, reconnect and writer veto use existing wire names. | Observe physical toolbar control on the installed pair. |
 
 Windows fmt, clippy, workspace tests, JS syntax, page-runtime, workbench, launcher,

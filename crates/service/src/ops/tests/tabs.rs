@@ -14,6 +14,48 @@ use super::*;
 use crate::provenance::{Attribution, ConnectionEvidence, Source};
 use std::sync::Arc;
 
+/// Deliver a session or policy event after the real guarded fake answers but
+/// before the executor sees that reply. Count only calls made after installation.
+fn after_reply(
+    executor: &mut ApplicationExecutor,
+    inner: Arc<FakeBrowser>,
+    event: impl Fn(usize) + Send + Sync + 'static,
+) {
+    use crate::chromium::{BrowserDispatch, BrowserSummary};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct WithEvent<F> {
+        inner: Arc<FakeBrowser>,
+        replies: AtomicUsize,
+        event: F,
+    }
+    impl<F: Fn(usize) + Send + Sync> BrowserPort for WithEvent<F> {
+        fn call_guarded(
+            &self,
+            browser: &str,
+            command: BrowserCommand,
+            dispatch: BrowserDispatch<'_>,
+        ) -> Result<BrowserOutcome, BrowserError> {
+            // The fake answers document inventory separately. Attach the
+            // event to the scripted command, after inventory and admission.
+            let inventory = matches!(command, BrowserCommand::DescribeDocuments { .. });
+            let result = self.inner.call_guarded(browser, command, dispatch);
+            if !inventory {
+                (self.event)(self.replies.fetch_add(1, Ordering::SeqCst) + 1);
+            }
+            result
+        }
+        fn browsers(&self) -> Vec<BrowserSummary> {
+            self.inner.browsers()
+        }
+    }
+    executor.browser = Arc::new(WithEvent {
+        inner,
+        event,
+        replies: AtomicUsize::new(0),
+    });
+}
+
 /// Open one fresh controlled tab and return its handle.
 fn open_at(
     executor: &ApplicationExecutor,
@@ -1685,75 +1727,72 @@ fn held_tab(
     (handle, landed)
 }
 
-/// ACCEPTANCE Governance 9 and 14: a close is authorized on its own. Closing needs Action on the
-/// tab's host; a held tab can be closed; under the close setting a denied landing, a retained one
-/// and a held tab are closed even under a read-only policy.
+/// A sequence settles each stroke and runs the final expectation only after
+/// all receipts. Any earlier exit keeps its precise prefix and forbids replay.
 #[test]
-fn a_close_is_authorized_on_its_own() {
-    use crate::chromium::BrowserError;
-    // Every prefix survives a refused, lost or mismatched next receipt.
-    for prefix in 0..3 {
-        for fault in ["cancel", "wrong", "lost", "kept"] {
-            let (executor, browser, store, workspace, audit) = fixture();
-            for id in 7..10 {
-                open_at(
-                    &executor,
-                    &browser,
-                    &workspace,
-                    id,
-                    "https://example.com/PRIVATE_SWEEP",
-                );
+fn a_key_sequence_stops_at_the_first_unsettled_stroke() {
+    // The second stroke can replace the document holding the target, land
+    // outside the permitted hosts, or be the last one before cancellation.
+    for event in ["replace", "deny", "cancel"] {
+        let policy = example_com_only();
+        let (mut executor, browser, workspace, target) = if event == "replace" {
+            let (executor, browser, _, workspace, _, target) =
+                super::execution::workspace_with_a_target();
+            (executor, browser, workspace, Some(target))
+        } else {
+            let (executor, browser, _, workspace, _) = fixture_with_governance(policy.facade());
+            open_at(&executor, &browser, &workspace, 7, "https://example.com/");
+            (executor, browser, workspace, None)
+        };
+        let token = CancellationToken::default();
+        let cancel = token.clone();
+        after_reply(&mut executor, browser.clone(), move |reply| {
+            if event == "cancel" && reply == 2 {
+                cancel.cancel(crate::ops::CancelCause::Client);
             }
-            let tabs = store.tabs(&workspace).unwrap();
-            for tab in &tabs[..prefix] {
-                browser.push(Ok(BrowserOutcome::TabClosed {
-                    tab_id: tab.physical_id,
-                }));
-            }
-            match fault {
-                "wrong" => browser.push(Ok(BrowserOutcome::TabClosed { tab_id: 99 })),
-                "lost" => browser.push(Err(BrowserError::DisconnectedAfterDispatch)),
-                "kept" => {
-                    for _ in prefix..3 {
-                        browser.push(Err(BrowserError::LocalInterlock("kept".into())));
-                    }
-                }
-                _ => browser.push(Err(BrowserError::CancelledBeforeDispatch)),
-            }
-            let sweep = executor.execute(
-                &workspace,
-                "browser_tabs",
-                json!({"action":"close_all"}),
-                &CancellationToken::default(),
-            );
-            assert_eq!(
-                sweep.facts["closed_tabs"].as_array().unwrap().len(),
-                prefix,
-                "{sweep:?}"
-            );
-            assert_eq!(store.tabs(&workspace).unwrap().len(), 3 - prefix);
-            if fault == "kept" {
-                assert_eq!(sweep.status, Status::Succeeded);
-                assert_eq!(
-                    sweep.facts["kept_tabs"].as_array().unwrap().len(),
-                    3 - prefix
-                );
+        });
+        for position in 1..=2 {
+            let url = if position == 2 && event == "deny" {
+                "https://elsewhere.test/"
             } else {
-                assert_eq!(sweep.facts["uncertain"], usize::from(fault != "cancel"));
-                assert!(sweep.summary.contains(&format!("{prefix} of 3")));
-                if fault != "cancel" {
-                    assert_eq!(sweep.effect, Effect::Unknown);
-                } else if prefix > 0 {
-                    assert_eq!(sweep.effect, Effect::Partial);
-                }
-            }
-            if sweep.effect != Effect::None {
-                assert!(!sweep.repeat_safe);
-            }
-            assert!(!serde_json::to_string(&*audit.0.lock().unwrap())
-                .unwrap()
-                .contains("PRIVATE_SWEEP"));
+                "https://example.com/"
+            };
+            browser.push(Ok(BrowserOutcome::KeyPressed {
+                tab: tab(7, url),
+                key: "Tab".into(),
+                subject: None,
+                committed_urls: if position == 2 && event != "cancel" {
+                    vec![url.into()]
+                } else {
+                    vec![]
+                },
+            }));
         }
+        let mut args = json!({"strokes":["Tab","Tab","Tab"],"expect":{"condition":"load_ready"}});
+        if let Some(target) = target {
+            args["target"] = json!(target);
+        }
+        let before = browser.calls().len();
+        let result = executor.execute(&workspace, "browser_press_key", args, &token);
+        let calls = browser.calls();
+        assert_eq!(
+            calls[before..]
+                .iter()
+                .filter(|c| matches!(c, BrowserCommand::PressKey(_)))
+                .count(),
+            2,
+            "{event}: {result:?}"
+        );
+        assert!(!calls[before..]
+            .iter()
+            .any(|c| matches!(c, BrowserCommand::Observe(_))));
+        assert_ne!(result.status, Status::Succeeded);
+        assert_eq!(result.facts["strokes_completed"], 2, "{event}: {result:?}");
+        assert_eq!(result.facts["remaining"], 1);
+        assert_eq!(result.facts["uncertain"], 0);
+        assert_eq!(result.effect, Effect::Partial);
+        assert!(!result.repeat_safe);
+        assert!(result.next_steps.is_empty());
     }
     for prefix in 0..=3 {
         for uncertain in [false, true] {
@@ -1829,6 +1868,155 @@ fn a_close_is_authorized_on_its_own() {
             }
         }
     }
+}
+
+/// ACCEPTANCE Governance 9 and 14: a close is authorized on its own. Closing needs Action on the
+/// tab's host; a held tab can be closed; under the close setting a denied landing, a retained one
+/// and a held tab are closed even under a read-only policy.
+#[test]
+fn a_close_is_authorized_on_its_own() {
+    use crate::chromium::BrowserError;
+    // Every prefix survives a refused, lost or mismatched next receipt.
+    for prefix in 0..3 {
+        for fault in ["cancel", "wrong", "lost", "kept"] {
+            let (executor, browser, store, workspace, audit) = fixture();
+            for id in 7..10 {
+                open_at(
+                    &executor,
+                    &browser,
+                    &workspace,
+                    id,
+                    "https://example.com/PRIVATE_SWEEP",
+                );
+            }
+            let tabs = store.tabs(&workspace).unwrap();
+            for tab in &tabs[..prefix] {
+                browser.push(Ok(BrowserOutcome::TabClosed {
+                    tab_id: tab.physical_id,
+                }));
+            }
+            match fault {
+                "wrong" => browser.push(Ok(BrowserOutcome::TabClosed { tab_id: 99 })),
+                "lost" => browser.push(Err(BrowserError::DisconnectedAfterDispatch)),
+                "kept" => {
+                    for _ in prefix..3 {
+                        browser.push(Err(BrowserError::LocalInterlock("kept".into())));
+                    }
+                }
+                _ => browser.push(Err(BrowserError::CancelledBeforeDispatch)),
+            }
+            let sweep = executor.execute(
+                &workspace,
+                "browser_tabs",
+                json!({"action":"close_all"}),
+                &CancellationToken::default(),
+            );
+            assert_eq!(
+                sweep.facts["closed_tabs"].as_array().unwrap().len(),
+                prefix,
+                "{sweep:?}"
+            );
+            assert_eq!(store.tabs(&workspace).unwrap().len(), 3 - prefix);
+            if fault == "kept" {
+                assert_eq!(sweep.status, Status::Succeeded);
+                assert_eq!(
+                    sweep.facts["kept_tabs"].as_array().unwrap().len(),
+                    3 - prefix
+                );
+            } else {
+                assert_eq!(sweep.facts["uncertain"], usize::from(fault != "cancel"));
+                assert!(sweep.summary.contains(&format!("{prefix} of 3")));
+                if fault != "cancel" {
+                    assert_eq!(sweep.effect, Effect::Unknown);
+                } else if prefix > 0 {
+                    assert_eq!(sweep.effect, Effect::Partial);
+                }
+            }
+            if sweep.effect != Effect::None {
+                assert!(!sweep.repeat_safe);
+            }
+            assert!(!serde_json::to_string(&*audit.0.lock().unwrap())
+                .unwrap()
+                .contains("PRIVATE_SWEEP"));
+        }
+    }
+    // A released workspace is the one way local forget can fail. A receipt
+    // already in flight is still a closed tab. A late lend is outside the sweep.
+    for event in ["release", "lend", "hold"] {
+        for at in 1..=3 {
+            let (mut executor, browser, store, workspace, _) = fixture();
+            for id in 7..10 {
+                open_at(&executor, &browser, &workspace, id, "https://example.com/");
+            }
+            let tabs = store.tabs(&workspace).unwrap();
+            let before = browser.calls().len();
+            for tab in &tabs {
+                browser.push(Ok(BrowserOutcome::TabClosed {
+                    tab_id: tab.physical_id,
+                }));
+            }
+            let sessions = store.clone();
+            let owner = workspace.clone();
+            let governance = executor.governance.clone();
+            after_reply(&mut executor, browser.clone(), move |reply| {
+                if reply == at {
+                    match event {
+                        "release" => {
+                            sessions.release(&owner);
+                        }
+                        "lend" => {
+                            sessions
+                                .share_tab_from_browser(
+                                    FAKE_BROWSER,
+                                    tab(42, "https://example.com/late"),
+                                    Some(owner.as_str()),
+                                )
+                                .unwrap();
+                        }
+                        _ => {
+                            governance.apply_runtime_intent(RuntimeControlIntent::Hold);
+                        }
+                    }
+                }
+            });
+            let sweep = executor.execute(
+                &workspace,
+                "browser_tabs",
+                json!({"action":"close_all"}),
+                &CancellationToken::default(),
+            );
+            let closed = if event == "lend" { 3 } else { at };
+            let expected: Vec<_> = tabs[..closed].iter().map(|t| t.handle.as_str()).collect();
+            assert_eq!(
+                sweep.facts["closed_tabs"],
+                json!(expected),
+                "{event} at {at}: {sweep:?}"
+            );
+            assert_eq!(browser.calls().len() - before, closed);
+            assert_eq!(
+                sweep.effect,
+                if closed == 3 {
+                    Effect::Applied
+                } else {
+                    Effect::Partial
+                }
+            );
+            assert!(!sweep.repeat_safe);
+            if event == "release" || closed < 3 {
+                assert_ne!(sweep.status, Status::Succeeded);
+                assert!(sweep.next_steps.is_empty());
+                assert_eq!(sweep.facts["remaining"], 3 - closed);
+                assert_eq!(sweep.facts["uncertain"], 0);
+            }
+            if event == "lend" {
+                let left = store.tabs(&workspace).unwrap();
+                assert_eq!(left.len(), 1);
+                assert_eq!(left[0].physical_id, 42);
+            } else if event == "hold" {
+                assert_eq!(store.tabs(&workspace).unwrap().len(), 3 - closed);
+            }
+        }
+    }
     // closing a tab needs action on its host.
     {
         let policy = TestPolicy::new();
@@ -1867,6 +2055,19 @@ fn a_close_is_authorized_on_its_own() {
         assert_eq!(workspaces.tab_bindings(workspace.as_str()).len(), 2);
 
         browser.push(Ok(BrowserOutcome::TabClosed { tab_id: 7 }));
+        // A later denied member also blocks the whole sweep before the
+        // queued receipt for the permitted member can be consumed.
+        let denied = executor.execute(
+            &workspace,
+            "browser_tabs",
+            json!({"action":"close_all"}),
+            &CancellationToken::default(),
+        );
+        assert_eq!(denied.status, Status::Blocked);
+        assert_eq!(denied.effect, Effect::None);
+        assert_eq!(browser.calls().len(), before);
+        assert_eq!(workspaces.tab_bindings(workspace.as_str()).len(), 2);
+
         let closed = executor.execute(
             &workspace,
             "browser_tabs",
@@ -2115,58 +2316,77 @@ fn a_page_that_changes_during_a_capture_is_captured_again_not_lost() {
         ("browser_screenshot", json!({}), 2),
         ("browser_press_key", json!({"key":"Tab"}), 1),
     ] {
-        let (executor, browser, _, workspace, _) = fixture();
+        let (executor, browser, store, workspace, _) = fixture();
         open_at(&executor, &browser, &workspace, 7, "https://example.com/");
         let before = browser.calls().len();
+        // Time waiting for admission also spends the sole retry budget.
+        let mut request = crate::ops::PreparedInvocation::new(
+            InvocationId::mint(),
+            tool,
+            args.clone(),
+            workspace.clone(),
+            store.single_connection(&workspace).unwrap(),
+        );
+        request.deadline = std::time::Instant::now();
+        let expired = executor.execute_prepared(&request, crate::ops::Admission::Queued);
+        assert_eq!(expired.facts["reason"], "deadline", "{tool}: {expired:?}");
+        assert_eq!(browser.calls().len(), before);
         for _ in 0..2 {
             browser.push(Err(BrowserError::PageChanged));
         }
-        let result = executor.execute(&workspace, tool, args, &CancellationToken::default());
+        let result = executor.execute(
+            &workspace,
+            tool,
+            args.clone(),
+            &CancellationToken::default(),
+        );
         assert_eq!(browser.calls().len() - before, count, "{tool}: {result:?}");
-    }
-    use crate::chromium::{BrowserDispatch, BrowserPort, BrowserSummary};
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::time::Instant;
+        if count == 1 {
+            continue;
+        }
 
-    /// Commits a new document in tab 7 while each of its first `commits` captures runs, as a
-    /// sign-in redirect does.
-    struct Committing {
-        inner: Arc<FakeBrowser>,
-        workspaces: crate::session::WorkspaceStore,
-        commits: AtomicUsize,
-    }
-    impl BrowserPort for Committing {
-        fn call(
-            &self,
-            browser: &str,
-            command: BrowserCommand,
-            deadline: Instant,
-            cancelled: &AtomicBool,
-        ) -> Result<BrowserOutcome, BrowserError> {
-            let capture = matches!(command, BrowserCommand::Screenshot { .. });
-            let result = self.inner.call(browser, command, deadline, cancelled);
-            let commits = self.commits.load(Ordering::SeqCst);
-            if capture && commits > 0 {
-                self.commits.store(commits - 1, Ordering::SeqCst);
-                self.workspaces.note_browser_landing(
-                    FAKE_BROWSER,
-                    7,
-                    "https://example.com/signed-in",
+        // The next observation must authorize the page now in the tab. Cancellation
+        // and Hold during the first attempt also prevent a second physical command.
+        for change in ["denied landing", "cancel", "hold"] {
+            let policy = example_com_only();
+            let (mut executor, browser, store, workspace, _) =
+                fixture_with_governance(policy.facade());
+            open_at(&executor, &browser, &workspace, 7, "https://example.com/");
+            let before = browser.calls().len();
+            browser.push(Err(BrowserError::PageChanged));
+            let token = CancellationToken::default();
+            let cancellation = token.clone();
+            let governance = executor.governance.clone();
+            after_reply(&mut executor, browser.clone(), move |reply| {
+                assert_eq!(reply, 1, "{tool} after {change}");
+                match change {
+                    "cancel" => cancellation.cancel(crate::ops::CancelCause::Client),
+                    "hold" => {
+                        governance.apply_runtime_intent(RuntimeControlIntent::Hold);
+                    }
+                    _ => {
+                        store
+                            .note_browser_landing(FAKE_BROWSER, 7, "https://elsewhere.test/")
+                            .unwrap();
+                    }
+                }
+            });
+            let result = executor.execute(&workspace, tool, args.clone(), &token);
+            assert_eq!(
+                browser.calls().len() - before,
+                1,
+                "{tool} after {change}: {result:?}"
+            );
+            assert_eq!(result.effect, Effect::None);
+            if change == "cancel" {
+                assert!(token.is_cancelled());
+            } else {
+                assert_eq!(
+                    result.status,
+                    Status::Blocked,
+                    "{tool} after {change}: {result:?}"
                 );
             }
-            result
-        }
-        fn call_guarded(
-            &self,
-            browser: &str,
-            command: BrowserCommand,
-            dispatch: BrowserDispatch<'_>,
-        ) -> Result<BrowserOutcome, BrowserError> {
-            (dispatch.admit)()?;
-            self.call(browser, command, dispatch.deadline, dispatch.cancelled)
-        }
-        fn browsers(&self) -> Vec<BrowserSummary> {
-            self.inner.browsers()
         }
     }
 
@@ -2183,10 +2403,11 @@ fn a_page_that_changes_during_a_capture_is_captured_again_not_lost() {
             &CancellationToken::default(),
         );
         let handle = opened.facts["tab"].as_str().unwrap().to_owned();
-        executor.browser = Arc::new(Committing {
-            inner: browser.clone(),
-            workspaces: workspaces.clone(),
-            commits: AtomicUsize::new(commits),
+        let store = workspaces.clone();
+        after_reply(&mut executor, browser.clone(), move |reply| {
+            if reply <= commits {
+                store.note_browser_landing(FAKE_BROWSER, 7, "https://example.com/signed-in");
+            }
         });
         browser.push(Ok(super::documents::captured_image()));
         browser.push(Ok(super::documents::captured_image()));

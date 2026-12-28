@@ -207,6 +207,30 @@ windows, focus failure and a successful sequence. No compositor settings or
 application focus policy changed. An unlocked run and a launcher gesture
 are still required.
 
+### Installed tabs checks on 2026-12-28
+
+L6 used the integrated GNU images above on Debian labwc with no browser.
+The shell stayed closed. A real stdio MCP client (2025-11-25) and a separate
+named CLI scope used the installed edge. Both started and finished with empty
+tab lists. No browser was launched. These are partial C checks.
+
+- MCP `tools/list` matched all 23 entries of the catalog golden after changing
+  only the platform-specific upload example to the Linux path. Compact JSON
+  measured 32,986 characters. The CLI catalog command lists names only.
+- Compared MCP, `ghostlight call browser_tabs` and one-step `browser_flow`
+  results. Focus on a missing handle failed, closing it was idempotent,
+  closing the empty set succeeded and an unfulfilled wait reached its deadline.
+  Supplying digest on list failed. A list with an unknown field succeeded with
+  ignored input reported. No call had a browser effect.
+- The CLI default, list, focus, close, close-all, close_all, wait with
+  --no-digest and --wait-shared agreed with those outcomes. The shortcut
+  rejected --no-digest on list. MCP and CLI accepted 100 and 30000 ms.
+  At 99 and 30001 ms MCP reported adjustment to those bounds.
+- With one MCP and one CLI connection visible together, cancelled the MCP
+  wait by request ID. It returned cancelled. A new list on the same stream
+  completed before the scoped CLI wait reached its own deadline. Both clients
+  exited. A real lend, digest and successful claim still require a browser.
+
 ### Outstanding evidence
 
 A greeter cannot establish desktop acceptance. Resume the second Plasma, GNOME
