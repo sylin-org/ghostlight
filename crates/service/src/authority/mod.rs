@@ -27,14 +27,14 @@ use std::str::FromStr;
 use std::sync::atomic::{AtomicU16, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::chromium::BrowserPort;
-use crate::chromium::{RuntimeControlIntent, RuntimeControlState};
+mod control;
 use crate::host::record::atomic_replace;
 use crate::intake::session::IntakeChannel;
 use crate::language::channel_switch::ChannelsOff;
 use crate::language::outcome::PolicyAuthor;
 use crate::language::policy;
 use crate::sync::lock;
+pub use control::{RuntimeControlIntent, RuntimeControlState};
 use file_state::FileState;
 use host_pattern::{url_host, HostPattern, ParsedHosts};
 use manifest::PolicySetting;
@@ -2249,16 +2249,6 @@ impl GovernanceFacade {
     #[must_use]
     pub fn controls(&self) -> Arc<RuntimeControls> {
         Arc::clone(&self.controls)
-    }
-
-    /// Send every change of the runtime control state to every browser `port` reaches.
-    ///
-    /// The notice is best effort and has no receipt: the state itself is what governance checks
-    /// before each effect, and the port replays it to a browser that connects later.
-    pub fn relay_runtime_state(&self, port: Arc<dyn BrowserPort>) {
-        self.controls.observe(Arc::new(move |state| {
-            let _ = port.publish_control_state(state);
-        }));
     }
 
     /// Apply one extension-toolbar intent at the service authority owner.

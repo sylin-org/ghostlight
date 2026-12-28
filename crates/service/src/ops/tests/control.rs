@@ -137,7 +137,7 @@ fn a_persons_control_stops_the_next_effect_and_never_rewrites_a_sent_one() {
         let (executor, browser, _, workspace, audit) = fixture();
         let notices = Arc::new(Notices::default());
         executor.workbench.attach_presentation(notices.clone());
-        executor.governance.relay_runtime_state(browser.clone());
+        crate::service::relay_runtime_state(&executor.governance, browser.clone());
         executor.governance.apply_runtime_intent(intent);
         executor.governance.apply_runtime_intent(intent);
         assert_eq!(

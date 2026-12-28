@@ -32,7 +32,7 @@ two findings share a package.
 | [P10](P10.md) | Make roster data effective | GI-13 | P9 | Verifying | Host |
 | [P11](P11.md) | Protect detached update attempts | GI-14 | - | Verifying | Host |
 | [P12](P12.md) | Prove target, writer and wire contracts | GI-11 GI-15 GI-16 | - | Verifying | Transport and integration |
-| [P13](P13.md) | Bind control observation in assembly | GI-19 | - | Active | Integration |
+| [P13](P13.md) | Bind control observation in assembly | GI-19 | - | Verifying | Integration |
 
 ## Decision checkpoints
 
@@ -122,6 +122,14 @@ The opt-in Linux startup check now includes the real desktop image and observes
 the ten-minute idle limit without resetting it through status. On the GNU host
 slice both L9 runs blocked the Ask with no effect and had no shell. Debian exited
 after 600,540 ms and Ubuntu after 600,697 ms following client disconnect.
+
+2026-12-28. P13 GI-19 on 97be232c. The service installs the single observer.
+Authority owns the state and intent with the same snake_case wire words. Removed
+the port-taking setter and migrated production and fixture assemblies. Windows
+service tests passed the authority transition table, queued dispatch veto,
+workbench with and without a browser and Hold/End before and after dispatch.
+The same observer feeds the existing attach/reconnect path. Physical toolbar
+validation still depends on a connected installed browser.
 
 ## Integration and close
 

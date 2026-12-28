@@ -85,6 +85,14 @@ use presence::Presence;
 use shell::{ShellRoute, TrayRelay};
 use toolset::Toolsets;
 
+/// Wire the one observer at assembly. The port restores the last view on attach.
+/// Enforcement still reads authority directly before each dispatch.
+pub(crate) fn relay_runtime_state(governance: &GovernanceFacade, port: Arc<dyn BrowserPort>) {
+    governance.controls().observe(Arc::new(move |state| {
+        let _ = port.publish_control_state(state);
+    }));
+}
+
 use admission::{Capacity, QueueBudget};
 use idle::Streams;
 use lifetime::{Clock, ReadyWatch, SystemClock, READY_LIMIT};
@@ -391,7 +399,7 @@ impl ServiceHost {
             Arc::clone(&streams),
             Arc::clone(&diagnostics) as Arc<dyn AdapterLifecycleObserver>,
         )));
-        governance.relay_runtime_state(browser_port.clone());
+        relay_runtime_state(&governance, browser_port.clone());
         let presentation = PresentationReactor::new(Arc::new(BrowserPresentation::new(
             browser_port.clone(),
             workspaces.clone(),

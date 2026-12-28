@@ -724,7 +724,7 @@ fn every_catalog_variant_is_admitted_by_exactly_its_rawx_set() {
             // Under configured policy: refused without each capability, then admitted by its set.
             let policy = TestPolicy::new();
             let (executor, browser, _, workspace, audit) = fixture_with_governance(policy.facade());
-            executor.governance.relay_runtime_state(browser.clone());
+            crate::service::relay_runtime_state(&executor.governance, browser.clone());
             let (tab_handle, target, button) = established(&executor, &browser, &workspace);
             let case = cases(&target, &button, &tab_handle).swap_remove(index);
             if case.tool == "browser_record" && case.variant != Some("start") {
