@@ -4,6 +4,14 @@ This page is the current state and nothing else. Every earlier dated section, fr
 through 2026-10-16, moved verbatim to [history/status-through-2026-10-16.md](history/status-through-2026-10-16.md).
 Decisions live in [adr/](adr/README.md), standing preferences in [MEMORY.md](MEMORY.md).
 
+## In progress
+
+The [architecture assessment](research/generic-invokers-specific-implementors.md) of
+`1b8f249a` informs accepted [ADR-0211](adr/0211-generic-invokers-specific-implementors.md).
+The [arch-2 batch](tasks/arch-2/BOOTSTRAP.md) covers all 19 findings in 13 packages and
+includes [Linux desktop acceptance](tasks/arch-2/LINUX.md). Resume in the
+[ledger](tasks/arch-2/LEDGER.md). P1 and P12 started in parallel.
+
 ## Published
 
 - Release 3.0.0 is the latest public release, published on 2026-11-28: the GitHub release
@@ -20,7 +28,7 @@ Decisions live in [adr/](adr/README.md), standing preferences in [MEMORY.md](MEM
 ## Branches
 
 Only `main` and `dev`, locally and on the remote (AGENTS.md, Branches). `main` holds the published
-3.0.0 product and its public state. `dev` matches `main` at the published 3.0.0 state
+3.0.0 product and its public state. `dev` builds on the published 3.0.0 state
 (`rebuild-3.0`, `deep-3.0`, and `co-pilot-3.1` shipped). Older branch heads are kept as `archive/`
 tags.
 
