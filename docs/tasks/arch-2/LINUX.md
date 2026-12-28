@@ -712,12 +712,78 @@ a reboot. The temporary Node binary, input tool, fixtures and reports
 there still need cleanup when the machine is stable. Test tabs were
 preserved. Final service health could not be checked.
 
+### Void Xfce Store acceptance on 2026-12-28
+
+L4, Void x86_64 glibc 2.41, Xfce session 4.20.4, Xfwm4 4.20.0.
+The local seat reported X11 with a native Xorg server at 1920 by 1080.
+The three development images matched the [fleet build](#fleet-deployment-on-2026-12-28).
+Used ad5bb310 tests. NetworkManager had DNS servers but the system
+resolver file was empty. The owner authenticated locally. Regenerated
+the file with resolvconf. XBPS installed WebKitGTK 2.50.4 including
+JavaScriptCore 4.1, Chromium 159.0.8154.58 and inspection tools.
+Fifteen installs, no package upgrades or removals.
+
+- Launched the installed Applications entry with gtk-launch. X11 showed
+  one visible, focused window owned by the installed desktop process,
+  with the expected WM_CLASS and a 32 by 32 icon. Minimize set Hidden.
+  CLI Open restored focus. Close left the same service and the tray.
+  Selected Open Ghostlight from the Xfce panel. Eight concurrent Opens
+  settled on one active, viewable window with the setup screen rendered.
+  X11 checks matched the client list, active window, PID and map state.
+- Closed to the tray with no connected browser. Eleven WebKit network
+  processes remained under the shell. Tray Quit stopped the shell,
+  service and children and removed the tray item. A cold CLI Open
+  restored the workbench.
+- The workbench Add button launched Chromium despite a different default
+  browser. Installed the Store listing in the normal profile. Verified
+  3.0.0, the Store origin on the native edge and the published scripts.
+  Only the manifest and four icons differed from v3.0.0. Removed the
+  unused unpacked copy after verifying all 44 files against d63b261a.
+  This was a fresh install without sign-in, a toggle or browser restart.
+- All four installed recovery phases passed. Registration repair, native
+  edge replacement and service loss recovered with Chromium open. The
+  initialized MCP stream survived. The interrupted POST ran once. The
+  workbench stayed in the tray.
+- All 15 live checks passed in 88 calls with at least one success for
+  each of the 23 tools. Settlement passed all 44 calls at the existing
+  timing thresholds.
+- Lent two local pages through the toolbar. The CLI read and focused
+  its page while a sibling listed none. The named MCP recipient matched
+  the Chromium group. Its digest had 15 distinct control handles and
+  reported truncation. An implicit read reached control 19. A second
+  wait expired. Two MCP workspaces stayed isolated. A flow focused B
+  and changed only B. An implicit read outside it reported ambiguity.
+  Script values appeared in both text and structured output.
+- Stroke two of three navigated once. The target went stale. Two strokes
+  completed, one remained and none were uncertain. The result reported
+  a partial effect and unsafe retry. No key reached the landing page.
+  Close all kept both handles and reported no effect.
+- As on [Bluefin](#bluefin-approval-comparison), the Store popup showed
+  Ready beside the visible workbench prompt. Missing acknowledgement,
+  cancellation, expiry and explicit Deny left both fields untouched.
+  The owner selected Allow once in the workbench. Both dummy values
+  matched with 17 and 15 input events and no submission. No script or
+  dummy input markers appeared in the audit. No separate diagnostic
+  logs were available.
+- Desktop Pause blocked a named read with `runtime_hold`. Resume restored
+  the read. Popup End session blocked it with `session_ended`. Start a
+  new session restored Ready. The popup still named the earlier recovery
+  client as browsing after that test had exited. Check that label against
+  the service's session lifetime before attributing a cause.
+
+After the final close, six WebKit network processes remained under the
+second shell. Stopped only that idle shell. Its children exited. The
+service restored one tray shell without opening a window. The original
+Chromium process stayed connected. Doctor showed Ready and four current
+registrations. No CLI or MCP clients remained. Removed temporary tools,
+captures and reports. Preserved the test tabs. Normal desktop logout,
+the final dispatch race and a live Store upgrade remain unverified.
+
 ### Outstanding evidence
 
-Resume A on signed-in and awake desktops. Check L5 rendering and
-WebKit lifetime, GNOME session exit, X11, COSMIC and
-Sway. L2 still needs attended checks. L4 still needs
-WebKitGTK 4.1. L4 and L7 need a native browser. Confirm a connected browser
+Resume A on signed-in and awake desktops. Check L5 rendering, WebKit
+lifetime on L4 and L5, session exit, COSMIC and Sway. L2 still needs
+attended checks. L7 needs a native browser. Confirm a connected browser
 before recovery, lending or inert credential decisions. B and C remain
 open. D needs live discovery, client removal and the remaining desktop
 checks. E requires a separate controlled release installation, exact
