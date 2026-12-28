@@ -9,7 +9,10 @@ The source changes for all 19 findings are in place. Acceptance is open. See
 [the finding review](#finding-review) for the checks behind each row and
 [the integrated run](LINUX.md#integrated-run-of-2026-12-28) before a new deployment.
 After unlock, run the [L5 focus check](../../../tests/linux/README.md#hyprland-focus)
-and compare a local launcher gesture. Continue A through E
+and compare a local launcher gesture. The L5 test window and service are
+stopped. The L1 unpacked archive is extracted and ready for manual loading.
+Confirm a browser connection in status before running recovery. Doctor can
+say Ready when only on-demand startup is available. Continue A through E
 with signed-in Plasma 6.6, GNOME and X11 sessions and the installed candidate
 extension. B and C require a normally launched connected browser, a human lending
 a test tab and an attended credential decision. Preserve existing release channels.
@@ -176,6 +179,16 @@ registration evidence](LINUX.md#installed-registration-checks-on-2026-12-28)
 for L1 consumer discovery and L6 removal and restoration. No client was
 removed. L5 was left stopped and the locked opt-in run returned 2.
 
+2026-12-28. P13 and P12, GI-19 and GI-11, baseline 7eaf9228. The previous
+transition table covered only ordered inputs. Released Hold and End from
+the same barrier through the service observer. A single End or Hold then
+End are the only valid deliveries. Both a later browser and a replacement
+generation now have assertions on the ended state in the opening frame.
+The assembled race and Protocol 4 attach tests passed 20 repeated pairs on
+Windows. The service suite passed 403 tests on Windows and 402 in the GNU
+release build, two ignored on each. The final writer and no-op cases remain green. Workspace formatting, clippy
+and the test budget passed. The physical toolbar remains part of B.
+
 ## Finding review
 
 These rows describe the evidence of this run. Each package retains its full
@@ -201,7 +214,7 @@ acceptance checklist. An unchecked combined criterion still lacks some proof.
 | GI-16, P12 | Generated approval choices, strict TypeScript frame checks and serialized Rust, worker and relay-opening tests passed. [Mixed peer results](PAIRS.md) cover the published worker and candidate archive. | Installed reload and real mixed service/extension pairs. |
 | GI-17, P6 | A blocked line no longer starves a healthy one. Tests cover publication retry, generation replacement, stale prompts, failed save and lost replies. A send alone cannot report success. | Compare popup and HTTP on a real prompt through reconnect. |
 | GI-18, P4 | Key sequences settle each stroke and recheck the binding. Prefix tests cover a middle navigation, interlock and an uncertain last receipt. Counts and repeat safety survive failure. | Target document replacement, denied landing and cancellation after two strokes passed. Repeat with real tabs. |
-| GI-19, P13 | Service assembly owns the observer. Runtime transitions, no-op intents, reconnect and writer veto use existing wire names. | Observe physical toolbar control on the installed pair. |
+| GI-19, P13 | Service assembly owns the observer. The concurrent Hold and End test, no-op intents, late attach, reconnect and writer veto passed with existing wire names. | Observe physical toolbar control on the installed pair. |
 
 Windows fmt, clippy, workspace tests, JS syntax, page-runtime, workbench, launcher,
 budget, connector and freeze checks passed. The extension suite passed 541 cases

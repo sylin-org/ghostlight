@@ -531,7 +531,9 @@ fn a_connection_registered_after_a_publish_missed_it_ends_on_the_published_state
         ..PopupContext::default()
     };
     port.publish_popup_context(&view).unwrap();
-    drop(healthy.wait(|seen| seen.of_kind("popup_context").len() == 1));
+    let joined = healthy.wait(|seen| seen.of_kind("popup_context").len() == 1);
+    assert_eq!(joined.frames[0]["control_state"], "ended");
+    drop(joined);
     view.sessions[0].tab_count = 2;
     port.publish_popup_context(&view).unwrap();
     drop(healthy.wait(|seen| seen.of_kind("popup_context").len() == 2));
@@ -547,6 +549,7 @@ fn a_connection_registered_after_a_publish_missed_it_ends_on_the_published_state
     let (replacement, attached) = attach(&port, &FakeExtension::hello(FOUR));
     attached.unwrap();
     let seen = replacement.wait(|seen| !seen.of_kind("popup_context").is_empty());
+    assert_eq!(seen.frames[0]["control_state"], "ended");
     assert_eq!(
         seen.of_kind("popup_context")[0]["sessions"][0]["tab_count"],
         2

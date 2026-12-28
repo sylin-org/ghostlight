@@ -132,6 +132,31 @@ fn directive(intent: RuntimeControlIntent) -> &'static str {
 /// - After dispatch: an applied or uncertain receipt keeps its effect; after Resume the tab works.
 #[test]
 fn a_persons_control_stops_the_next_effect_and_never_rewrites_a_sent_one() {
+    // Simultaneous intents have only two legal publication orders. End
+    // wins either way, and the service observer cannot publish a late Hold.
+    {
+        use RuntimeControlState::{Ended, Held};
+        let (executor, browser, _, _, _) = fixture();
+        crate::service::relay_runtime_state(&executor.governance, browser.clone());
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                start.wait();
+                executor
+                    .governance
+                    .apply_runtime_intent(RuntimeControlIntent::Hold);
+            });
+            start.wait();
+            executor
+                .governance
+                .apply_runtime_intent(RuntimeControlIntent::EndSession);
+        });
+        assert_eq!(executor.governance.runtime_state(), Ended);
+        assert!(matches!(
+            browser.control_states().as_slice(),
+            [Ended] | [Held, Ended]
+        ));
+    }
     for intent in [RuntimeControlIntent::Hold, RuntimeControlIntent::EndSession] {
         // Before the call.
         let (executor, browser, _, workspace, audit) = fixture();
