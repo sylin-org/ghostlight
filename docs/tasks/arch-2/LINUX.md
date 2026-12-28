@@ -452,10 +452,80 @@ incompatible-service retries continue. A live Store transition from a
 worker containing this fix remains outstanding. The currently published
 worker predates the listener.
 
+### Bluefin Store acceptance on 2026-12-28
+
+L3, same desktop and Chromium as above. Used the owner's running browser
+and GNOME's desktop controls. Chromium initially connected through an
+unpacked 2.0.0 worker. Removed that registration through Extensions, kept
+the original source tree and removed the separate 44-file staging copy
+after matching it against d63b261a. Installed Ghostlight in Browser from
+the [Chrome Web Store](https://chromewebstore.google.com/detail/ghostlight-in-browser/lejccfmoeogmhemakeknjjdhkfkgncdl).
+Manage extension showed On and 3.0.0. Verified the native origin and all
+published scripts against v3.0.0. The manifest and four icon files differed.
+No toggle, browser restart, extra profile or Google sign-in. This was a
+fresh Store install. It cannot test adoption by an outgoing worker.
+
+Ran the 1ff19287 test tree with v3.0.0 adapter sources for the live
+fingerprint. The installed GNU hashes matched the [fleet build](#fleet-deployment-on-2026-12-28)
+before and after. The browser process stayed the same throughout.
+
+- All four installed recovery checks passed. Native registrations returned
+  byte for byte. The browser replaced a crashed edge. The initialized MCP
+  stream survived service loss and read a local page after reconnection.
+  The interrupted POST reached the fixture exactly once.
+- Settlement passed 40 calls. The live journey passed 15 checks in 88 calls
+  with at least one success for each of the 23 tools. The preserve setting
+  kept the final demo tab.
+- Operated the toolbar on two loopback fixtures. The CLI scope received
+  the exact first page, read it and focused it. Its sibling saw zero tabs.
+  For the second page the picker defaulted to the sibling. Selected the
+  waiting MCP client explicitly. Chromium showed its group. The claim
+  included 15 distinct button handles and truncation. An implicit read
+  reached control 19. A second wait expired without another claim.
+- Opened B alongside the lent A. Focused A, then focused B inside a flow
+  and ran a script without a tab argument. Only B acquired the marker.
+  An implicit read outside the flow returned `ambiguous_tab`. The second
+  live MCP workspace had its own tab, also unchanged. A probe incorrectly
+  expected the script value to be absent from structured facts. Rechecked
+  against the [contract](../../1.0/LANGUAGE.md) with a fresh object value.
+  The text alone contained the answer and structured facts preserved it.
+- A three-key sequence navigated on Enter, the second stroke. The new
+  document saw no third key. The partial result reported two completed,
+  one remaining, zero uncertain and unsafe to repeat. A sweep kept both
+  controlled tabs, closed none, reported no effect and retained both
+  handles. The mixed close case remains open.
+- Pausing in the workbench blocked a CLI read with `runtime_hold`. Resume
+  restored the read. End session in the popup blocked it with `session_ended`.
+  Started a new session. These checks do not force a race at final dispatch.
+
+#### Bluefin approval comparison
+
+Used two inert local inputs, one ordinary and one password, with submission
+disabled. The workbench displayed a single credential prompt with Allow once,
+Allow 15m and Deny. The Store popup showed Ready while that same prompt
+remained visible in the workbench. This reproduces the [legacy field mismatch](PAIRS.md).
+No popup approval or negotiated confirmation pass.
+
+Missing acknowledgement, workbench denial, MCP cancellation during a
+visible prompt and a three-second expiry left both fields empty with zero
+input events. The owner selected Allow once in a separate run. One fill
+was applied without submission. The initial probe expected one input event
+per field. Rechecked the recorded counts against the per-character key
+sequence and audit without repeating the fill. The two fields received
+17 and 15 events, matching both requested and observed lengths. Neither
+the script markers nor the form values appeared in the active audit or
+11 diagnostic logs. No persistent permission was granted.
+
+Removed temporary Node, fixture, screen capture and test files. Restored
+the initial accessibility settings. Doctor showed Ready with four current
+registrations, one connected browser and the desktop in the tray. Preserved
+the browser's test tabs. Scoped grant, mixed close, dispatch races and
+candidate popup behavior still need separate evidence.
+
 ### Outstanding evidence
 
 Resume A on signed-in and awake desktops. Check L6 content visually,
-L5 focus, GNOME recovery, X11, COSMIC and Sway. L2 still needs attended checks. L4 still needs
+L5 focus, GNOME session exit, X11, COSMIC and Sway. L2 still needs attended checks. L4 still needs
 WebKitGTK 4.1. L4 and L7 need a native browser. L1 still had a running
 Chromium process started with a stale unpacked path. Have the user exit it
 and launch the packaged browser normally. Confirm a connected browser
