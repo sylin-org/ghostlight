@@ -580,10 +580,86 @@ temporary fixtures, captures and staging files. Preserved the browser's
 test tabs. One browser remained connected, four registrations current and
 the desktop in the tray.
 
+### Omarchy unlocked retest on 2026-12-28
+
+L5, Omarchy 4.6.2, Hyprland 0.57.2 on Wayland, WebKitGTK 2.54.3.
+The three installed GNU images matched the [fleet build](#fleet-deployment-on-2026-12-28).
+Tests started at 34c6d7ac. The compositor reported unlocked with an
+awake focused output.
+
+The [installed focus check](../../../tests/linux/README.md#hyprland-focus)
+passed from the tray. Cold Open, reopen and eight overlapping Opens each
+settled on one visible replacement with stable keyboard focus. The first
+burst left the workbench on Starting even though the compositor check
+passed. Closing the window returned it to the tray. Used Omarchy's Apps
+menu, searched for Ghostlight and clicked its tile. The one focused window
+rendered setup and accepted input. No focus policy or window rules changed.
+
+After the browser checks, the tray shell still had 15 WebKit network
+processes and eight web processes with no window open. Restarted just the
+desktop shell. Cold Open, reopen and the burst passed again, this time
+with Ready visible. After close, ten network processes and three web
+processes remained. Restarted the desktop shell again and verified Ready
+on a single Open. Investigate process lifetime and Starting separately
+from focus. These observations do not establish a cause.
+
+The owner chose the already running Google Chrome 159.0.8154.112.
+Chromium was installed separately and stayed unused. The workbench Add
+button opened the Store. Installed Ghostlight in Browser and checked On,
+3.0.0 and the Store ID in Manage extension. The scripts matched v3.0.0.
+Only the manifest and four icon files differed. The native host connected
+without a toggle, sign-in or browser restart. Removed the unused 44-file
+staging copy after matching d63b261a. This was a fresh installation.
+
+- All four recovery phases passed including re-registration, native edge
+  replacement, MCP continuity after service loss and one interrupted POST
+  with no replay. The live journey with published adapter sources passed
+  all 15 checks in 88 calls. All 23 tools succeeded at least once.
+- Toolbar gestures lent separate loopback pages to CLI and MCP. The CLI
+  scope read and focused its page. Its sibling listed none. Selected the
+  named MCP waiter in the popup. The group matched. The claim returned
+  15 distinct controls and truncation. An implicit read reached control 19
+  and the next wait expired. In two live workspaces only B changed after
+  a flow focused B. An implicit read outside the flow reported ambiguity.
+  The script value appeared in both text and structured output.
+- A real navigation on the second of three strokes invalidated the target.
+  The landing received no key. Two completed, one remaining, none uncertain,
+  partial effect and unsafe to repeat. A sweep kept both handles and
+  reported no effect.
+- The [published popup](#bluefin-approval-comparison) showed Ready while
+  the workbench offered Allow once, Allow for 15 minutes and Deny.
+  Missing acknowledgement, cancellation while visible, expiry and Deny
+  left both fields untouched. The owner selected Allow once. Both dummy
+  values matched, with 17 and 15 input events and no submission. No
+  persistent grant. Desktop Pause blocked a read with `runtime_hold`.
+  Resume restored it. End session in the popup blocked a read with
+  `session_ended`. Start new session restored Ready.
+
+The original settlement journey passed all 40 calls at 1896 by 887.
+At 941 by 365 the second round counted three mouse entries in total,
+expecting two. Separate diagnostic runs timed out during navigation and
+an ordinary dummy fill. A shorter trace found one entry on the requested
+button during hover and another during drag in both modes.
+
+The journey now checks the exact sequence of button names immediately
+around hover. It stops navigating the child frame when the animation
+ends so retained fixtures can go idle. Both hover checks passed at each
+size. The first reruns saved 348 ms on the short tile and 332 ms on the
+large one against the required 450 ms for hover. Repeats passed all 44
+calls at each size with unchanged limits. Timing remains variable.
+
+Neither script nor dummy input markers appeared in the audit. No separate
+diagnostic logs were available. Removed the temporary Wayland input
+helper, captures and staging files. Preserved the test tabs and restored
+the original workspace. The same Chrome process stayed up throughout.
+Final status showed Ready, the desktop in the tray, one browser, no CLI
+or MCP clients and four current native registrations.
+
 ### Outstanding evidence
 
 Resume A on signed-in and awake desktops. Check L6 content visually,
-L5 focus, GNOME session exit, X11, COSMIC and Sway. L2 still needs attended checks. L4 still needs
+L5 rendering and WebKit lifetime, GNOME session exit, X11, COSMIC and
+Sway. L2 still needs attended checks. L4 still needs
 WebKitGTK 4.1. L4 and L7 need a native browser. Confirm a connected browser
 before recovery, lending or inert credential decisions. B and C remain
 open. D needs live discovery, client removal and the remaining desktop

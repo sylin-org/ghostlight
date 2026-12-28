@@ -32,14 +32,15 @@ main{min-height:2600px}</style><main><h1>Mutation fixture</h1><p id="motion">Fin
 <label>Attachment<input id="upload" aria-label="Attachment" type="file"></label>
 <p>Changing embedded document: <iframe id="churn" src="/child?initial"></iframe></p><output id="counter">0</output></main>
 <script>
-window.acceptance={clicks:0,keys:0,hovers:0,drags:0,drops:0,uploads:0,uploadedText:'',scripts:0,churn:0};
+window.acceptance={clicks:0,keys:0,hovers:[],drags:0,drops:0,uploads:0,uploadedText:'',scripts:0,churn:0};
 click.onclick=()=>{acceptance.clicks++;counter.textContent=acceptance.clicks};
 draft.addEventListener('keydown',e=>{if(e.key==='ArrowRight')acceptance.keys++});
-for(const el of [hover1,hover2])el.addEventListener('mouseenter',()=>acceptance.hovers++);
+for(const el of [hover1,hover2])el.addEventListener('mouseenter',()=>acceptance.hovers.push(el.textContent));
 source.addEventListener('dragstart',e=>{acceptance.drags++;e.dataTransfer.setData('text/plain','owned fixture')});
 destination.addEventListener('dragover',e=>e.preventDefault());destination.addEventListener('drop',e=>{e.preventDefault();acceptance.drops++});
 upload.addEventListener('change',async()=>{acceptance.uploads++;acceptance.uploadedText=await upload.files[0].text()});
-setInterval(()=>{acceptance.churn++;churn.src='/child?generation='+acceptance.churn},130);
+const timer=setInterval(()=>{acceptance.churn++;churn.src='/child?generation='+acceptance.churn},130);
+motion.addEventListener('animationend',()=>clearInterval(timer),{once:true});
 </script>`;
 const server = createServer((req, res) => {
   res.setHeader("Content-Type", "text/html");
@@ -116,7 +117,11 @@ try {
     await call("browser_fill_form", { ...args, fields: [{ target: target("Draft"), value: "filled" }] });
     await call("browser_type_text", { ...args, target: target("Draft"), text: "typed", clear_first: true });
     await call("browser_press_key", { tab, visual_settle: enabled, target: target("Draft"), key: "ArrowRight" });
-    await call("browser_hover", { ...args, target: target(enabled ? "Hover one" : "Hover two") });
+    // A later drag can move the same control back under the pointer in a short tile.
+    const hoverName = enabled ? "Hover one" : "Hover two";
+    const entryCount = (await snapshot()).hovers.length;
+    await call("browser_hover", { ...args, target: target(hoverName) });
+    assert.deepEqual((await snapshot()).hovers.slice(entryCount), [hoverName], "hover entered only the requested control once");
     await call("browser_drag", { ...args, source_target: target("Drag source"), destination_target: target("Drop destination") });
     await call("browser_upload", { ...args, target: target("Attachment"), paths: [attachment] });
     await call("browser_execute", { ...args, script: "window.acceptance.scripts++; return window.acceptance.scripts;" });
@@ -125,7 +130,6 @@ try {
     assert.equal(after.clicks, before.clicks + 1, "click handler ran exactly once");
     assert.equal(after.keys, before.keys + 1, "native key reached the actual control");
     assert.equal(after.draft, "typed", "trusted edits remain in the actual control");
-    assert.equal(after.hovers, before.hovers + 1, "hover reached the actual control exactly once");
     assert.equal(after.drags, before.drags + 1, "drag handler ran exactly once");
     assert.equal(after.drops, before.drops + 1, "drop handler ran exactly once");
     assert.equal(after.uploads, before.uploads + 1, "file change handler ran exactly once");
