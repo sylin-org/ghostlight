@@ -906,6 +906,10 @@ mod tests {
             let broken = fixture.client_config("config/Claude/claude_desktop_config.json");
             fs::create_dir_all(broken.parent().unwrap()).unwrap();
             fs::write(&broken, b"{").unwrap();
+            // A broken client must not hide or block an independent repair.
+            let mut outdated = manifest;
+            outdated["path"] = json!(old);
+            Fixture::write_json(&fixture.manifest(), &outdated);
             let preview = registrations.pending(&fixture.layout, "2.0.0");
             assert!(preview
                 .registration_failures
@@ -913,6 +917,11 @@ mod tests {
                 .any(|line| line.contains("Claude Desktop")));
             let report = registrations.reconcile(&fixture.layout, "2.0.0", &preview);
             assert_eq!(report.failures, preview.registration_failures);
+            assert!(!report.replanned);
+            assert!(!report.browsers.is_empty());
+            let after = registrations.pending(&fixture.layout, "2.0.0");
+            assert_eq!(after.registration_failures, report.failures);
+            assert!(after.registrations_to_rewrite.is_empty());
             assert_eq!(fs::read(broken).unwrap(), b"{");
         }
         {

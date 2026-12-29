@@ -816,6 +816,33 @@ mod tests {
         let fixture = format!("[[harness]]{example}")
             .replace("\r\n", "\n")
             .replace("id = \"codex\"", "id = \"example\"");
+        // A row can reuse a known writer and tile. No lookup or UI switch
+        // needs a case for the new host. Exercise even optional metadata:
+        // replacing any declared field with an integer must name that field.
+        let source = format!("{AGENTS_MANIFEST}\n{fixture}");
+        let extended = parse_agents_manifest(&source).unwrap();
+        assert_eq!(extended.len(), rows.len() + 1);
+        let extra = extended.last().unwrap();
+        assert!(extra.is_called("example"));
+        assert_eq!(extra.monogram, rows[0].monogram);
+        assert!(matches!(extra.dialect, super::ConfigDialect::CodexToml));
+        let manifest = AGENTS_MANIFEST.parse::<super::DocumentMut>().unwrap();
+        let mut seen = BTreeSet::new();
+        for table in manifest["harness"].as_array_of_tables().unwrap() {
+            for (key, item) in table.iter() {
+                if !item.is_value() || !seen.insert(key.to_owned()) {
+                    continue;
+                }
+                let mut changed = table.clone();
+                changed[key] = toml_edit::value(17);
+                let mut doc = super::DocumentMut::new();
+                doc["harness"] = toml_edit::Item::ArrayOfTables([changed].into_iter().collect());
+                let Err(error) = parse_agents_manifest(&doc.to_string()) else {
+                    panic!("ignored {key}");
+                };
+                assert!(error.contains(key), "{key}: {error}");
+            }
+        }
         let path = |source: &str, context: &super::HarnessContext| {
             parse_agents_manifest(source).unwrap()[0].resolve_path(context)
         };

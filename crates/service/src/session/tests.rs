@@ -2419,6 +2419,53 @@ fn human_tab_lending_wakes_waiters_and_named_cli_scopes_isolate_attribution() {
     assert_eq!(lease.tabs().unwrap().len(), 3);
     assert_eq!(lease.select_tab(None).unwrap().handle, last.handle);
 
+    // An open can complete while the extension is placing a different tab.
+    // The open keeps its exact handle and the later lend wins omission.
+    let placing = physical(45, "https://example.org/lend");
+    assert!(matches!(
+        store.reserve_share(
+            TEST_BROWSER,
+            "life",
+            "placing",
+            &placing,
+            Some(owner.as_str())
+        ),
+        PopupResult::Reserved { .. }
+    ));
+    let opened = lease
+        .add_tab(TEST_BROWSER, &physical(46, "https://example.org/open"))
+        .unwrap();
+    assert!(matches!(
+        lease.select_tab(None),
+        Err(WorkspaceError::AmbiguousTab)
+    ));
+    assert_eq!(
+        store.settle_share(TEST_BROWSER, "life", "placing", Some(placing)),
+        PopupResult::Accepted
+    );
+    let lent = next();
+    assert_eq!(lent.physical_id, 45);
+    assert_eq!(
+        lease
+            .select_tab(Some(opened.handle.as_str()))
+            .unwrap()
+            .physical_id,
+        46
+    );
+    store
+        .note_browser_landing(TEST_BROWSER, 46, "https://example.org/replaced")
+        .unwrap();
+    assert!(matches!(
+        lease.confirm_focus(&opened),
+        Err(WorkspaceError::PageChanged)
+    ));
+    assert_eq!(lease.select_tab(None).unwrap().handle, lent.handle);
+    store.apply_browser_close(TEST_BROWSER, 45);
+    assert!(matches!(
+        lease.select_tab(None),
+        Err(WorkspaceError::AmbiguousTab)
+    ));
+
     // Both waiters are parked before the ambiguous offer. Ending one
     // workspace must wake its waiter without needing a second browser event.
     let pair = WorkspaceStore::default();

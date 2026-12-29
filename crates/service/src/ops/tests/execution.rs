@@ -587,7 +587,13 @@ fn an_empty_object_result_says_what_else_reads_as_empty() {
 
         let awaited = "DOM node, a Map or a class instance";
         let unawaited = "unawaited promise, a DOM node or a Map";
+        // JSON quotes count toward the text budget. A multibyte character
+        // at the cutoff must not shorten the answer in structuredContent.
+        let exact = json!("\u{00e9}".repeat(4094)).to_string();
+        let large = json!(format!("{}PRIVATE_ANSWER", "\u{00e9}".repeat(4095))).to_string();
         for (value, truncated, form, step) in [
+            (exact.as_str(), false, ScriptForm::AsWritten, None),
+            (large.as_str(), false, ScriptForm::AsWritten, None),
             ("{}", false, ScriptForm::Awaited, Some(awaited)),
             ("{}", false, ScriptForm::AsWritten, Some(unawaited)),
             ("{\"a\":1}", false, ScriptForm::Awaited, None),
@@ -644,15 +650,24 @@ fn an_empty_object_result_says_what_else_reads_as_empty() {
             let [ServiceContent::Digest(text)] = &result.content[..] else {
                 panic!("missing typed script projection")
             };
-            assert!(text.contains(&result.facts["value"].to_string()));
-            assert_eq!(text.contains("(truncated)"), truncated);
+            let encoded_value = result.facts["value"].to_string();
+            let excerpt = encoded_value.chars().take(4096).collect::<String>();
+            assert!(text.ends_with(&excerpt));
+            assert_eq!(text.contains("(truncated)"), truncated || value == large);
+            if value == large || value == exact {
+                assert_eq!(encoded_value, value);
+            }
             for revision in crate::intake::mcp::SUPPORTED_REVISIONS {
                 let response = crate::intake::mcp::render_test_result(revision, &result);
                 let text = response["content"][0]["text"].as_str().unwrap();
-                assert!(
-                    text.contains(&result.facts["value"].to_string()),
-                    "{revision}: {text}"
-                );
+                if revision < "2025-06-18" {
+                    assert!(text.contains(&encoded_value), "{revision}");
+                } else {
+                    assert!(text.ends_with(&excerpt), "{revision}");
+                    if value == large {
+                        assert!(!text.contains("PRIVATE_ANSWER"));
+                    }
+                }
                 assert_eq!(
                     response["structuredContent"]["facts"]["value"],
                     result.facts["value"]

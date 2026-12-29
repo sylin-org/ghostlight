@@ -851,7 +851,7 @@ mod tests {
                 )
             })
             .collect();
-        let downloads = |tampered: Option<&str>| {
+        let downloads_for = |tag: &str, tampered: Option<&str>| {
             let sums: String = images
                 .iter()
                 .map(|(name, bytes)| format!("{}  {name}\n", sha256_hex(bytes)))
@@ -867,6 +867,7 @@ mod tests {
             }
             Table(table)
         };
+        let downloads = |tampered: Option<&str>| downloads_for(tag, tampered);
         let root = crate::scratch::Scratch::named("update-stage");
         let staging = root.path().join(STAGING_DIRECTORY);
         let stale = staging.join("2.0.1");
@@ -911,9 +912,9 @@ mod tests {
         assert!(second
             .launch(|_, _| Err(io::Error::other("spawn failed")))
             .is_err());
-        let mut other = latest(&latest_is(tag, &json!({}))).unwrap();
-        other.version = version("2.0.4");
-        let third = stage(&downloads(None), &other, TARGET, false, &staging).unwrap();
+        let newer = "v2.0.4";
+        let other = latest(&latest_is(newer, &json!({}))).unwrap();
+        let third = stage(&downloads_for(newer, None), &other, TARGET, false, &staging).unwrap();
         assert!(!failed.exists());
         assert!(first.join(SERVICE_COMPONENT).is_file());
         let installer = claim_attempt(root.path(), &first).unwrap().unwrap();
@@ -926,6 +927,33 @@ mod tests {
         recover_attempts(&staging, false);
         assert!(!first.exists());
         assert!(stale.exists());
+
+        // Reverse the order. The second child claims its own files before
+        // the first producer learns that its spawn failed.
+        for (version, candidate) in [(tag, &release), (newer, &other)] {
+            let slow = stage(&downloads(None), &release, TARGET, false, &staging).unwrap();
+            let fast = stage(
+                &downloads_for(version, None),
+                candidate,
+                TARGET,
+                false,
+                &staging,
+            )
+            .unwrap();
+            let slow_path = slow.directory.clone();
+            let fast_path = fast.directory.clone();
+            fast.launch(|_, _| Ok(2)).unwrap();
+            let child = claim_attempt(root.path(), &fast_path).unwrap().unwrap();
+            recover_attempts(&staging, false);
+            assert!(slow.service.is_file());
+            assert!(slow.launch(|_, _| Err(io::Error::other("failed"))).is_err());
+            recover_attempts(&staging, false);
+            assert!(!slow_path.exists());
+            assert!(fast_path.join(SERVICE_COMPONENT).is_file());
+            drop(child);
+            recover_attempts(&staging, false);
+            assert!(!fast_path.exists());
+        }
 
         let foreign = stage(&downloads(None), &release, TARGET, false, &staging).unwrap();
         let keep = foreign.directory.join("unrelated");

@@ -265,8 +265,21 @@ fn credential_input_needs_the_users_word_on_each_call() {
                 Status::Succeeded,
                 "{mode}, composed={composed}: {result:?}"
             );
-            assert!(browser.calls().iter().any(|command| matches!(
-                command,
+            let calls = browser.calls();
+            let edits: Vec<_> = calls
+                .iter()
+                .filter(|command| {
+                    matches!(
+                        command,
+                        BrowserCommand::Fill(_)
+                            | BrowserCommand::TypeText(_)
+                            | BrowserCommand::TypeFocused(_)
+                    )
+                })
+                .collect();
+            assert_eq!(edits.len(), 1, "{mode}, composed={composed}");
+            assert!(matches!(
+                edits[0],
                 BrowserCommand::Fill(PhysicalFill {
                     allow_credentials: true,
                     ..
@@ -277,7 +290,7 @@ fn credential_input_needs_the_users_word_on_each_call() {
                     allow_credentials: true,
                     ..
                 })
-            )));
+            ));
             assert!(!serde_json::to_string(&*audit.0.lock().unwrap())
                 .unwrap()
                 .contains("PRIVATE_CREDENTIAL"));

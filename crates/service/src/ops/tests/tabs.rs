@@ -1940,6 +1940,56 @@ fn a_close_is_authorized_on_its_own() {
                 .contains("PRIVATE_SWEEP"));
         }
     }
+    // An interlock in the middle preserves the tab, even when the last
+    // close loses its receipt. Never infer the closed set from a prefix.
+    for lost in [false, true] {
+        let (executor, browser, store, workspace, _) = fixture();
+        for id in 7..10 {
+            open_at(&executor, &browser, &workspace, id, "https://example.com/");
+        }
+        let tabs = store.tabs(&workspace).unwrap();
+        let close = |i: usize| {
+            Ok(BrowserOutcome::TabClosed {
+                tab_id: tabs[i].physical_id,
+            })
+        };
+        browser.push(close(0));
+        browser.push(Err(BrowserError::LocalInterlock("kept".into())));
+        browser.push(if lost {
+            Err(BrowserError::DisconnectedAfterDispatch)
+        } else {
+            close(2)
+        });
+        let sweep = executor.execute(
+            &workspace,
+            "browser_tabs",
+            json!({"action":"close_all"}),
+            &CancellationToken::default(),
+        );
+        let handles: Vec<_> = tabs.iter().map(|t| t.handle.as_str()).collect();
+        assert_eq!(sweep.facts["kept_tabs"], json!([handles[1]]));
+        let left: Vec<_> = store
+            .tabs(&workspace)
+            .unwrap()
+            .into_iter()
+            .map(|t| t.handle)
+            .collect();
+        assert_eq!(left.contains(&tabs[2].handle), lost);
+        assert!(left.contains(&tabs[1].handle));
+        assert!(!left.contains(&tabs[0].handle));
+        assert!(!sweep.repeat_safe);
+        if lost {
+            assert_eq!(sweep.facts["closed_tabs"], json!([handles[0]]));
+            assert_eq!(sweep.facts["uncertain"], 1);
+            assert_eq!(sweep.facts["remaining"], 0);
+            assert_eq!(sweep.effect, Effect::Unknown);
+            assert_ne!(sweep.status, Status::Succeeded);
+        } else {
+            assert_eq!(sweep.facts["closed_tabs"], json!([handles[0], handles[2]]));
+            assert_eq!(sweep.effect, Effect::Applied);
+            assert_eq!(sweep.status, Status::Succeeded);
+        }
+    }
     // A released workspace is the one way local forget can fail. A receipt
     // already in flight is still a closed tab. A late lend is outside the sweep.
     for event in ["release", "lend", "hold"] {

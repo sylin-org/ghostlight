@@ -638,6 +638,83 @@ mod tests {
         assert!(!broker.resolve(expiring.id.as_str(), ApprovalChoice::AllowSession));
         assert_eq!(waiter.join().unwrap(), ApprovalChoice::Deny);
 
+        // A permanent decision can reserve before the deadline but finish
+        // after it. Committing cannot resume the call or leave a short grant.
+        let worker = broker.clone();
+        let mut request = sample_request(false);
+        request.host = "reserved.example".into();
+        let waiter = std::thread::spawn(move || {
+            worker.request_approval(
+                request,
+                Duration::from_secs(5),
+                &CancellationToken::default(),
+            )
+        });
+        let pending = wait_for_pending(&broker);
+        let reservation = broker.reserve(pending.id.as_str()).unwrap().unwrap();
+        lock(&broker.inner.state).pending[0].deadline = Instant::now();
+        assert!(!reservation.committed());
+        assert_eq!(waiter.join().unwrap(), ApprovalChoice::Deny);
+        assert!(!lock(&broker.inner.state)
+            .session_grants
+            .keys()
+            .any(|key| key.host == "reserved.example"));
+
+        // A credential grant is scoped independently of ordinary permission.
+        // Advance just its expiration boundary without waiting fifteen minutes.
+        let scoped = ApprovalBroker::default();
+        scoped.set_ui_attached(true);
+        let worker = scoped.clone();
+        let waiter = std::thread::spawn(move || {
+            worker.request_approval(
+                sample_request(true),
+                Duration::from_secs(5),
+                &CancellationToken::default(),
+            )
+        });
+        let prompt = wait_for_pending(&scoped);
+        let start = Instant::now();
+        assert!(scoped.resolve(prompt.id.as_str(), ApprovalChoice::AllowSession));
+        assert_eq!(waiter.join().unwrap(), ApprovalChoice::AllowSession);
+        scoped.set_ui_attached(false);
+        let cached = |request| {
+            scoped.request_approval(
+                request,
+                Duration::from_secs(1),
+                &CancellationToken::default(),
+            )
+        };
+        let credential = sample_request(true);
+        assert_eq!(cached(credential.clone()), ApprovalChoice::AllowSession);
+        for other in [
+            sample_request(false),
+            ApprovalRequest {
+                workspace: "sibling".into(),
+                ..credential.clone()
+            },
+            ApprovalRequest {
+                host: "another.example".into(),
+                ..credential.clone()
+            },
+            ApprovalRequest {
+                capabilities: vec![Capability::Write, Capability::Action],
+                ..credential.clone()
+            },
+        ] {
+            assert_eq!(cached(other), ApprovalChoice::Deny);
+        }
+        {
+            let mut state = lock(&scoped.inner.state);
+            let expires = state.session_grants.values_mut().next().unwrap();
+            assert!(
+                (start + SESSION_APPROVAL_TTL..=Instant::now() + SESSION_APPROVAL_TTL)
+                    .contains(expires)
+            );
+            *expires = Instant::now();
+        }
+        assert_eq!(cached(credential), ApprovalChoice::Deny);
+        assert!(lock(&scoped.inner.state).session_grants.is_empty());
+
         for end in ["release", "reap", "reset"] {
             use crate::intake::session::{IntakeChannel, SessionMarker};
             let store = crate::session::WorkspaceStore::default();

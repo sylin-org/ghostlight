@@ -1163,6 +1163,54 @@ fn golden_file(name: &str) -> String {
     format!("{GOLDEN_DIRECTORY}/{name}")
 }
 
+/// Goldens pin each action from a fresh seed. Also follow the same file
+/// through repeated actions and reinspection, including non-Linux Unix.
+fn check_client_lifecycle(row: &HarnessRow) {
+    for (computer, linux) in [
+        (Computer::Windows, false),
+        (Computer::Linux, true),
+        (Computer::Linux, false),
+    ] {
+        for overrides in [false, true] {
+            let mut run = Run::new(computer);
+            let context = &mut run.context;
+            context.linux = linux;
+            context.codex_home = overrides.then(|| context.home.join("custom-codex"));
+            context.claude_config_dir = overrides.then(|| context.home.join("custom-claude"));
+            context.crush_config = overrides.then(|| context.home.join("custom-crush.json"));
+            let (path, _, registry) = run.seeded(row, Seed::Other);
+            let before = run.files();
+            let apply = |action| registry.apply(row.id, action);
+            assert!(!apply(HarnessAction::Check).unwrap().changed);
+            assert_eq!(run.files(), before);
+            if matches!(row.dialect, ConfigDialect::Manual(_)) {
+                assert!(apply(HarnessAction::Install).is_err());
+                assert!(apply(HarnessAction::Uninstall).is_err());
+                assert_eq!(run.files(), before);
+                continue;
+            }
+            for action in [HarnessAction::Install, HarnessAction::Uninstall] {
+                let first = apply(action).unwrap();
+                assert!(first.changed, "{}: {}", row.id, first.message);
+                let files = run.files();
+                assert!(!apply(action).unwrap().changed, "{}", row.id);
+                let inspected = apply(HarnessAction::Check).unwrap();
+                assert_eq!(inspected.summary.state, first.summary.state);
+                assert_eq!(
+                    inspected.summary.state == HarnessState::Installed,
+                    matches!(action, HarnessAction::Install)
+                );
+                assert_eq!(run.files(), files, "{}", row.id);
+                assert!(
+                    fs::read_to_string(&path).unwrap().contains("other-server"),
+                    "{}",
+                    row.id
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn every_host_writes_and_says_what_the_writer_golden_records() {
     // Every host runs in directories of its own, so the hosts are recorded side by side.
@@ -1170,7 +1218,10 @@ fn every_host_writes_and_says_what_the_writer_golden_records() {
         let hosts: Vec<_> = roster()
             .iter()
             .map(|row| {
-                scope.spawn(move || (format!("{}.{GOLDEN_EXTENSION}", row.id), host_golden(row)))
+                scope.spawn(move || {
+                    check_client_lifecycle(row);
+                    (format!("{}.{GOLDEN_EXTENSION}", row.id), host_golden(row))
+                })
             })
             .collect();
         hosts

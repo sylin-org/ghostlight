@@ -1702,6 +1702,8 @@ fn permanent_approval_is_exclusive() {
     let initial = crate::authority::co_pilot_guardrails_document("2026-12-28");
     for case in [
         "success",
+        "deny_first",
+        "release_first",
         "cancel_first",
         "cancel_after",
         "release_after",
@@ -1737,6 +1739,7 @@ fn permanent_approval_is_exclusive() {
         let waiting = {
             let broker = broker.clone();
             let token = token.clone();
+            let request = request.clone();
             std::thread::spawn(move || {
                 broker.request_approval(request, Duration::from_secs(15), &token)
             })
@@ -1756,6 +1759,21 @@ fn permanent_approval_is_exclusive() {
                 assert_eq!(reply.status, 200);
                 assert_eq!(reply.json()["saved"], true);
                 assert_eq!(reply.json()["stopped"], false);
+                assert_eq!(submit("always_allow").json()["decided"], false);
+            }
+            "deny_first" | "release_first" => {
+                if case == "deny_first" {
+                    assert_eq!(submit("deny").json()["decided"], true);
+                } else {
+                    broker.clear_workspace(&request.workspace);
+                }
+                assert!(
+                    !fixture
+                        .facade
+                        .decide_approval_checked(id, ApprovalChoice::AlwaysAllow)
+                        .unwrap()
+                        .decided
+                );
             }
             "cancel_first" => {
                 token.cancel(crate::language::outcome::CancelCause::Client);
@@ -1783,6 +1801,30 @@ fn permanent_approval_is_exclusive() {
                 wait(&|| broker.pending().is_empty());
                 assert_eq!(submit("deny").json()["decided"], false);
                 assert_eq!(submit("always_allow").json()["decided"], false);
+                // A reserved policy edit can block on disk. An unrelated
+                // one-time decision must still settle before we free the writer.
+                let other = broker.clone();
+                let sibling = std::thread::spawn(move || {
+                    other.request_approval(
+                        ApprovalRequest {
+                            workspace: "workspace_b".into(),
+                            ..request
+                        },
+                        Duration::from_secs(5),
+                        &CancellationToken::default(),
+                    )
+                });
+                wait(&|| !broker.pending().is_empty());
+                let other = broker.pending().pop().unwrap();
+                assert_eq!(other.workspace, "workspace_b");
+                assert!(
+                    fixture
+                        .facade
+                        .decide_approval_checked(other.id.as_str(), ApprovalChoice::AllowOnce)
+                        .unwrap()
+                        .decided
+                );
+                assert_eq!(sibling.join().unwrap(), ApprovalChoice::AllowOnce);
                 match case {
                     "cancel_after" => token.cancel(crate::language::outcome::CancelCause::Client),
                     "release_after" => broker.clear_workspace("workspace_a"),
