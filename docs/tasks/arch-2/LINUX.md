@@ -1218,10 +1218,50 @@ on workspace 7 and returned to workspace 1. Removed temporary scripts,
 reports, staging and the local build container. No browser restart or
 desktop logout. Native Wayland Chromium startup remains untested here.
 
+### CachyOS Plasma WebKit retest on 2026-12-28
+
+L1, Plasma 6.8.4 on Wayland, WebKitGTK 2.54.6 and Chromium 159.0.8154.112.
+Launched system Chromium from its desktop entry with the existing Store
+3.0.0 profile. Previewed and applied the standard development install.
+The [GNU shell](#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28)
+matched the Wry 0.57.0 build. The service and edge retained their fleet
+hashes. A second preview and install replaced only the service, as
+expected for development. Neither install rewrote registrations.
+Doctor reported Ready and four current registrations. The same Chromium
+PID and start time held through both installs, recovery and explicit
+Quit and Open. No extension toggle or Store upgrade.
+
+- All seven KWin window checks from 90981a2c passed. Open restored
+  focus after minimize. Close kept the service. Eight concurrent Opens
+  left one active workbench, one WebKit network child and one renderer.
+  Close released the renderer. Applications and the exported tray Open
+  both showed Ready after recovery. Each close kept the same shell
+  and network process with no renderer.
+- All four installed recovery phases passed. Registration restoration
+  and native relay loss recovered. The initialized MCP stream survived
+  service loss with the workbench closed. The interrupted POST reached
+  the fixture exactly once and returned an unavailable outcome.
+- The live journey passed 15 checks and 88 calls across all 23 tools.
+  Repeated with the 44 installed Store files for the adapter fingerprint.
+  The scripts matched the published hashes. The manifest and four icons
+  differed as in the [first run](#cachyos-store-acceptance-on-2026-12-28).
+  Settlement passed with 44 records. Test tabs used the existing keep
+  setting.
+- The exported tray Quit removed the item, stopped the shell, WebKit
+  and service, and set the quit latch. CLI Open cleared it and restored
+  Ready. A cold gtk-launch probe timed out on an inherited output pipe.
+  KWin and a capture confirmed the focused Ready window. Repeated the
+  cold launch through Plasma's kstart using the installed desktop entry.
+  The shell and service ran in the same Plasma application unit.
+- Normal Plasma logout returned to the greeter. Chromium, the relay,
+  the shell, WebKit and the service exited without a quit latch. No
+  respawn observed. Verified installed hashes and removed staging,
+  test helpers, captures and reports.
+
 ### Outstanding evidence
 
 Resume A on signed-in and awake desktops. Check the intermittent first L5 focus
-miss and session exit. Retest WebKit lifetime on L1 after deployment.
+miss and session exit on desktops still missing those observations.
 Investigate the L8a managed frame and settlement failures separately from
 native Wayland Chromium startup. Keep Swaybar menu limitations visible. L2 used automated decisions. Confirm a connected browser
 before recovery, lending or inert credential decisions. B and C remain

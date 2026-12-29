@@ -28,14 +28,16 @@ passed multi-tab and automated desktop approvals. The Store popup missed
 the prompt. [Bluefin development checks](LINUX.md#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28)
 passed negotiated popup decisions, explicit reload, recovery, live and
 settlement. Restored the Store worker without restarting Chromium.
-The shared WebKit profile and Wry 0.57.0 are installed on L2, L3, L4, L5, L7 and L8a.
-All released the renderer after close.
+The shared WebKit profile and Wry 0.57.0 are installed on L1 through L5,
+L7 and L8a. All seven released the renderer after close.
+[L1](LINUX.md#cachyos-plasma-webkit-retest-on-2026-12-28) passed KWin,
+recovery, live, settlement, explicit Quit and normal Plasma logout.
 [L5](LINUX.md#omarchy-renderer-retest-on-2026-12-28) rendered Ready but
 missed first focus once while unlocked. Three full repeats passed.
 Capture first activation events on the next deployment. [L4](LINUX.md#void-x11-webkit-retest-on-2026-12-28) passed
 native X11 focus, tray, WebKit lifetime and installed recovery.
 [L7](LINUX.md#pop_os-cosmic-webkit-retest-on-2026-12-28) passed WebKit
-lifetime, focus and recovery. Retest the shell change on L1. The owner
+lifetime, focus and recovery. The owner
 accepted L6 as working after recurring freezes. Leave it out of further
 testing. Its temporary helper directory still needs cleanup when stable.
 [L8a](LINUX.md#guix-sway-store-acceptance-on-2026-12-28) passed Sway
@@ -92,7 +94,7 @@ when superseding a result. Track individual journeys within a row.
 
 | ID | Planned coverage | Required evidence | State |
 | --- | --- | --- | --- |
-| L1 | CachyOS Plasma 6.8 | A B C D E | KWin and Codex passed. [Store 3.0.0 on Chromium 159](LINUX.md#cachyos-store-acceptance-on-2026-12-28) passed recovery, all tools, handoff and desktop assent. WebKit upgrade required shell restart. Popup missed the prompt. B and C partial. |
+| L1 | CachyOS Plasma 6.8 | A B C D E | KWin and Codex passed. [Store 3.0.0 on Chromium 159](LINUX.md#cachyos-store-acceptance-on-2026-12-28) passed recovery, all tools, handoff and desktop assent. [WebKit retest](LINUX.md#cachyos-plasma-webkit-retest-on-2026-12-28) passed renderer cleanup, tray actions and normal logout. Popup missed the prompt. B and C partial. |
 | L2 | Alpine Plasma 6.6 | A B C D E, musl | [KWin, tray and Applications passed](LINUX.md#alpine-plasma-retest-on-2026-12-28). Store 3.0.0 on Chromium 158. [Recovery and live tools passed](LINUX.md#alpine-store-version-check-on-2026-12-28). CLI and MCP handoff, isolation, partial keys, runtime controls and automated approval passed. Store popup missed the prompt. KWin process regression passed. |
 | L3 | Bluefin GNOME 51 | A B C D E, host deployment | D repair, Codex, GNOME focus and [packaged update tests](LINUX.md#bluefin-update-check-on-2026-12-28) passed. [Store 3.0.0 on Chromium 159](LINUX.md#bluefin-store-acceptance-on-2026-12-28) passed recovery, all tools, handoff and workbench assent. Published popup missed the prompt. [Development popup, reload and renderer checks passed](LINUX.md#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28). B and C partial. |
 | L4 | Void Xfce 4.20 | A B C D E, X11 | [Xorg and Store 3.0.0 on Chromium 159](LINUX.md#void-xfce-store-acceptance-on-2026-12-28) passed focus, icon, tray, recovery, all tools, settlement, handoff and desktop assent. [WebKit retest](LINUX.md#void-x11-webkit-retest-on-2026-12-28) passed. Popup missed the prompt. B and C partial. |
@@ -380,6 +382,11 @@ passed focus, WebKit lifetime, installed recovery and exported tray
 actions. Swaybar compatibility remains limited. Two managed cross-origin
 navigations fetched a child without executing it. An ordinary tab and
 the managed same-origin control passed. Neither settlement run passed.
+
+2026-12-28. L1, 90981a2c. [Plasma WebKit retest](LINUX.md#cachyos-plasma-webkit-retest-on-2026-12-28)
+passed all seven KWin checks, four recovery phases, live and settlement.
+Repeated the development install with Chromium connected. Verified
+explicit Quit, cold launch and normal logout without respawn.
 
 ## Finding review
 
