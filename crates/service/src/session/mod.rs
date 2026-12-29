@@ -779,6 +779,7 @@ impl AggregateState {
     }
 
     fn buffer_share(&mut self, browser: &str, tab: PhysicalTab) {
+        self.offers.supersede_buffered(browser, tab.tab_id);
         self.shared_handoffs
             .retain(|(b, t)| b != browser || t.tab_id != tab.tab_id);
         if self.shared_handoffs.len() >= MAX_SHARED_HANDOFFS {
@@ -864,6 +865,10 @@ impl AggregateState {
         if !self.workspaces.contains_key(current) {
             return Err(WorkspaceError::UnknownWorkspace);
         }
+        // A direct handoff or open can bind a tab before a waiter consumes
+        // an earlier offer. That offer must never overwrite the new binding.
+        self.shared_handoffs
+            .retain(|(owner, tab)| owner != browser || tab.tab_id != value.physical_id);
         for workspace in self.workspaces.values_mut() {
             workspace.forget_pending_tab(browser, value.physical_id);
         }
@@ -1202,6 +1207,8 @@ impl WorkspaceStore {
     /// that the browser kept it open (the person's preserve-tabs choice).
     pub fn release(&self, workspace: &WorkspaceId) -> ReleasedTabs {
         let released = self.lock().release(workspace);
+        // Unlike release_unleased, this can retire a parked tab waiter.
+        self.shared.notify_all();
         self.approvals.clear_workspace(workspace.as_str());
         released
     }

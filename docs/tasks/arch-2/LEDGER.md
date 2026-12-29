@@ -395,6 +395,17 @@ location, including a lookup field on the wrong variant. The 23 shipped
 rows pass the Windows roster test. No catalog or writer output change.
 Native client discovery and reload remain separate checks.
 
+2026-12-28. P5 and P6, GI-04 and GI-06 on 4a2ce3e2. A duplicate
+placement receipt returned Accepted after workspace release. A waiter
+also remained parked when release removed its workspace. Reproduced
+both with the session fixture. Repeat offers, receipts and status now
+check the same live ownership under the workspace lock. A newer buffer
+entry supersedes the older receipt. A direct binding consumes any
+buffered copy of that physical tab. Release wakes parked waits.
+Covered two parked workspaces, ambiguous and named lending, duplicate
+buffering and latest notification without losing earlier bindings.
+Installed placement and cancellation races still need a browser.
+
 ## Finding review
 
 These rows describe the evidence of this run. Each package retains its full

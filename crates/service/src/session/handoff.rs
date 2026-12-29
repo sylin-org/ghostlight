@@ -28,6 +28,18 @@ struct Offer {
 pub(super) struct Offers(VecDeque<Offer>);
 
 impl Offers {
+    /// A fresh gesture for the same tab must not make an older receipt current again.
+    pub(super) fn supersede_buffered(&mut self, browser: &str, tab: u64) {
+        for offer in &mut self.0 {
+            if offer.browser == browser
+                && offer.tab_id == tab
+                && matches!(offer.result, PopupResult::Buffered)
+            {
+                offer.result = PopupResult::Uncertain;
+            }
+        }
+    }
+
     pub(super) fn forget(&mut self, browser: &str, tab: Option<u64>) {
         self.0
             .retain(|item| item.browser != browser || tab.is_some_and(|id| id != item.tab_id));
@@ -59,7 +71,7 @@ impl WorkspaceStore {
                 && workspace
                     .is_none_or(|ws| offer.recipient.as_ref().is_some_and(|id| id.as_str() == ws))
             {
-                offer.result.clone()
+                state.current_share(browser, generation, id)
             } else {
                 PopupResult::Rejected
             };
@@ -108,7 +120,7 @@ impl WorkspaceStore {
     }
 
     /// Only the original connection generation can commit a reservation. Repeated receipts read
-    /// the recorded outcome without reviving preference or waking another waiter.
+    /// the current outcome without reviving preference or waking another waiter.
     pub(crate) fn settle_share(
         &self,
         browser: &str,
@@ -122,7 +134,7 @@ impl WorkspaceStore {
             return PopupResult::Uncertain;
         };
         if !matches!(offer.result, PopupResult::Reserved { .. }) {
-            return offer.result.clone();
+            return state.current_share(browser, generation, id);
         }
         let Some(tab) =
             tab.filter(|tab| offer.tab_id == tab.tab_id && offer.url == UrlDigest::of(&tab.url))
@@ -156,8 +168,13 @@ impl WorkspaceStore {
     }
 
     pub(crate) fn share_status(&self, browser: &str, generation: &str, id: &str) -> PopupResult {
-        let mut state = self.lock();
-        let Some(offer) = state.offers.find(browser, generation, id) else {
+        self.lock().current_share(browser, generation, id)
+    }
+}
+
+impl AggregateState {
+    fn current_share(&mut self, browser: &str, generation: &str, id: &str) -> PopupResult {
+        let Some(offer) = self.offers.find(browser, generation, id) else {
             return PopupResult::Uncertain;
         };
         let tab_id = offer.tab_id;
@@ -166,7 +183,7 @@ impl WorkspaceStore {
             PopupResult::Accepted
                 if !owner
                     .as_ref()
-                    .and_then(|owner| state.workspaces.get(owner))
+                    .and_then(|owner| self.workspaces.get(owner))
                     .is_some_and(|ws| {
                         ws.tabs
                             .values()
@@ -176,7 +193,7 @@ impl WorkspaceStore {
                 PopupResult::Uncertain
             }
             PopupResult::Buffered
-                if !state
+                if !self
                     .shared_handoffs
                     .iter()
                     .any(|(b, tab)| b == browser && tab.tab_id == tab_id) =>

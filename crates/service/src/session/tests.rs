@@ -2308,6 +2308,16 @@ fn human_tab_lending_wakes_waiters_and_named_cli_scopes_isolate_attribution() {
         retire.share_status(TEST_BROWSER, "life", "next"),
         PopupResult::Uncertain
     );
+    assert_eq!(
+        retire.settle_share(
+            TEST_BROWSER,
+            "life",
+            "next",
+            Some(physical(16, "https://moving.example/"))
+        ),
+        PopupResult::Uncertain,
+        "a duplicate receipt must not confirm a retired recipient"
+    );
 
     let buffered = WorkspaceStore::default();
     let waiting = physical(99, "https://waiting.example/");
@@ -2352,6 +2362,107 @@ fn human_tab_lending_wakes_waiters_and_named_cli_scopes_isolate_attribution() {
     buffered.apply_browser_disconnect(TEST_BROWSER, Some("old-life"));
     assert!(buffered.lock().shared_handoffs.is_empty());
     assert!(buffered.tabs(&admit_test(&buffered)).unwrap().is_empty());
+
+    // One buffered offer followed by a named lend of that tab leaves only
+    // the named notification. A later wait must never restore the old URL.
+    let store = WorkspaceStore::default();
+    let tab = physical(42, "https://example.org/first");
+    for offer in ["early", "newer"] {
+        assert!(matches!(
+            store.reserve_share(TEST_BROWSER, "life", offer, &tab, None),
+            PopupResult::Reserved { .. }
+        ));
+        assert_eq!(
+            store.settle_share(TEST_BROWSER, "life", offer, Some(tab.clone())),
+            PopupResult::Buffered
+        );
+    }
+    assert_eq!(
+        store.share_status(TEST_BROWSER, "life", "early"),
+        PopupResult::Uncertain
+    );
+    let owner = admit_test(&store);
+    let lease = store.acquire(&owner).unwrap();
+    let (_, named) = store
+        .share_tab_from_browser(
+            TEST_BROWSER,
+            physical(42, "https://example.org/new"),
+            Some(owner.as_str()),
+        )
+        .unwrap();
+    assert!(store.lock().shared_handoffs.is_empty());
+    assert_eq!(
+        store.share_status(TEST_BROWSER, "life", "newer"),
+        PopupResult::Uncertain
+    );
+    let next = || {
+        lease
+            .await_shared_tab(
+                Instant::now() + Duration::from_secs(5),
+                &CancellationToken::default(),
+            )
+            .unwrap()
+            .unwrap()
+    };
+    assert_eq!(next().handle, named.handle);
+    for id in [43, 44] {
+        store
+            .share_tab_from_browser(
+                TEST_BROWSER,
+                physical(id, "https://example.org/"),
+                Some(owner.as_str()),
+            )
+            .unwrap();
+    }
+    let last = next();
+    assert_eq!(last.physical_id, 44);
+    assert_eq!(lease.tabs().unwrap().len(), 3);
+    assert_eq!(lease.select_tab(None).unwrap().handle, last.handle);
+
+    // Both waiters are parked before the ambiguous offer. Ending one
+    // workspace must wake its waiter without needing a second browser event.
+    let pair = WorkspaceStore::default();
+    let a = admit_test(&pair);
+    let b = admit_test(&pair);
+    let limit = Instant::now() + Duration::from_secs(20);
+    let park = |id: &WorkspaceId| {
+        let lease = pair.acquire(id).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let result = lease.await_shared_tab(limit, &CancellationToken::default());
+            let _ = tx.send(result);
+        });
+        while !pair.lock().workspaces[id].waiting_for_shared {
+            assert!(Instant::now() < limit);
+            std::thread::yield_now();
+        }
+        rx
+    };
+    let first = park(&a);
+    let second = park(&b);
+    let offered = physical(50, "https://example.org/only");
+    assert!(pair
+        .share_tab_from_browser(TEST_BROWSER, offered.clone(), None)
+        .is_none());
+    pair.release(&a);
+    assert!(matches!(
+        first.recv_timeout(Duration::from_secs(3)),
+        Ok(Err(WorkspaceError::UnknownWorkspace))
+    ));
+    assert!(pair.tabs(&b).unwrap().is_empty());
+    let (recipient, chosen) = pair
+        .share_tab_from_browser(TEST_BROWSER, offered, None)
+        .unwrap();
+    assert_eq!(recipient, b);
+    assert_eq!(
+        second
+            .recv_timeout(Duration::from_secs(3))
+            .unwrap()
+            .unwrap()
+            .unwrap()
+            .handle,
+        chosen.handle
+    );
 }
 
 fn whole_document() -> SnapshotScope {
