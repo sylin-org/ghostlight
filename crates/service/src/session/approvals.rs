@@ -277,16 +277,27 @@ impl ApprovalBroker {
         }
     }
 
-    /// Request interactive step-up confirmation, blocking until resolved, cancelled, or timed out.
-    ///
-    /// Returns [`ApprovalChoice::AllowSession`] immediately without blocking if an unexpired
-    /// session grant matches `(workspace, host, capability_mask, is_credential)`. Fails closed with
-    /// [`ApprovalChoice::Deny`] immediately when no interactive listener is attached.
+    #[cfg(test)]
     pub fn request_approval(
         &self,
         req: ApprovalRequest,
         timeout: Duration,
         cancelled: &CancellationToken,
+    ) -> ApprovalChoice {
+        self.request_approval_while(req, timeout, cancelled, || true)
+    }
+
+    /// Request interactive step-up confirmation, blocking until resolved, cancelled, or timed out.
+    ///
+    /// Returns [`ApprovalChoice::AllowSession`] immediately without blocking if an unexpired
+    /// session grant matches `(workspace, host, capability_mask, is_credential)`. Fails closed with
+    /// [`ApprovalChoice::Deny`] immediately when no interactive listener is attached.
+    pub(crate) fn request_approval_while(
+        &self,
+        req: ApprovalRequest,
+        timeout: Duration,
+        cancelled: &CancellationToken,
+        active: impl FnOnce() -> bool,
     ) -> ApprovalChoice {
         if cancelled.is_cancelled() {
             return ApprovalChoice::Deny;
@@ -302,6 +313,11 @@ impl ApprovalBroker {
         };
 
         let mut state = lock(&self.inner.state);
+        // Check the atomic runtime state under the same lock as End's clear_all.
+        // An Ask racing End must either be removed by it or never enter the queue.
+        if !active() {
+            return ApprovalChoice::Deny;
+        }
         let now_instant = Instant::now();
         state
             .session_grants
@@ -686,6 +702,16 @@ mod tests {
         };
         let credential = sample_request(true);
         assert_eq!(cached(credential.clone()), ApprovalChoice::AllowSession);
+        // A request arriving behind End cannot consume a still-cached grant.
+        assert_eq!(
+            scoped.request_approval_while(
+                credential.clone(),
+                Duration::from_secs(1),
+                &CancellationToken::default(),
+                || false
+            ),
+            ApprovalChoice::Deny
+        );
         for other in [
             sample_request(false),
             ApprovalRequest {

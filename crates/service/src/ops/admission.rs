@@ -350,9 +350,11 @@ impl ApplicationExecutor {
         } else {
             Duration::ZERO
         };
-        let choice = self
-            .approvals()
-            .request_approval(req, budget, context.cancellation);
+        let choice =
+            self.approvals()
+                .request_approval_while(req, budget, context.cancellation, || {
+                    self.governance.runtime_decision().allowed
+                });
         match choice {
             ApprovalChoice::AllowOnce
             | ApprovalChoice::AllowSession
@@ -367,6 +369,11 @@ impl ApplicationExecutor {
                     .approve_ask(host, decision.ask_capabilities, credential);
             }
             ApprovalChoice::Deny => {
+                let runtime = self.governance.runtime_decision();
+                if !runtime.allowed {
+                    decision = runtime;
+                    evidence.reason = runtime.reason;
+                }
                 decision.allowed = false;
             }
         }

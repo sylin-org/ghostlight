@@ -137,7 +137,11 @@ fn a_persons_control_stops_the_next_effect_and_never_rewrites_a_sent_one() {
     {
         use RuntimeControlState::{Ended, Held};
         let (executor, browser, _, _, _) = fixture();
-        crate::service::relay_runtime_state(&executor.governance, browser.clone());
+        crate::service::relay_runtime_state(
+            &executor.governance,
+            executor.approvals(),
+            browser.clone(),
+        );
         let start = std::sync::Barrier::new(2);
         std::thread::scope(|scope| {
             scope.spawn(|| {
@@ -162,7 +166,11 @@ fn a_persons_control_stops_the_next_effect_and_never_rewrites_a_sent_one() {
         let (executor, browser, _, workspace, audit) = fixture();
         let notices = Arc::new(Notices::default());
         executor.workbench.attach_presentation(notices.clone());
-        crate::service::relay_runtime_state(&executor.governance, browser.clone());
+        crate::service::relay_runtime_state(
+            &executor.governance,
+            executor.approvals(),
+            browser.clone(),
+        );
         executor.governance.apply_runtime_intent(intent);
         executor.governance.apply_runtime_intent(intent);
         assert_eq!(

@@ -14,8 +14,12 @@ directories are gone. Copy the current test helpers again before use.
 [Bluefin handoff and approval](LINUX.md#bluefin-handoff-and-approval-retest-on-2026-12-28)
 exercised the [local fixes](#local-acceptance-on-2026-12-28) on L3.
 Other installations predate the 4a2ce3e2 roster and dfdbffb0 handoff fixes.
-Check End with an approval pending. Keep the published service pairing
-and a release-channel upgrade separate.
+[L3 End session and final checks](LINUX.md#bluefin-end-session-regression-on-2026-12-28)
+passed with the updated service. The Store extension is restored. No
+further Bluefin unlock is needed for this run. Carry the service changes
+to the remaining eligible desktops on their next scheduled pass. Use
+the development popup from f78cafea for negotiated choices. Keep the
+published service pairing and a release-channel upgrade separate.
 
 Continue one desktop at a time. [L1](LINUX.md#cachyos-store-acceptance-on-2026-12-28),
 [L3](LINUX.md#bluefin-store-acceptance-on-2026-12-28),
@@ -478,6 +482,18 @@ Strict TypeScript, the browser build, 544 extension tests and 13 connector
 and freeze checks passed. Only the two popup scripts and ZIP hash changed
 in the [package record](PAIRS.md). No submission or protocol change.
 
+P1 through P3, P12 and P13. On f78cafea the installed runtime End
+left an actionable approval across Start. Retire pending decisions
+and temporary grants on End, even when the workspace survives. Check
+runtime before enqueue and preserve the interruption reason. Pause keeps
+the temporary grant. Already reserved permanent edits remain independent.
+[Bluefin retest](LINUX.md#bluefin-end-session-regression-on-2026-12-28)
+passed on the replacement service. Windows workspace formatting and
+Clippy, GNU service Clippy, 403 Windows and 402 GNU service tests passed.
+Each suite ignores two helper processes run by their parent tests.
+The new service passed installed recovery with both workers. The keyed
+development extension passed live tools and settlement. Store restored.
+
 ## Finding review
 
 These rows describe the evidence of this run. Each package retains its full
@@ -485,9 +501,9 @@ acceptance checklist. An unchecked combined criterion still lacks some proof.
 
 | Finding | Change and passing evidence | Remaining check or limit |
 | --- | --- | --- |
-| GI-01, P2 | Live subject classification before typing and grouped fill. Acknowledgement stays separate from assent. Credential tests cover redaction, a forged permanent choice, one combined Ask and changed subjects without partial edits. | L3 attended mixed fill passed via MCP. Repeat via installed CLI and permitted flow. Verify grant expiry at the UI. |
-| GI-02, P1 | One store-owned broker, effective release and independent service graphs passed assembly and isolation checks. | Desktop observation belongs to B. |
-| GI-03, P3 | The broker reserves before the writer. Workbench HTTP and browser decisions share the result. Concurrent submission, abandonment, busy storage, cancellation and policy recheck cases passed. Saved and stopped have distinct outcomes. | Check both surfaces across an installed restart and a real permanent rule change in a controlled policy. |
+| GI-01, P2 | Live subject classification before typing and grouped fill. Acknowledgement stays separate from assent. Credential tests cover redaction, a forged permanent choice, one combined Ask and changed subjects without partial edits. | L3 passed mixed MCP, CLI and flow fills, acknowledgement, scope isolation and real 15-minute expiry on both surfaces. |
+| GI-02, P1 | One store-owned broker, effective release and independent service graphs passed assembly and isolation checks. | L3 observed the same pending requests on desktop and in the development popup. End retired them across workspaces. |
+| GI-03, P3 | The broker reserves before the writer. Workbench HTTP and browser decisions share the result. Concurrent submission, abandonment, busy storage, cancellation and policy recheck cases passed. Saved and stopped have distinct outcomes. | L3 verified failed saves on both surfaces, one saved action rule, service restart and unchanged write Ask. Forced reservation timing remains fixture evidence. |
 | GI-04, P6 | Reproduced the retired-recipient failure. Added reservation, placement, confirmation and status lookup tied to a connection. Worker tests cover stale selection, rejected placement, lost replies and group restoration. | L3 dropped a selected recipient before placement and required a new choice. Exact retirement during physical placement remains a fixture case. |
 | GI-05, P5 | Session transitions now carry the selected or closed handle into flow. The focus, preference and ambiguity tests run against the same session store. | L3 verified named handoff, focused flow selection, ambiguous omission outside flow, sibling isolation and a lend while opening a different tab. |
 | GI-06, P5 | Replaced periodic cancellation polling with a wake on cancellation. Session cases exercise expiry, cancellation before and during wait, overflow, latest notification, closed tab and browser gap. | L6 isolated simultaneous MCP and named CLI waits through cancellation and expiry. L2 claimed a real CLI offer and a separate MCP offer with a bounded digest. L3 routed one live offer to the selected CLI waiter. The other expired empty. Browser replacement during a claim remains a fixture case. |
@@ -495,15 +511,15 @@ acceptance checklist. An unchecked combined criterion still lacks some proof.
 | GI-08, P7 | Typed projections replace shape readers in MCP. Four revision fixtures, flow references, handle and field recovery, images and result goldens passed. Six real Linux edge journeys read the script sentinel from text with a simulated browser. Audit contained the operation without the value. | L3 verified a live object in text and structured output. Check installed client display. |
 | GI-09, P7 | Private page-change cause. Tests vary or omit public reason and count two dispatches for read, inspect, find and capture versus one for a key. Expired admission sent none. Hold, cancellation and a newly denied destination after the first call each stopped a second dispatch. | No open GI-09 fixture case. |
 | GI-10, P8 | Five variants, unchanged compact catalog, CLI and dispatch fixtures. Adding an unhandled Probe in a scratch copy failed both catalog and decode with E0004. Restoring it passed cargo check. | Installed L6 CLI aliases, raw calls, MCP and empty-workspace flows checked. L2 shared tabs passed wait, list and focus. L3 passed two-tab flow selection. |
-| GI-11, P12 | Guarded dispatch is explicit. Delayed writer tests cover Hold, cancellation, deadlines, replacement, unsupported requests and lost receipts. The selector loop no longer dispatches past its deadline. | Repeat final Hold and End with an actual browser writer. |
+| GI-11, P12 | Guarded dispatch is explicit. Delayed writer tests cover Hold, cancellation, deadlines, replacement, unsupported requests and lost receipts. The selector loop no longer dispatches past its deadline. | L3 Pause and End each stopped a live 18-key run after two confirmed strokes. Delayed writer timing is fixture evidence. |
 | GI-12, P9 | Shared inspection and repair inventory, including owned LaunchAgent removal. Three real GNU installs, second install, byte checks and doctor passed. | L6 removal and restoration and L3 doctor repair passed twice. Client removal, repair, Mac and Windows native checks remain open. |
 | GI-13, P10 | Typed roots, fallback and tile validation feed resolution. Roster, writer, guide and image checks passed without fixture churn. | L1, L2 and L3 Codex discovery and path and tile mutations passed. All 23 client fixture lifecycles passed. Further app discovery and native reload checks remain open. |
 | GI-14, P11 | Attempt-specific staging with conservative cleanup. Failed and overlapping stages exercised. Fixed-installation journeys on GNU and musl retained the waiting child and verified replacement with an active MCP client. | Windows detached child and a controlled installed release upgrade with a connected browser. |
 | GI-15, P12 | [Target matrix](../../1.0/ACCEPTANCE.md#target-matrix), launcher tests and native Windows, GNU and musl builds. Unknown libc and i686 refused. | Release-runner evidence remains distinct. No Mac distribution claim. |
 | GI-16, P12 | Generated approval choices, strict TypeScript frame checks and serialized Rust, worker and relay-opening tests passed. [Mixed peer results](PAIRS.md) cover the published worker and candidate archive. | L1 through L7 and L8a passed installed recovery with the published 3.0.0 worker and dev service. L3 passed negotiated explicit reload. Reverse pairing and actual update remain open. |
-| GI-17, P6 | A blocked line no longer starves a healthy one. Tests cover publication retry, generation replacement, stale prompts, failed save and lost replies. A send alone cannot report success. | L1 through L5, L7 and L8a published popups missed the visible workbench prompt. L3 negotiated popup displayed and confirmed single decisions before and after reconnect. Installed failed save and concurrent choice remain open. |
+| GI-17, P6 | A blocked line no longer starves a healthy one. Tests cover publication retry, generation replacement, stale prompts, failed save and lost replies. A send alone cannot report success. | L1 through L5, L7 and L8a published popups missed the visible workbench prompt. L3 negotiated popup displayed and confirmed single decisions before and after reconnect. L3 showed failed saves and one effect at most with competing gestures. Concurrent handler entry is fixture evidence. |
 | GI-18, P4 | Key sequences settle each stroke and recheck the binding. Prefix tests cover a middle navigation, interlock and an uncertain last receipt. Counts and repeat safety survive failure. | Target document replacement, denied landing and cancellation after two strokes passed. L3 stopped at a real second-stroke navigation. MCP cancellation after two live keys left six unsent and zero uncertain. |
-| GI-19, P13 | Service assembly owns the observer. The concurrent Hold and End test, no-op intents, late attach, reconnect and writer veto passed with existing wire names. | L2, L4, L5, L7 and L8a verified desktop Pause and Resume and popup End and Start against a live browser. L3 development popup passed all four controls after reload. The final live dispatch race belongs to GI-11. |
+| GI-19, P13 | Service assembly owns the observer. The concurrent Hold and End test, no-op intents, late attach, reconnect and writer veto passed with existing wire names. | L2, L4, L5, L7 and L8a verified desktop Pause and Resume and popup End and Start against a live browser. L3 development popup passed all four controls after reload. L3 also verified the live GI-11 interruption and retirement of pending decisions on End. |
 
 Windows fmt, clippy, workspace tests, JS syntax, page-runtime, workbench, launcher,
 budget, connector and freeze checks passed. The extension suite passed 541 cases

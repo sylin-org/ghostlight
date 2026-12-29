@@ -733,8 +733,8 @@ fn a_runtime_control_is_offered_and_applied_by_the_authority_with_or_without_a_b
         let case = format!("connected {connected}, publication fails {publish_fails}");
         let browser = ControlledBrowser::new(connected, publish_fails);
         let governance = GovernanceFacade::new(None);
-        crate::service::relay_runtime_state(&governance, browser.clone());
         let facade = facade_over(governance.clone(), browser.clone());
+        crate::service::relay_runtime_state(&governance, &facade.approvals, browser.clone());
         assert!(facade.readiness().invites_control, "{case}");
         for (intent, state) in order {
             let result = facade.apply_runtime_intent(intent);

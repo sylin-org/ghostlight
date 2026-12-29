@@ -65,7 +65,7 @@ use uuid::Uuid;
 use crate::audit::diagnostics::DiagnosticsHub;
 use crate::audit::AuditRecorder;
 use crate::audit::JsonlAuditSink;
-use crate::authority::GovernanceFacade;
+use crate::authority::{GovernanceFacade, RuntimeControlState};
 use crate::chromium::protocol4::assets::page_assets;
 use crate::chromium::{AdapterLifecycleObserver, BrowserPort, RelayBrowserPort};
 use crate::host;
@@ -74,7 +74,7 @@ use crate::language::environment::{ELEVATED_SERVICE, QUIT_HELD};
 use crate::ops::ApplicationExecutor;
 use crate::presentation::{BrowserPresentation, PresentationReactor};
 use crate::provenance::SourceReader;
-use crate::session::WorkspaceStore;
+use crate::session::{ApprovalBroker, WorkspaceStore};
 use crate::sync::lock;
 use crate::workbench::setup::SetupProgress;
 use crate::workbench::web::{PendingWorkbench, WorkbenchAddress};
@@ -87,8 +87,18 @@ use toolset::Toolsets;
 
 /// Wire the one observer at assembly. The port restores the last view on attach.
 /// Enforcement still reads authority directly before each dispatch.
-pub(crate) fn relay_runtime_state(governance: &GovernanceFacade, port: Arc<dyn BrowserPort>) {
+pub(crate) fn relay_runtime_state(
+    governance: &GovernanceFacade,
+    approvals: &ApprovalBroker,
+    port: Arc<dyn BrowserPort>,
+) {
+    let approvals = approvals.clone();
     governance.controls().observe(Arc::new(move |state| {
+        // End retires consent even when a named workspace outlives the runtime session.
+        // Pause keeps the existing session. A reserved policy edit can still finish.
+        if state == RuntimeControlState::Ended {
+            approvals.clear_all();
+        }
         let _ = port.publish_control_state(state);
     }));
 }
@@ -399,7 +409,7 @@ impl ServiceHost {
             Arc::clone(&streams),
             Arc::clone(&diagnostics) as Arc<dyn AdapterLifecycleObserver>,
         )));
-        relay_runtime_state(&governance, browser_port.clone());
+        relay_runtime_state(&governance, workspaces.approvals(), browser_port.clone());
         let presentation = PresentationReactor::new(Arc::new(BrowserPresentation::new(
             browser_port.clone(),
             workspaces.clone(),

@@ -1299,6 +1299,62 @@ settlement. All gestures below used desktop input on inert loopback pages.
   without dispatch. Always allow separately failed in popup and workbench.
   Both displayed an error, file bytes were unchanged and the page counted
   zero clicks. The temporary policy was removed.
+- A mixed CLI credential fill required acknowledgement and a separate
+  decision. A 15-minute grant worked in the same workspace through flow
+  at 14 minutes 41 seconds. It never covered a sibling or replaced
+  acknowledgement. At 15 minutes 3 seconds both surfaces prompted again.
+  Denial left the input counters at 75 and 70, five authorized fills.
+  Neither surface offered permanent credential permission.
+- Two separate 18-key sequences triggered a popup gesture after the
+  second trusted keydown. Pause returned runtime_hold and End returned
+  session_ended. Both reported two completed, 16 remaining, zero uncertain,
+  partial effect and unsafe to repeat. Each page still showed two after
+  Resume or Start. No claim about the exact instant inside the writer.
+- Explicitly reloaded the unpacked extension in Chromium. The native
+  process changed and the same browser reconnected. A writable temporary
+  rule allowed saving the ordinary click. The popup confirmed the save.
+  Disk changed only the exact loopback grant's action from Ask to Allow
+  and kept write at Ask. One click arrived. Restarted the service through
+  the development installer. The bytes matched, a new workspace clicked
+  once without prompting, and credential entry still asked. Removed the
+  test policy and its directory, restoring the original absence.
+
+### Bluefin End session regression on 2026-12-28
+
+End session stopped a pending fill but left an actionable prompt even
+after Start. A stale decision could still be recorded. The fields stayed
+empty. The service now clears pending prompts and temporary grants in
+the existing runtime observer. Admission checks runtime under the broker
+lock before queueing or consuming a grant.
+
+- Installed only the new GNU service with the development installer.
+  SHA-256 1f0dff813fad8eb00c421a8fc6240e481c7f3259a0e271b4952b670fb33cd034.
+  The desktop and edge hashes stayed unchanged. Checked all three files
+  and running images. The same Chromium process reconnected.
+- Granted 15 minutes in one CLI workspace. Pause and Resume kept the
+  grant and its flow filled both fields once more. With a sibling prompt
+  visible, End removed it immediately. The caller returned session_ended
+  with no effect. After Start the sibling counters were zero. The original
+  scope needed new consent. Deny kept both prior counts unchanged.
+- With both surfaces visible, sent consecutive pointer events for one
+  request. Popup Deny then desktop Allow once left zero edits. Two Allow
+  once gestures produced a single fill. The installed checks count visible
+  effects. The service tests establish concurrent handler ordering.
+- Repeated recovery on this service with the corrected development popup
+  and then with the restored Store worker. Both passed all four phases.
+  Each interrupted POST arrived once. Development passed 15 live checks,
+  88 calls covering all 23 tools and 44 settlement records. No dummy
+  input or script sentinel occurred in audit or diagnostics.
+- Removed the temporary unpacked extension and transfer directory.
+  Stopped the fixture server. The initial Store 3.0.0 worker performed
+  one final ordinary click, with one observed effect. Doctor reported
+  Ready, four current registrations, one connected browser and no active
+  MCP or CLI call. No browser restart, Store submission or release change.
+
+The published popup still lacks negotiated decisions. Recheck with the
+workbench on that pairing. Session retirement during physical placement,
+a mixed physical close with tab preservation disabled, a real Store
+upgrade and the reverse service pairing remain separate evidence.
 
 ### Outstanding evidence
 

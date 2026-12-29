@@ -1230,7 +1230,10 @@ organization contacts without policy rules or credentials.
 
 Runtime control is one in-memory state with three values: active, held, and ended. Only a person's
 control changes it, and no file or variable sets it. It never expands the immutable authority
-snapshot.
+snapshot. Pause keeps temporary approvals. End session retires all pending prompts and
+temporary grants, even for named workspaces that stay connected. The broker checks runtime
+state under the same lock it uses to clear them. A permanent policy edit already reserved by
+the person can still finish independently of the stopped invocation (ADR-0211 D1).
 
 One immutable configured authority snapshot is stored in the unit of work. Runtime hold,
 end-session, and cancellation controls are checked immediately before browser dispatch and on

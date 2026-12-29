@@ -316,7 +316,14 @@ fn credential_input_needs_the_users_word_on_each_call() {
 
     // A policy Ask on editing and the credential requirement share one decision.
     // The browser never receives even the ordinary field when the live subject changes.
-    for boundary in ["no_ui", "deny", "changed_focus", "changed_policy", "cancel"] {
+    for boundary in [
+        "no_ui",
+        "deny",
+        "changed_focus",
+        "changed_policy",
+        "cancel",
+        "end_session",
+    ] {
         let policy = TestPolicy::new();
         let (executor, browser, _, workspace, audit) = fixture_with_governance(policy.facade());
         let sensitive = ObservedTarget {
@@ -366,6 +373,7 @@ fn credential_input_needs_the_users_word_on_each_call() {
         };
         let token = CancellationToken::default();
         let broker = executor.approvals();
+        crate::service::relay_runtime_state(&executor.governance, broker, browser.clone());
         broker.set_ui_attached(boundary != "no_ui");
         let result = std::thread::scope(|scope| {
             if boundary != "no_ui" {
@@ -379,6 +387,20 @@ fn credential_input_needs_the_users_word_on_each_call() {
                             }
                             if boundary == "cancel" {
                                 token.cancel(crate::ops::CancelCause::Client);
+                                break;
+                            }
+                            if boundary == "end_session" {
+                                executor
+                                    .governance
+                                    .apply_runtime_intent(RuntimeControlIntent::EndSession);
+                                assert!(broker.pending().is_empty());
+                                executor
+                                    .governance
+                                    .apply_runtime_intent(RuntimeControlIntent::StartSession);
+                                assert!(!broker.resolve(
+                                    item.id.as_str(),
+                                    crate::session::ApprovalChoice::AllowSession
+                                ));
                                 break;
                             }
                             let choice = if boundary == "deny" {
