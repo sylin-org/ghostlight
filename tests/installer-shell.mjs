@@ -15,8 +15,8 @@ const area = mkdtempSync(join(root, ".tmp/installer-shell/run-"));
 const shims = join(area, "shims");
 mkdirSync(shims);
 const names = ["ghostlight", "ghostlight-service", "ghostlight-desktop"];
-const target = "x86_64-unknown-linux-gnu";
-const muslTarget = "x86_64-unknown-linux-musl";
+const target = "x86_64-linux";
+const i686Target = "i686-linux";
 const bodies = {
   // The installer never runs the edge.
   ghostlight: `#!/bin/sh
@@ -57,7 +57,7 @@ exit 1
 // curl -o and reads the saved file, so the content type never matters.
 const sums = names.flatMap(name => [
   `${createHash("sha256").update(bodies[name]).digest("hex")}  ${name}-${target}`,
-  `${createHash("sha256").update(bodies[name]).digest("hex")}  ${name}-${muslTarget}`,
+  `${createHash("sha256").update(bodies[name]).digest("hex")}  ${name}-${i686Target}`,
   `${"0".repeat(64)}  ${name}-x86_64-pc-windows-msvc.exe`
 ]).join("\n") + "\n";
 writeFileSync(join(shims, "curl"), `#!/usr/bin/env node
@@ -84,7 +84,7 @@ if (url.endsWith('/releases/latest')) {
   body = fixture.sums;
   effective = 'https://release-assets.githubusercontent.com/fixture/SHA256SUMS';
 } else {
-  const name = url.split('/').at(-1).replace(/-x86_64-unknown-linux-(gnu|musl)$/, '');
+  const name = url.split('/').at(-1).replace(/-(x86_64|i686)-linux$/, '');
   if (!(name in fixture.bodies)) process.exit(22);
   body = fixture.bodies[name];
   effective = 'https://release-assets.githubusercontent.com/fixture/' + name;
@@ -98,7 +98,7 @@ if (args.includes('-w')) {
 // A shim that does not parse would fail every request and hide what the cases mean to prove.
 const shimCheck = spawnSync(process.execPath, ["--check", join(shims, "curl")], { encoding: "utf8" });
 assert.equal(shimCheck.status, 0, `curl shim does not parse: ${shimCheck.stderr}`);
-// get.sh asks ldd, which belongs to the system's C library, which images to install, and whether
+// get.sh asks ldd only for diagnostics after asset verification, to determine whether
 // the window's libraries load. This one answers as glibc's does, or as musl's does when a case sets
 // INSTALLER_LIBC=musl, whatever system the test runs on; with INSTALLER_WINDOW_LIBRARIES=missing
 // it reports WebKitGTK missing the way each C library's ldd does.
@@ -160,21 +160,17 @@ for (const name of names) {
 assert.deepEqual(success.commands, ["downloaded service: deployment install", "downloaded service: install"],
   "the downloaded service installs, then runs install itself");
 assert.match(success.stdout, /fixture service: install/, "the output of ghostlight install reaches the person's console");
-// A system whose C library is musl (Alpine and its kind) downloads the musl images instead.
+// A system whose C library is musl (Alpine and its kind) downloads the same x86_64 images.
 const musl = run("musl-downloads", {}, undefined, [], { INSTALLER_LIBC: "musl" });
 assert.equal(musl.status, 0, musl.stderr);
-assert.deepEqual(musl.requests, [
-  "https://github.com/sylin-org/ghostlight/releases/latest",
-  ...["SHA256SUMS", ...names.map(name => `${name}-${muslTarget}`)]
-    .map(name => `https://github.com/sylin-org/ghostlight/releases/download/v1.2.3/${name}`)
-]);
+assert.deepEqual(musl.requests, success.requests);
 assert.deepEqual(musl.commands, ["downloaded service: deployment install", "downloaded service: install"]);
 // With the window's libraries loadable nothing more is said. Without them the install still
 // succeeds, and the person is told what the window needs, with Alpine's command on musl.
 assert.equal(success.stdout.includes("WebKitGTK"), false, success.stdout);
 for (const [label, libc, hint] of [
   ["window-libraries-glibc", "glibc", "ghostlight: Install your system's WebKitGTK 4.1 package to have the window."],
-  ["window-libraries-musl", "musl", "ghostlight: On Alpine, add it with: doas apk add webkit2gtk-4.1 libayatana-appindicator"]
+  ["window-libraries-musl", "musl", "ghostlight: On Alpine, add it with: doas apk add webkit2gtk-4.1 libayatana-appindicator gcompat libgcc"]
 ]) {
   const windowless = run(label, {}, undefined, [], { INSTALLER_LIBC: libc, INSTALLER_WINDOW_LIBRARIES: "missing" });
   assert.equal(windowless.status, 0, windowless.stderr);
@@ -275,17 +271,16 @@ assert.equal(fromDownloads.status, 0, fromDownloads.stderr);
 assert.deepEqual(fromDownloads.requests, []);
 assert.deepEqual(fromDownloads.commands, ["downloaded service: deployment install --restore", "downloaded service: install"]);
 assert.ok(fromDownloads.stdout.includes(`Ghostlight copied from ${downloads}. Checksums verified.`), fromDownloads.stdout);
-// A musl system takes the musl images from a bundle. A bundle holding only those cannot serve a
-// glibc system, which says which image is missing.
+// Both libcs accept the x86_64 bundle and refuse a bundle containing only i686.
 const muslBundle = run("local-bundle-musl", {}, undefined, [],
-  { GHOSTLIGHT_FROM: bundle("local-bundle-musl", { system: muslTarget }), INSTALLER_LIBC: "musl" });
+  { GHOSTLIGHT_FROM: bundle("local-bundle-musl", { system: target }), INSTALLER_LIBC: "musl" });
 assert.equal(muslBundle.status, 0, muslBundle.stderr);
 assert.deepEqual(muslBundle.commands, ["downloaded service: deployment install", "downloaded service: install"]);
-const muslOnly = run("local-bundle-musl-on-glibc", {}, undefined, [],
-  { GHOSTLIGHT_FROM: bundle("local-bundle-musl-on-glibc", { system: muslTarget }) });
-assert.notEqual(muslOnly.status, 0);
-assert.ok(muslOnly.stderr.trim().endsWith(` has no ghostlight-${target}`), muslOnly.stderr);
-assert.deepEqual(muslOnly.commands, []);
+const wrongCpu = run("local-bundle-wrong-cpu", {}, undefined, [],
+  { GHOSTLIGHT_FROM: bundle("local-bundle-wrong-cpu", { system: i686Target }) });
+assert.notEqual(wrongCpu.status, 0);
+assert.ok(wrongCpu.stderr.trim().endsWith(` has no ghostlight-${target}`), wrongCpu.stderr);
+assert.deepEqual(wrongCpu.commands, []);
 const unregistered = run("local-no-register", {}, undefined, [], { GHOSTLIGHT_FROM: bundle("local-no-register"), GHOSTLIGHT_NO_REGISTER: "1" });
 assert.equal(unregistered.status, 0, unregistered.stderr);
 assert.deepEqual(unregistered.commands, ["downloaded service: deployment install"]);
@@ -314,4 +309,4 @@ const absentFolder = run("local-absent", {}, undefined, [], { GHOSTLIGHT_FROM: n
 assert.notEqual(absentFolder.status, 0);
 assert.equal(absentFolder.stderr.trim(), `ghostlight: GHOSTLIGHT_FROM is not a folder: ${nowhere}`);
 assert.deepEqual(absentFolder.requests, []);
-console.log(`PASS shell installer: requested version by tag (prerelease too), latest release, CDN delivery, all three images, the musl images on a musl system, the window's missing libraries named, install in the console, a failed install reported by the downloaded doctor, restore, invalid release, absent, unreachable or malformed requested version, checksum refusal, a local bundle in both layouts with nothing asked of the network, and its refusals\nEvidence: ${area}`);
+console.log(`PASS shell installer: requested version by tag (prerelease too), latest release, CDN delivery, all three images, identical assets on both C libraries, the window's missing libraries named, install in the console, a failed install reported by the downloaded doctor, restore, invalid release, absent, unreachable or malformed requested version, checksum refusal, a local bundle in both layouts with nothing asked of the network, and its refusals\nEvidence: ${area}`);

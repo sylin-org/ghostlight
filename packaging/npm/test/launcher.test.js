@@ -13,12 +13,9 @@ import {
   compareVersions,
   ensureBinary,
   executableNames,
-  GLIBC,
-  MUSL,
   neverInstalls,
   publishedAssetNames,
   releaseTarget,
-  runtimeLibc,
   validateChecksums,
 } from "../bin/ghostlight.js";
 
@@ -68,38 +65,25 @@ test("a real offline npm install invokes the launcher through the platform bin e
 
 test("the published platforms resolve to exact release targets", () => {
   assert.equal(releaseTarget("win32", "x64", null), "x86_64-pc-windows-msvc");
-  assert.equal(releaseTarget("linux", "x64", GLIBC), "x86_64-unknown-linux-gnu");
-  assert.equal(releaseTarget("linux", "x64", MUSL), "x86_64-unknown-linux-musl");
-  for (const libc of [null, "unknown", "uclibc"]) {
-    assert.throws(() => releaseTarget("linux", "x64", libc), /Linux C library/);
-  }
-  assert.throws(() => runtimeLibc("linux", () => null), /runtime report/);
-  assert.throws(() => releaseTarget("linux", "ia32", GLIBC), /does not publish/);
-  assert.throws(() => releaseTarget("darwin", "arm64", null), /does not publish/);
-  assert.throws(() => releaseTarget("linux", "arm64", GLIBC), /does not publish/);
-  assert.throws(() => releaseTarget("linux", "arm64", MUSL), /does not publish binaries for linux\/arm64\/musl/);
-});
-
-test("a Linux process names its C library from Node's own report", () => {
-  assert.equal(runtimeLibc("linux", () => ({ header: { glibcVersionRuntime: "2.39" } })), GLIBC);
-  assert.equal(runtimeLibc("linux", () => ({ header: {} })), MUSL, "Alpine's Node reports no glibc runtime");
-  assert.equal(runtimeLibc("win32", () => { throw new Error("no report is read off Linux"); }), null);
-  assert.notEqual(runtimeLibc(), undefined);
+  assert.equal(releaseTarget("linux", "x64"), "x86_64-linux");
+  assert.equal(releaseTarget("linux", "ia32"), "i686-linux");
+  assert.throws(() => releaseTarget("darwin", "arm64"), /does not publish/);
+  assert.throws(() => releaseTarget("linux", "arm64"), /does not publish/);
 });
 
 test("every platform downloads the complete unit of edge, service and shell", () => {
-  assert.deepEqual(assetNames("linux", "x64", GLIBC), [
-    "ghostlight-x86_64-unknown-linux-gnu",
-    "ghostlight-service-x86_64-unknown-linux-gnu",
-    "ghostlight-desktop-x86_64-unknown-linux-gnu",
+  assert.deepEqual(assetNames("linux", "x64"), [
+    "ghostlight-x86_64-linux",
+    "ghostlight-service-x86_64-linux",
+    "ghostlight-desktop-x86_64-linux",
   ]);
-  assert.deepEqual(assetNames("linux", "x64", MUSL), [
-    "ghostlight-x86_64-unknown-linux-musl",
-    "ghostlight-service-x86_64-unknown-linux-musl",
-    "ghostlight-desktop-x86_64-unknown-linux-musl",
+  assert.deepEqual(assetNames("linux", "ia32"), [
+    "ghostlight-i686-linux",
+    "ghostlight-service-i686-linux",
+    "ghostlight-desktop-i686-linux",
   ]);
   assert.ok(assetNames("win32", "x64", null).every((name) => name.endsWith(".exe")));
-  assert.equal(publishedAssetNames().length, 9, "three images for each of Windows, glibc and musl");
+  assert.equal(publishedAssetNames().length, 9, "three images for each of Windows, Linux x64 and Linux ia32");
 });
 
 test("verified assets are cached under exact trusted sibling names", () => {
@@ -270,7 +254,7 @@ async function launcherFixture() {
   const names = executableNames("linux", "x64");
   const activity = { downloads: [], installs: [] };
   const options = {
-    platform: "linux", architecture: "x64", libc: GLIBC, cacheRoot: home,
+    platform: "linux", architecture: "x64", cacheRoot: home,
     fetchImpl: async url => {
       activity.downloads.push(url.split("/").at(-1));
       return new Response(bytes[url.split("/").at(-1)]);
@@ -296,7 +280,7 @@ async function launcherFixture() {
 const NO_DOWNLOAD = async () => { throw new Error("unexpected download"); };
 
 /** What a command that installs nothing downloads: the service, which answers the command itself. */
-const STAGED_SERVICE = ["ghostlight-service-x86_64-unknown-linux-gnu"];
+const STAGED_SERVICE = ["ghostlight-service-x86_64-linux"];
 
 test("a launch with nothing installed downloads, verifies, installs from the stage, then runs the installed edge", async () => {
   const f = await launcherFixture();
@@ -319,12 +303,12 @@ test("a launch with nothing installed downloads, verifies, installs from the sta
   }
 });
 
-test("on a musl system a launch downloads and verifies the musl images", async () => {
+test("on ia32 the launcher verifies the i686 images", async () => {
   const f = await launcherFixture();
   try {
-    const launch = await f.prepareLaunch({ ...f.options, libc: MUSL, arguments_: [] });
+    const launch = await f.prepareLaunch({ ...f.options, architecture: "ia32", arguments_: [] });
     assert.equal(launch.executable, join(f.bin, "ghostlight"));
-    assert.deepEqual([...f.activity.downloads].sort(), [...assetNames("linux", "x64", MUSL)].sort());
+    assert.deepEqual([...f.activity.downloads].sort(), [...assetNames("linux", "ia32")].sort());
     assert.equal(f.activity.installs.length, 1);
   } finally {
     await f.cleanup();
@@ -490,7 +474,7 @@ test("a bad download never touches the installed service", async () => {
   try {
     await f.install("1.3.15");
     await assert.rejects(f.prepareLaunch({ ...f.options, arguments_: [],
-      fetchImpl: async url => new Response(url.endsWith("ghostlight-desktop-x86_64-unknown-linux-gnu")
+      fetchImpl: async url => new Response(url.endsWith("ghostlight-desktop-x86_64-linux")
         ? "wrong" : "right") }), /failed checksum/);
     assert.equal(f.activity.installs.length, 0);
     assert.match(await readFile(join(f.bin, "ghostlight"), "utf8"), /^installed:/);

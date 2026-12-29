@@ -14,8 +14,8 @@ build = "build.rs"
 [dependencies]
 anyhow.workspace = true
 base64.workspace = true
-ed25519-dalek = "2"
-fips204 = "0.4"
+ed25519-dalek = "3"
+fips204 = "0.5.2"
 getrandom = "0.2"
 notify = "8.2.0"
 ghostlight-relay = { path = "../relay" }

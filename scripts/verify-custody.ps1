@@ -89,12 +89,12 @@ if ($IncludeProvenance) {
             "ghostlight-x86_64-pc-windows-msvc.exe",
             "ghostlight-service-x86_64-pc-windows-msvc.exe",
             "ghostlight-desktop-x86_64-pc-windows-msvc.exe",
-            "ghostlight-x86_64-unknown-linux-gnu",
-            "ghostlight-service-x86_64-unknown-linux-gnu",
-            "ghostlight-desktop-x86_64-unknown-linux-gnu",
-            "ghostlight-x86_64-unknown-linux-musl",
-            "ghostlight-service-x86_64-unknown-linux-musl",
-            "ghostlight-desktop-x86_64-unknown-linux-musl"
+            "ghostlight-x86_64-linux",
+            "ghostlight-service-x86_64-linux",
+            "ghostlight-desktop-x86_64-linux",
+            "ghostlight-i686-linux",
+            "ghostlight-service-i686-linux",
+            "ghostlight-desktop-i686-linux"
         )) {
             gh attestation verify (Join-Path $assets $name) -R sylin-org/ghostlight --source-digest $script:expectedRevision
             if ($LASTEXITCODE -ne 0) { throw "provenance failed for $name" }

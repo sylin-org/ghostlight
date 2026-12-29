@@ -34,14 +34,14 @@ $fixedCoordinates = @(
     "client-bundle|claude-desktop",
     "client-launcher|npm",
     "raw-binary|ghostlight@x86_64-pc-windows-msvc",
-    "raw-binary|ghostlight@x86_64-unknown-linux-gnu",
-    "raw-binary|ghostlight@x86_64-unknown-linux-musl",
+    "raw-binary|ghostlight@x86_64-linux",
+    "raw-binary|ghostlight@i686-linux",
     "raw-binary|ghostlight-desktop@x86_64-pc-windows-msvc",
-    "raw-binary|ghostlight-desktop@x86_64-unknown-linux-gnu",
-    "raw-binary|ghostlight-desktop@x86_64-unknown-linux-musl",
+    "raw-binary|ghostlight-desktop@x86_64-linux",
+    "raw-binary|ghostlight-desktop@i686-linux",
     "raw-binary|ghostlight-service@x86_64-pc-windows-msvc",
-    "raw-binary|ghostlight-service@x86_64-unknown-linux-gnu",
-    "raw-binary|ghostlight-service@x86_64-unknown-linux-musl",
+    "raw-binary|ghostlight-service@x86_64-linux",
+    "raw-binary|ghostlight-service@i686-linux",
     "winget-archive|x86_64-pc-windows-msvc"
 )
 

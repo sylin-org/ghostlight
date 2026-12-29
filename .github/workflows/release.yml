@@ -50,19 +50,12 @@ jobs:
         include:
           - os: windows-2025
             target: x86_64-pc-windows-msvc
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install
       - run: rustup target add ${{ matrix.target }}
       - run: rustc --version
-      - name: Install Linux desktop build dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-${{ matrix.target }}
@@ -90,29 +83,37 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Alpine and other musl systems (linux-2 L2-01): the edge and the service static, the shell
-  # against Alpine's WebKitGTK, built in Alpine by the same script an Alpine machine runs.
-  release-binaries-musl:
+  release-linux:
     needs: quality-gate
-    runs-on: ubuntu-24.04
-    env:
-      ALPINE_IMAGE: alpine:3.24.2@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
+    strategy:
+      fail-fast: false
+      matrix:
+        cpu: [x86_64, i686]
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
-      - name: Build all three executable shores in Alpine
+      - name: Build the x86_64 set against the oldest supported Ubuntu desktop
+        if: matrix.cpu == 'x86_64'
         run: |
-          docker run --rm -e OWNER="$(id -u):$(id -g)" -v "$PWD:/work" -w /work "$ALPINE_IMAGE" sh -euc '
-            apk add --no-cache build-base pkgconf rustup webkit2gtk-4.1-dev dbus-dev libayatana-appindicator-dev
-            rustup-init -y --profile minimal --default-toolchain none
-            export PATH="$HOME/.cargo/bin:$PATH"
-            rustup toolchain install
-            rustc --version
-            sh scripts/build-musl-images.sh dist/raw-x86_64-unknown-linux-musl
-            chown -R "$OWNER" dist target'
+          sudo apt-get update
+          sudo apt-get install -y musl-tools libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev
+          rustup toolchain install
+          rustup target add x86_64-unknown-linux-musl
+          sh scripts/build-linux-images.sh x86_64 dist/linux
+      - name: Build the i686 set in a native 32-bit userspace
+        if: matrix.cpu == 'i686'
+        run: |
+          docker run --rm --platform linux/386 -v "$PWD:/work" -w /work \
+            rust:1.95.0-bookworm@sha256:6258907abe69656e41cd992e0b705cdcfabcbbe3db374f92ed2d47121282d4a1 \
+            sh -ec '
+              apt-get update
+              apt-get install -y --no-install-recommends musl-tools libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libdbus-1-dev
+              rustup target add i686-unknown-linux-musl
+              sh scripts/build-linux-images.sh i686 dist/linux'
       - uses: actions/upload-artifact@v7
         with:
-          name: native-x86_64-unknown-linux-musl
-          path: dist/raw-x86_64-unknown-linux-musl/
+          name: native-${{ matrix.cpu }}-linux
+          path: dist/linux/
           if-no-files-found: error
           retention-days: 7
 
@@ -132,7 +133,7 @@ jobs:
           retention-days: 7
 
   candidate-bundle:
-    needs: [supply-chain, quality-gate, release-binaries, release-binaries-musl, extension-artifact]
+    needs: [supply-chain, quality-gate, release-binaries, release-linux, extension-artifact]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -262,8 +263,7 @@ jobs:
       - name: Install from the bundle, use it from an agent, uninstall
         run: dbus-run-session -- xvfb-run -a node tests/linux/release-install.mjs --bundle release-candidate --browser "$GHOSTLIGHT_TEST_BROWSER"
 
-  # The same on Alpine, the system the musl images are for (linux-2 L2-14): the real get.sh picks
-  # them, and Alpine's own Chromium runs in an Alpine container as an ordinary user.
+  # Exercise the same x86_64 payload on Alpine using the system WebKitGTK and gcompat.
   install-from-bundle-alpine:
     needs: candidate-bundle
     runs-on: ubuntu-24.04
@@ -278,6 +278,6 @@ jobs:
       - name: Install from the bundle on Alpine, use it from an agent, uninstall
         run: |
           docker run --rm --shm-size=1g -e PERSON_UID="$(id -u)" -v "$PWD:/work" "$ALPINE_IMAGE" sh -euc '
-            apk add --no-cache nodejs chromium font-dejavu xvfb xvfb-run dbus webkit2gtk-4.1 libayatana-appindicator
+            apk add --no-cache nodejs chromium font-dejavu xvfb xvfb-run dbus webkit2gtk-4.1 libayatana-appindicator gcompat libgcc
             adduser -D -u "$PERSON_UID" person
             su person -s /bin/sh -c "cd /work && CI=1 GHOSTLIGHT_TEST_NO_SANDBOX=1 dbus-run-session -- xvfb-run -a node tests/linux/release-install.mjs --bundle release-candidate --browser /usr/bin/chromium"'

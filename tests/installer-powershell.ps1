@@ -30,7 +30,7 @@ $global:fixtureBinaries = $Binaries
 $global:fixtureChecksums = [Text.Encoding]::ASCII.GetBytes((@($global:fixtureNames | ForEach-Object {
     $hash = (Get-FileHash -LiteralPath (Join-Path $global:fixtureBinaries "$_.exe") -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $_-x86_64-pc-windows-msvc.exe"
-    "$('0' * 64)  $_-x86_64-unknown-linux-gnu"
+    "$('0' * 64)  $_-x86_64-linux"
 }) -join "`n") + "`n")
 $global:fixtureCorrupt = $false
 $global:fixtureDownloads = [Collections.Generic.List[string]]::new()

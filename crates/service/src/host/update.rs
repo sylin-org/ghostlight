@@ -327,18 +327,10 @@ fn covers(record: &Value, adapter: &str, service: Version) -> bool {
 pub const fn this_target() -> Option<&'static str> {
     if cfg!(all(windows, target_arch = "x86_64")) {
         Some("x86_64-pc-windows-msvc")
-    } else if cfg!(all(
-        target_os = "linux",
-        target_arch = "x86_64",
-        target_env = "musl"
-    )) {
-        Some("x86_64-unknown-linux-musl")
-    } else if cfg!(all(
-        target_os = "linux",
-        target_arch = "x86_64",
-        target_env = "gnu"
-    )) {
-        Some("x86_64-unknown-linux-gnu")
+    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        Some("x86_64-linux")
+    } else if cfg!(all(target_os = "linux", target_arch = "x86")) {
+        Some("i686-linux")
     } else {
         None
     }
@@ -704,7 +696,7 @@ mod tests {
         }
     }
 
-    const TARGET: &str = "x86_64-unknown-linux-gnu";
+    const TARGET: &str = "x86_64-linux";
 
     fn asset_url(tag: &str, name: &str) -> String {
         format!("{RELEASE_DOWNLOADS}{tag}/{name}")

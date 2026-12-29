@@ -30,8 +30,8 @@ if (-not [string]::IsNullOrWhiteSpace($CandidateDirectory)) {
     }
     foreach ($target in @(
         [ordered]@{ name = "x86_64-pc-windows-msvc"; extension = ".exe" },
-        [ordered]@{ name = "x86_64-unknown-linux-gnu"; extension = "" },
-        [ordered]@{ name = "x86_64-unknown-linux-musl"; extension = "" }
+        [ordered]@{ name = "x86_64-linux"; extension = "" },
+        [ordered]@{ name = "i686-linux"; extension = "" }
     )) {
         foreach ($component in @("ghostlight", "ghostlight-service", "ghostlight-desktop")) {
             $name = "$component-$($target.name)$($target.extension)"

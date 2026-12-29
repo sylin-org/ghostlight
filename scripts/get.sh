@@ -5,7 +5,7 @@
 # The Ghostlight 2.0 extension's setup page prints the one-line command that fetches this file;
 # keep its URL working for 2.x.
 #
-# It installs the images for the system's C library: glibc, or musl on Alpine and its kind.
+# The CPU selects a single payload on all Linux distributions.
 #
 # The install needs no GitHub account and no GitHub tool. Every image is checked against the
 # release's SHA256SUMS before anything runs. docs/trust/supply-chain.md shows how to check build
@@ -41,28 +41,9 @@ done
 
 repository="sylin-org/ghostlight"
 
-# The Linux images exist for both C libraries: glibc for most systems, musl for Alpine and its
-# kind. ldd belongs to the system's own C library and names it; a system without a readable ldd is
-# musl when it has musl's loader and no glibc loader.
-linux_target() {
-  case "$(ldd --version 2>&1 || true)" in
-    *musl*) echo "x86_64-unknown-linux-musl" ;;
-    *GNU*|*GLIBC*|*glibc*) echo "x86_64-unknown-linux-gnu" ;;
-    *)
-      if [ -e /lib/ld-musl-x86_64.so.1 ] && [ ! -e /lib64/ld-linux-x86-64.so.2 ]; then
-        echo "x86_64-unknown-linux-musl"
-      elif [ -e /lib64/ld-linux-x86-64.so.2 ] && [ ! -e /lib/ld-musl-x86_64.so.1 ]; then
-        echo "x86_64-unknown-linux-gnu"
-      else
-        echo "ghostlight: cannot identify a supported Linux C library (glibc or musl)" >&2
-        return 1
-      fi
-      ;;
-  esac
-}
-
 case "$(uname -s)-$(uname -m)" in
-  Linux-x86_64) target=$(linux_target) ;;
+  Linux-x86_64) target=x86_64-linux ;;
+  Linux-i686) target=i686-linux ;;
   *)
     echo "ghostlight: no published binary for $(uname -s)/$(uname -m)" >&2
     exit 1
@@ -234,14 +215,15 @@ else
   fi
 fi
 
-# The window links the system's WebKitGTK 4.1. Where its libraries are missing (a fresh Alpine
-# desktop often lacks them) the window cannot start, while the service, the browser connection and
-# the agents work. ldd names what is missing, so say what to install.
-if command -v ldd >/dev/null 2>&1 &&
-  ldd "$temporary/ghostlight-desktop" 2>&1 | grep -q -E 'not found|Error loading shared library'; then
+# musl ldd bypasses the gcompat loader. Its relocation diagnostics can be false
+# positives, so report missing libraries separately from a missing interpreter.
+if [ "$(uname -m)" = x86_64 ] && [ -e /lib/ld-musl-x86_64.so.1 ] && [ ! -e /lib64/ld-linux-x86-64.so.2 ]; then
+  echo "ghostlight: On Alpine, the window needs gcompat and libgcc. Browsers and agents work without it."
+elif command -v ldd >/dev/null 2>&1 &&
+  ldd "$temporary/ghostlight-desktop" 2>&1 | grep -q -E '=> not found|Error loading shared library'; then
   echo "ghostlight: the Ghostlight window needs WebKitGTK 4.1, which is not installed. Browsers and agents work without it."
-  case "$target" in
-    *-musl) echo "ghostlight: On Alpine, add it with: doas apk add webkit2gtk-4.1 libayatana-appindicator" ;;
+  case "$(ldd --version 2>&1 || true)" in
+    *musl*) echo "ghostlight: On Alpine, add it with: doas apk add webkit2gtk-4.1 libayatana-appindicator gcompat libgcc" ;;
     *) echo "ghostlight: Install your system's WebKitGTK 4.1 package to have the window." ;;
   esac
 fi
