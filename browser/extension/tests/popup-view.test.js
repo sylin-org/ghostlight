@@ -240,6 +240,21 @@ test("an extension the service refused says to update Ghostlight in Browser, wit
   assert.equal(connection.needsSetup, false);
 });
 
+test("a retired handoff recipient requires a fresh choice even with one or no survivors", () => {
+  const show = (ids, recipient = null) => popup.popupView(snapshot({
+    sessions: ids.map(workspace => ({ workspace, agent: workspace })),
+    active_tab: { tab_id: 9, shareable: true }
+  }), { recipient }).share;
+  assert.equal(show(["a", "b"], "b").defaultWorkspace, "b");
+  for (const ids of [["a", "c"], ["a"], []]) {
+    const stale = show(ids, "b");
+    assert.equal(stale.disabled, true);
+    assert.equal(stale.defaultWorkspace, null);
+  }
+  assert.equal(show(["a"], "a").disabled, false);
+  assert.equal(show([]).disabled, false, "a fresh unaddressed offer is still available");
+});
+
 test("connected states expose pending_approval, alwaysAllowLabel, share view, and disconnected states hide them", () => {
   const pending = { id: "approval_1", agent: "Claude Code", host: "bank.example", summary: "Enter password" };
   const connected = popup.popupView(snapshot({ pending_approval: pending }), { platform: WIN });

@@ -56,3 +56,11 @@ verified negotiated popup lending, decisions, explicit unpacked reload
 and reconnection with the candidate service. The same Chromium process
 then reconnected to the restored Store copy. A published service with
 the candidate worker and a real in-place Store update remain open.
+
+The [L3 recipient retest](LINUX.md#bluefin-handoff-and-approval-retest-on-2026-12-28)
+changed only popup.js and lib/popup-view.js. The worker and both protocols
+are unchanged. Reviewed 44 files in the keyed development ZIP, SHA-256
+f5f018d46f3d3968d89d9c413364fa7a0af1e28bd636defc4b8c8d22bd3ce22a.
+The corresponding unkeyed ZIP recorded by the freeze guard has SHA-256
+0a961d33eaf8f3dfc27d82af04188d113d3efc121dcc83bbf7a3ff2cfac2f82d.
+Neither package was submitted.

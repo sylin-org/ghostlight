@@ -75,6 +75,7 @@ export interface PopupSnapshot {
 }
 
 export interface PopupViewOptions {
+  recipient?: string | null;
   shortcut?: string | null;
   platform?: string | null;
 }
@@ -187,6 +188,8 @@ export interface GhostlightPopupViewApi {
       readonly hand: "Hand this tab to Ghostlight";
       readonly shared: "Shared with Ghostlight";
       readonly sessionLabel: "Send to session";
+      readonly retired: "Session unavailable";
+      readonly choose: "Choose another session";
     };
   };
   popupView(snapshot: PopupSnapshot, options?: PopupViewOptions): PopupViewModel;
@@ -279,7 +282,9 @@ interface DisconnectedWords {
     share: Object.freeze({
       hand: "Hand this tab to Ghostlight",
       shared: "Shared with Ghostlight",
-      sessionLabel: "Send to session"
+      sessionLabel: "Send to session",
+      retired: "Session unavailable",
+      choose: "Choose another session"
     } as const)
   } as const);
 
@@ -369,7 +374,8 @@ interface DisconnectedWords {
 
   function shareView(
     sessionsInput: PopupSessionInput[] | null | undefined,
-    activeTab: ActiveTabInput | null | undefined
+    activeTab: ActiveTabInput | null | undefined,
+    recipient: string | null
   ): PopupShareModel | null {
     if (!activeTab || typeof activeTab !== "object" || activeTab.shareable !== true) return null;
     if (activeTab.already_managed === true) {
@@ -393,18 +399,21 @@ interface DisconnectedWords {
         });
       }
     }
+    // A roster refresh must never redirect a pending gesture, even to a sole survivor
+    // or to an unaddressed offer when the last workspace disappears.
+    const retired = recipient !== null && !sessions.some(entry => entry.workspace === recipient);
     return {
-      label: WORDS.share.hand,
-      disabled: false,
+      label: retired ? WORDS.share.retired : WORDS.share.hand,
+      disabled: retired,
       sessionLabel: WORDS.share.sessionLabel,
       sessions,
-      defaultWorkspace: sessions.length > 0 ? sessions[0].workspace : null
+      defaultWorkspace: retired ? null : recipient ?? sessions[0]?.workspace ?? null
     };
   }
 
   function popupView(
     snapshot: PopupSnapshot,
-    { shortcut = null, platform = null }: PopupViewOptions = {}
+    { shortcut = null, platform = null, recipient = null }: PopupViewOptions = {}
   ): PopupViewModel {
     const kind = link(snapshot);
     const show = showWindow(kind);
@@ -454,7 +463,7 @@ interface DisconnectedWords {
     if (entries.length > 0) view.light = LIGHT.LIT;
     view.title = WORDS.ready;
     view.line = browsing(entries);
-    view.share = shareView(snapshot.sessions, snapshot.active_tab);
+    view.share = shareView(snapshot.sessions, snapshot.active_tab, recipient);
     view.secondary = keyed({ label: WORDS.pause, intent: INTENT.HOLD }, shortcut);
     return view;
   }

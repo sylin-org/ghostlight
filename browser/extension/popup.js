@@ -64,7 +64,7 @@
     let showAction = null;
     let settingsAction = null;
     let pendingApprovalId = null;
-    let singleWorkspace;
+    let recipient = null;
     async function request(message) {
       const response = await chromeApi.runtime.sendMessage(message);
       if (!response?.ok) throw new Error(response?.error || "Ghostlight did not respond.");
@@ -151,7 +151,6 @@
       alwaysAllowButton.hidden = item.alwaysAllowLabel === null;
     }
     function renderShare(share) {
-      singleWorkspace = share?.sessions.length === 1 ? share.sessions[0]?.workspace : void 0;
       shareSection.hidden = share === null;
       if (!share) {
         sharePicker.hidden = true;
@@ -161,20 +160,22 @@
       shareTabButton.textContent = share.label;
       shareTabButton.disabled = share.disabled;
       shareSessionLabel.textContent = share.sessionLabel;
-      const previous = shareSessionSelect.value;
+      if (share.defaultWorkspace) recipient = share.defaultWorkspace;
       shareSessionSelect.replaceChildren();
-      if (share.sessions.length > 1) {
+      if (share.sessions.length > 1 || share.sessions.length === 1 && share.disabled) {
         sharePicker.hidden = false;
+        if (!share.defaultWorkspace) {
+          const placeholder = element("option", void 0, view.WORDS.share.choose);
+          placeholder.value = "";
+          placeholder.disabled = true;
+          shareSessionSelect.append(placeholder);
+        }
         for (const option of share.sessions) {
           const node = element("option", void 0, option.agent);
           node.value = option.workspace;
           shareSessionSelect.append(node);
         }
-        if (share.sessions.some((entry) => entry.workspace === previous)) {
-          shareSessionSelect.value = previous;
-        } else if (share.defaultWorkspace) {
-          shareSessionSelect.value = share.defaultWorkspace;
-        }
+        shareSessionSelect.value = share.defaultWorkspace ?? "";
       } else {
         sharePicker.hidden = true;
       }
@@ -187,7 +188,7 @@
       if (model.release) actions.append(actionButton(model.release, "gl-pop__quiet"));
     }
     function render(snapshot, force) {
-      const model = view.popupView(snapshot, { shortcut, platform });
+      const model = view.popupView(snapshot, { shortcut, platform, recipient });
       const next = JSON.stringify(model);
       if (!force && next === signature) return;
       signature = next;
@@ -230,12 +231,17 @@
           void send({ kind: MESSAGE.APPROVAL_DECISION, approval_id: pendingApprovalId, choice });
         });
       }
+      shareSessionSelect.addEventListener("change", () => {
+        if (sharePicker.hidden || !shareSessionSelect.value) return;
+        recipient = shareSessionSelect.value;
+        void refresh(true);
+      });
       shareTabButton.addEventListener("click", () => {
+        if (shareTabButton.disabled) return;
         shareTabButton.disabled = true;
-        const selectedWorkspace = !sharePicker.hidden && shareSessionSelect.value ? shareSessionSelect.value : singleWorkspace;
         void send({
           kind: MESSAGE.SHARE_TAB,
-          ...selectedWorkspace ? { workspace: selectedWorkspace } : {}
+          ...recipient ? { workspace: recipient } : {}
         });
       });
       show.addEventListener("click", () => {

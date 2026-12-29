@@ -1258,6 +1258,48 @@ Quit and Open. No extension toggle or Store upgrade.
   respawn observed. Verified installed hashes and removed staging,
   test helpers, captures and reports.
 
+### Bluefin handoff and approval retest on 2026-12-28
+
+L3, GNOME Wayland, the original Chromium process throughout. The standard
+development installer replaced only the service. Its SHA-256 was
+d1393389f97fb23a98b0e2a4e9090f06517a7af4ac4098c509e469cd86e412f4
+(dfdbffb0, unchanged production code in bfd6bc6f). Doctor saw four ready
+registrations. Both the Store and development workers recovered from
+reinstallation, native host loss and service loss. The interrupted POST
+ran once per journey. The development worker passed all 23 tools and
+settlement. All gestures below used desktop input on inert loopback pages.
+
+- Two simultaneous CLI waits. Only the selected workspace received the
+  ordinary localhost tab. The other expired empty. Cancelling a selected
+  MCP waiter while the popup was open exposed a problem before placement.
+  The picker silently substituted the first CLI workspace and left Hand
+  enabled. No tab was handed to that fallback. The fixed popup displayed
+  Session unavailable and required a new choice. Clicking the disabled
+  button changed none of the four CLI tab lists. After reselection the
+  chosen workspace received one tab and consumed its buffered offer once.
+- Focus followed by an implicit script inside flow used the focused tab.
+  Outside flow the same omission returned ambiguous_tab. While a second
+  flow waited for a new page's HTTP response, the popup lent another tab
+  to that workspace. The flow read the new page under its own handle.
+  A subsequent wait claimed the distinct lent handle.
+- An MCP cancellation triggered by the second trusted keydown stopped
+  eight requested strokes at two. Both the page and result counted two.
+  Six remained, none uncertain, partial effect, unsafe to repeat. The
+  audit recorded cancelled and partial. A three-tab sweep kept all three
+  original bindings under the browser's preserve-tabs setting.
+- The popup and workbench agreed on two simultaneous credential prompts.
+  The popup denied one, then showed the other. The workbench allowed
+  that one once. Only the intended pair of fields changed. A repeated
+  request after Allow once asked again. Cancelling an MCP fill removed
+  the prompt, returned capability_denied and left both fields untouched.
+  Reloading the page during a CLI fill and then granting once produced
+  stale_target and zero edits.
+- With no prior user policy, staged a temporary schema 5 rule limited to
+  loopback. Made its directory read-only. An ordinary click timed out
+  without dispatch. Always allow separately failed in popup and workbench.
+  Both displayed an error, file bytes were unchanged and the page counted
+  zero clicks. The temporary policy was removed.
+
 ### Outstanding evidence
 
 Resume A on signed-in and awake desktops. Check the intermittent first L5 focus
