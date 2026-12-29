@@ -14,8 +14,8 @@ release asset from 2026-07 onward; earlier releases attest the packaged archives
 also carry a canonical `SHA256SUMS` manifest. A read-only assembly job creates the complete
 release bundle, including the SBOM; the privileged publisher can only download that bundle,
 verify its exact file list and hashes, attest it, and create the release.
-GitHub distributes 3.0.1. npm, WinGet and the MCP Registry currently serve 3.0.0. The Chrome Web Store adapter serves 3.0.1 and
-is compatible with both service releases under adapter protocol 4.
+GitHub and npm distribute 3.0.2. WinGet and the MCP Registry currently serve 3.0.0. The Chrome Web Store adapter serves 3.0.1 and
+is compatible with these service releases under adapter protocol 4.
 The workflow builds and attests a complete candidate without publishing it; channel publication
 remains an explicit owner-approved operation after verification. WinGet metadata is
 prepared only against observable matching assets. See
@@ -24,7 +24,7 @@ prepared only against observable matching assets. See
 
 ## Verify a release
 
-Release 3.0.1 includes the following files.
+Release 3.0.2 includes the following files.
 
 - `ghostlight-<target>`, `ghostlight-service-<target>` and `ghostlight-desktop-<target>` for
   `x86_64-pc-windows-msvc` (with `.exe`), `x86_64-linux` and `i686-linux`
@@ -75,4 +75,4 @@ the best-effort advisory target in [SECURITY.md](../../SECURITY.md).
 
 See [security-overview.md](security-overview.md) for the vendor-side security posture.
 
-Release details reviewed 2026-12-29 for 3.0.1 | Contact: hello@sylin.org
+Release details reviewed 2026-12-29 for 3.0.2 | Contact: hello@sylin.org

@@ -293,8 +293,8 @@ Yes. The release pipeline generates a CycloneDX software bill of materials for e
 and publishes it as a release asset (introduced 2026-07; earlier releases carry checksums and
 attestations but no SBOM), alongside per-file SHA-256 checksums and build-provenance
 attestations. You can verify what you downloaded against the published checksums and confirm its
-provenance with one command before deploying. GitHub distributes 3.0.1. npm, WinGet and the MCP Registry currently serve 3.0.0.
-The Chrome Web Store adapter serves 3.0.1 and is compatible with both service releases under adapter
+provenance with one command before deploying. GitHub and npm distribute 3.0.2. WinGet and the MCP Registry currently serve 3.0.0.
+The Chrome Web Store adapter serves 3.0.1 and is compatible with these service releases under adapter
 protocol 4.
 The workflow builds and attests a candidate without publishing it; each channel advances only after
 an explicit owner-approved operation and public reconciliation. The dependency tree is deliberately
@@ -355,4 +355,4 @@ split), and [ADR-0028](../adr/0028-tripwire-licensing-and-continuity-promise.md)
 
 Evidence: docs/guides/licensing.md; ADR-0140 (whole-product Apache-2.0 OR MIT); ADR-0028 (license state never gates behavior).
 
-Release details reviewed 2026-12-29 for 3.0.1 | Contact: hello@sylin.org
+Release details reviewed 2026-12-29 for 3.0.2 | Contact: hello@sylin.org

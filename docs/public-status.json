@@ -1,12 +1,13 @@
 {
   "schemaVersion": 1,
   "release": "3.0.0",
-  "platformSummary": "GitHub release 3.0.1 provides Windows x64 and Linux x86_64 and i686 binaries. The Linux service and command are static. The desktop needs a compatible loader, WebKitGTK 4.1 and an indicator library. The npm launcher and MCP Registry remain at 3.0.0.",
+  "platformSummary": "GitHub and npm distribute 3.0.2 for Windows x64 and Linux x86_64 and i686. The Linux service and command are static. The desktop needs WebKitGTK 4.1 and an indicator library. Guix can use a private desktop runtime. WinGet and MCP Registry remain at 3.0.0.",
   "extensionSummary": "The Chrome Web Store serves Chrome adapter v3.0.1. Compatibility is recorded in compatibility.json. Install the extension from the public listing.",
   "chromeStore": {
     "itemId": "lejccfmoeogmhemakeknjjdhkfkgncdl",
     "publicAdapterVersion": "3.0.1"
   },
   "lastVerified": "2026-12-29",
-  "githubRelease": "3.0.1"
+  "githubRelease": "3.0.2",
+  "npmRelease": "3.0.2"
 }

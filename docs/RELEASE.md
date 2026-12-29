@@ -66,7 +66,7 @@ One Ghostlight version comprises three executable images and what delivers them:
 A package ships a tested set of the three images, and the images are raw binaries in the release.
 The extension keeps its established name, store identity, artwork, settings, and permissions.
 
-## Linux payloads for 3.0.1
+## Linux payloads for 3.0.2
 
 Use scripts/build-linux-images.sh once per supported CPU. A single Linux set
 contains the static musl edge and service and a dynamically linked GTK window.
@@ -74,6 +74,7 @@ The installer, npm launcher and in-product updater use the CPU alone. The
 desktop needs WebKitGTK 4.1 and an indicator library. Alpine also needs
 gcompat and libgcc. A host without a conventional loader needs a host runtime
 that can launch the unchanged desktop executable. Never patch release bytes.
+For Guix, follow the [private runtime procedure](guides/installation.md).
 For a prior Linux install use the new installer or npm launcher for the
 transition from the older libc-specific asset names.
 

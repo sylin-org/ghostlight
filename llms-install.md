@@ -7,7 +7,7 @@ browser action behind the user's back. Policy denials, Step-Up approval prompts,
 of trying to route around them.
 
 The [release status](README.md#release-status) lists each channel. Use the Linux installer for
-3.0.1 and i686 support. npm currently delivers 3.0.0.
+3.0.2 and i686 support. npm also delivers 3.0.2.
 
 ## 1. Complete the user-visible installation
 

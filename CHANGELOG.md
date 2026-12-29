@@ -5,6 +5,14 @@ All notable changes to Ghostlight are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.2] - 2026-12-29
+
+- Guix can open the desktop from the application menu and the service with
+  a private runtime using the existing Guix store libraries. See the
+  [installation guide](docs/guides/installation.md).
+- GitHub and npm distribute the same service release. The Chrome adapter
+  stays at 3.0.1. [Verification record](docs/testing/release-3.0.2-2026-12-29.md).
+
 ## [3.0.1] - 2026-12-29
 
 - Linux now ships one set of binaries per CPU and adds i686. Use the new Linux installer

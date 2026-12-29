@@ -35,7 +35,7 @@ agent**.
    attestation checks.
 
    On Windows you can also deliver the binaries via `winget install Sylin.Ghostlight` (then run
-   `ghostlight install` once) or via the Claude Desktop `.mcpb` bundle. WinGet and npm currently serve 3.0.0. Use the GitHub release for 3.0.1.
+   `ghostlight install` once) or via the Claude Desktop `.mcpb` bundle. WinGet currently serves 3.0.0. GitHub and npm deliver 3.0.2.
 
 2. **Add `Ghostlight in Browser`** from the setup window. Click **Add** beside your browser to open
    the Chrome Web Store listing in that browser (Edge installs from the same listing), or **Open**
@@ -65,7 +65,7 @@ Applications or `ghostlight open` shows the window.
 Ghostlight supports the stable channel of each browser it lists. Beta, Dev and Canary channels
 install separately with their own profiles, and Ghostlight does not support them.
 
-Use the [3.0.1 installer](https://github.com/sylin-org/ghostlight/blob/v3.0.1/scripts/get.sh)
+Use the [3.0.2 installer](https://github.com/sylin-org/ghostlight/blob/v3.0.2/scripts/get.sh)
 to upgrade older Linux installations. The old updater expects filenames with a C library
 suffix. Linux now has one set per CPU (x86_64 or i686). The command and service are static.
 The desktop needs a compatible glibc loader, WebKitGTK 4.1 and an indicator library.
