@@ -1152,13 +1152,78 @@ reconnected without a toggle. No registration changes or surprise window.
   renderer. Preserved the browser session. Removed staging, captures
   and temporary tools.
 
+### Guix Sway WebKit retest on 2026-12-28
+
+L8a ran Sway 1.11 on one awake 1920 by 1080 display. The browser was
+the existing Guix Chromium 140 on XWayland with Store 3.0.0. Seven
+WebKit network children remained under the old tray shell.
+
+Verified the 4b8fc093 GNU shell against the [Bluefin hash](#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28).
+Reused the interpreter and RUNPATH of the hash-verified installed Guix
+shell. The required libraries matched. The Guix loader resolved glibc
+2.41 and WebKitGTK 2.50.3. Previewed and applied the development install
+with the unchanged [Guix edge and service](#fleet-deployment-on-2026-12-28).
+No registration changes. The installed desktop SHA-256 is
+`8f019074e2e37cd1bcfdbd7624858bcd6bbfd5a756a47748844562418ef59578`.
+This host still needs the Guix loader adjustment on replacement.
+
+- Applications opened one focused native Wayland window. Moved it to
+  the scratchpad. CLI Open brought back a visible, focused replacement.
+  Close kept the service and shell. The first burst check sampled the
+  old window before replacement. Waiting for the container ID to change
+  resolved the observation race. Three more eight-Open bursts each
+  settled on one replacement with eight consecutive focused samples.
+  The workbench rendered Ready. Four separate open and close cycles
+  retained one network process, one renderer when shown and none in
+  the tray.
+- The installed journey at 9746ee31 passed registration restoration,
+  relay loss, service loss with a surviving MCP stream and the interrupted
+  POST without replay. No unexpected desktop window appeared.
+- Swaybar still showed two placeholders. Both Ghostlight and NetworkManager
+  exported a Menu but neither exposed Activate or ContextMenu. The
+  [Swaybar 1.11 click handler](https://github.com/swaywm/sway/blob/1.11/swaybar/tray/item.c#L314-L355)
+  calls those methods. Its [icon lookup](https://github.com/swaywm/sway/blob/1.11/swaybar/tray/icon.c#L371-L390)
+  builds filenames from a theme name. Ghostlight supplied an existing
+  absolute PNG path. Treat this as a panel compatibility limit. Direct
+  invocation of the exported Open and Quit actions worked. Quit removed
+  only Ghostlight's item and stopped the service, shell and WebKit.
+  CLI Open restored a single registration, browser and focused workbench.
+  No panel changes.
+
+Two installed browser checks remain open. Both ran on visible workspaces.
+
+1. The live journey stopped after six checks. The read at call 27
+   returned the parent alone. The rendered cross-origin frame was blank.
+   A separate loopback fixture recorded the parent and frame requests,
+   the child's script callback and the parent's load callback. On an
+   ordinary tab all four stages completed on each page. In a fresh
+   managed tab the first cross-origin frame loaded. On subsequent
+   page-driven navigations, two cross-origin children were requested
+   but neither callback arrived within 7.6 seconds. The intervening
+   same-origin child passed. Reads matched the visible content. An
+   explicit second navigation also failed with ten seconds to observe
+   the callbacks. This narrows the failure to the managed browser path
+   on this pairing. It does not establish the cause or implicate Sway.
+2. The unmodified settlement journey completed 38 successful calls in
+   61.8 seconds of recorded command time. The finite 60-second animation
+   had ended before the second mode's final check. A fresh smaller
+   window passed the first mode, then the second fill hit its deadline
+   with unknown effect on call 28. No retry of that operation. No timing
+   threshold changes or settlement pass.
+
+Verified all installed hashes, the original browser PID and start time,
+the Store origin, Ready and four current registrations. Left the workbench
+in the tray with one network child and no renderer. Preserved test tabs
+on workspace 7 and returned to workspace 1. Removed temporary scripts,
+reports, staging and the local build container. No browser restart or
+desktop logout. Native Wayland Chromium startup remains untested here.
+
 ### Outstanding evidence
 
 Resume A on signed-in and awake desktops. Check the intermittent first L5 focus
-miss and session exit. Retest WebKit lifetime on L8a after deploying the
-shell change there. Isolate browser and compositor behavior before
-assigning the L8a startup, frame, settlement and Swaybar observations
-to Ghostlight. L2 used automated decisions. Confirm a connected browser
+miss and session exit. Retest WebKit lifetime on L1 after deployment.
+Investigate the L8a managed frame and settlement failures separately from
+native Wayland Chromium startup. Keep Swaybar menu limitations visible. L2 used automated decisions. Confirm a connected browser
 before recovery, lending or inert credential decisions. B and C remain
 open. D needs live discovery, client removal and the remaining desktop
 checks. E requires a separate controlled release installation, exact

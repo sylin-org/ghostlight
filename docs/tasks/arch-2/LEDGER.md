@@ -28,19 +28,20 @@ passed multi-tab and automated desktop approvals. The Store popup missed
 the prompt. [Bluefin development checks](LINUX.md#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28)
 passed negotiated popup decisions, explicit reload, recovery, live and
 settlement. Restored the Store worker without restarting Chromium.
-The shared WebKit profile and Wry 0.57.0 are installed on L2, L3, L4, L5 and L7.
+The shared WebKit profile and Wry 0.57.0 are installed on L2, L3, L4, L5, L7 and L8a.
 All released the renderer after close.
 [L5](LINUX.md#omarchy-renderer-retest-on-2026-12-28) rendered Ready but
 missed first focus once while unlocked. Three full repeats passed.
 Capture first activation events on the next deployment. [L4](LINUX.md#void-x11-webkit-retest-on-2026-12-28) passed
 native X11 focus, tray, WebKit lifetime and installed recovery.
 [L7](LINUX.md#pop_os-cosmic-webkit-retest-on-2026-12-28) passed WebKit
-lifetime, focus and recovery. Retest the shell change on L8a. The owner
+lifetime, focus and recovery. Retest the shell change on L1. The owner
 accepted L6 as working after recurring freezes. Leave it out of further
 testing. Its temporary helper directory still needs cleanup when stable.
 [L8a](LINUX.md#guix-sway-store-acceptance-on-2026-12-28) passed Sway
-focus and Store recovery with Chromium on XWayland. Investigate the
-blank cross-origin frame, settlement, Swaybar and native Wayland startup.
+focus and Store recovery with Chromium on XWayland. [WebKit retest](LINUX.md#guix-sway-webkit-retest-on-2026-12-28)
+passed. Swaybar lacks working menu clicks. Investigate repeated
+cross-origin navigation, settlement and native Wayland startup separately.
 The popup missed the prompt. The desktop one-time decision was automated.
 Continue A through E with signed-in desktops and normally launched browsers.
 Status must show an actual browser connection before recovery. B and C
@@ -98,7 +99,7 @@ when superseding a result. Track individual journeys within a row.
 | L5 | Omarchy Hyprland | A B C, recovery | [Unlocked retest with Store 3.0.0 on Chrome 159](LINUX.md#omarchy-unlocked-retest-on-2026-12-28) passed focus, launcher, recovery, all tools, handoff and desktop assent. Popup missed the prompt. [Rendering and WebKit lifetime passed](LINUX.md#omarchy-renderer-retest-on-2026-12-28). One new unlocked focus miss, three passes. B and C partial. |
 | L6 | Debian labwc | A B C, recovery | Owner accepted as working. [Store 3.0.0 on Chromium 156](LINUX.md#debian-labwc-store-acceptance-on-2026-12-28) passed recovery, rapid reopen with visible content, all tools, settlement and toolbar handoffs. B and C partial. |
 | L7 | Pop!_OS COSMIC | Prerequisites and available journeys | [COSMIC and Store 3.0.0 on Chromium 159](LINUX.md#pop_os-cosmic-store-acceptance-on-2026-12-28) passed focus, tray, recovery, all tools, settlement, handoffs and desktop assent. [WebKit and tray retest passed](LINUX.md#pop_os-cosmic-webkit-retest-on-2026-12-28). Popup missed the prompt. B and C partial. |
-| L8a | Guix System Sway 1.11 | Loader and native registration, applicable journeys | [Store 3.0.0 on Guix Chromium 140](LINUX.md#guix-sway-store-acceptance-on-2026-12-28) passed recovery, handoffs, focus and automated desktop approval. Full live, settlement and tray checks remain open. |
+| L8a | Guix System Sway 1.11 | Loader and native registration, applicable journeys | [Store 3.0.0 on Guix Chromium 140](LINUX.md#guix-sway-store-acceptance-on-2026-12-28) passed recovery, handoffs, focus and automated desktop approval. [WebKit cleanup and exported tray actions passed](LINUX.md#guix-sway-webkit-retest-on-2026-12-28). Swaybar clicks, full live and settlement remain limited. |
 | L8b | NixOS | Loader and native registration, applicable journeys | GNU loader stub refused. No desktop installed. |
 | L9 | Ubuntu and Debian | F, separate no-display records | F passed on both host and integrated builds. |
 | L10 | Debian i686 | F, unsupported selector only | Refused before transfer |
@@ -373,6 +374,12 @@ The SSH service exited at the idle timeout without respawn.
 2026-12-28. L7, b6ca3d09. [Pop!_OS WebKit retest](LINUX.md#pop_os-cosmic-webkit-retest-on-2026-12-28)
 passed activation, minimize, burst, renderer cleanup, four recovery
 phases and exported tray Open and Quit. No stale tray entries observed.
+
+2026-12-28. L8a, 9746ee31. [Guix Sway retest](LINUX.md#guix-sway-webkit-retest-on-2026-12-28)
+passed focus, WebKit lifetime, installed recovery and exported tray
+actions. Swaybar compatibility remains limited. Two managed cross-origin
+navigations fetched a child without executing it. An ordinary tab and
+the managed same-origin control passed. Neither settlement run passed.
 
 ## Finding review
 
