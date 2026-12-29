@@ -28,11 +28,12 @@ passed multi-tab and automated desktop approvals. The Store popup missed
 the prompt. [Bluefin development checks](LINUX.md#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28)
 passed negotiated popup decisions, explicit reload, recovery, live and
 settlement. Restored the Store worker without restarting Chromium.
-The shared WebKit profile and Wry 0.57.0 are installed on L2 and L3.
-Both released the renderer after close.
-L5 passed unlocked focus twice and the launcher check. L4 passed native
-X11 focus and tray checks. Investigate the first L5 burst stuck on
-Starting. Retest the shell change on L4, L5, L7 and L8a. The owner
+The shared WebKit profile and Wry 0.57.0 are installed on L2, L3 and L5.
+All released the renderer after close.
+[L5](LINUX.md#omarchy-renderer-retest-on-2026-12-28) rendered Ready but
+missed first focus once while unlocked. Three full repeats passed.
+Capture first activation events on the next deployment. L4 passed native
+X11 focus and tray checks. Retest the shell change on L4, L7 and L8a. The owner
 accepted L6 as working after recurring freezes. Leave it out of further
 testing. Its temporary helper directory still needs cleanup when stable.
 [L8a](LINUX.md#guix-sway-store-acceptance-on-2026-12-28) passed Sway
@@ -63,12 +64,12 @@ two findings share a package.
 | [P5](P5.md) | Own tab selection and wakeups in session | GI-05 GI-06 | - | Verifying | Integration |
 | [P6](P6.md) | Confirm handoff and popup outcomes | GI-04 GI-17 | P3 P5 P12 | Verifying | Transport |
 | [P7](P7.md) | Keep typed results through rendering | GI-08 GI-09 | - | Verifying | Integration |
-| [P8](P8.md) | Pilot common tabs input constraints | GI-10 | - | Verifying | Transport |
+| [P8](P8.md) | Pilot common tabs input constraints | GI-10 | - | Done | Transport |
 | [P9](P9.md) | Reconcile registration resources by intent | GI-12 | - | Verifying | Host |
 | [P10](P10.md) | Make roster data effective | GI-13 | P9 | Verifying | Host |
 | [P11](P11.md) | Protect detached update attempts | GI-14 | - | Verifying | Host |
 | [P12](P12.md) | Prove target, writer and wire contracts | GI-11 GI-15 GI-16 | - | Verifying | Transport and integration |
-| [P13](P13.md) | Bind control observation in assembly | GI-19 | - | Verifying | Integration |
+| [P13](P13.md) | Bind control observation in assembly | GI-19 | - | Done | Integration |
 
 ## Decision checkpoints
 
@@ -92,7 +93,7 @@ when superseding a result. Track individual journeys within a row.
 | L2 | Alpine Plasma 6.6 | A B C D E, musl | [KWin, tray and Applications passed](LINUX.md#alpine-plasma-retest-on-2026-12-28). Store 3.0.0 on Chromium 158. [Recovery and live tools passed](LINUX.md#alpine-store-version-check-on-2026-12-28). CLI and MCP handoff, isolation, partial keys, runtime controls and automated approval passed. Store popup missed the prompt. KWin process regression passed. |
 | L3 | Bluefin GNOME 51 | A B C D E, host deployment | D repair, Codex, GNOME focus and [packaged update tests](LINUX.md#bluefin-update-check-on-2026-12-28) passed. [Store 3.0.0 on Chromium 159](LINUX.md#bluefin-store-acceptance-on-2026-12-28) passed recovery, all tools, handoff and workbench assent. Published popup missed the prompt. [Development popup, reload and renderer checks passed](LINUX.md#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28). B and C partial. |
 | L4 | Void Xfce 4.20 | A B C D E, X11 | [Xorg and Store 3.0.0 on Chromium 159](LINUX.md#void-xfce-store-acceptance-on-2026-12-28) passed focus, icon, tray, recovery, all tools, settlement, handoff and desktop assent. Popup missed the prompt. B and C partial. |
-| L5 | Omarchy Hyprland | A B C, recovery | [Unlocked retest with Store 3.0.0 on Chrome 159](LINUX.md#omarchy-unlocked-retest-on-2026-12-28) passed focus, launcher, recovery, all tools, handoff and desktop assent. Popup missed the prompt. Rendering and WebKit lifetime need follow-up. B and C partial. |
+| L5 | Omarchy Hyprland | A B C, recovery | [Unlocked retest with Store 3.0.0 on Chrome 159](LINUX.md#omarchy-unlocked-retest-on-2026-12-28) passed focus, launcher, recovery, all tools, handoff and desktop assent. Popup missed the prompt. [Rendering and WebKit lifetime passed](LINUX.md#omarchy-renderer-retest-on-2026-12-28). One new unlocked focus miss, three passes. B and C partial. |
 | L6 | Debian labwc | A B C, recovery | Owner accepted as working. [Store 3.0.0 on Chromium 156](LINUX.md#debian-labwc-store-acceptance-on-2026-12-28) passed recovery, rapid reopen with visible content, all tools, settlement and toolbar handoffs. B and C partial. |
 | L7 | Pop!_OS COSMIC | Prerequisites and available journeys | [COSMIC and Store 3.0.0 on Chromium 159](LINUX.md#pop_os-cosmic-store-acceptance-on-2026-12-28) passed focus, tray, recovery, all tools, settlement, handoffs and desktop assent. Popup missed the prompt. B and C partial. |
 | L8a | Guix System Sway 1.11 | Loader and native registration, applicable journeys | [Store 3.0.0 on Guix Chromium 140](LINUX.md#guix-sway-store-acceptance-on-2026-12-28) passed recovery, handoffs, focus and automated desktop approval. Full live, settlement and tray checks remain open. |
@@ -337,6 +338,30 @@ Extended the installed KWin check. Windows workspace fmt, Clippy and
 tests, GNU release desktop tests and Clippy, musl build and all 11
 connector guards passed. See [the run](LINUX.md#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28).
 
+2026-12-28. P8 GI-10 and P13 GI-19 review on 4b8fc093. In a disposable
+GNU installation with the fleet service and edge and no browser, compared
+50 tab input cases through a real 2025-11-25 MCP stream, raw CLI and
+one-step flows. Matched status, reason, effect and adjustments, treating
+an invalid flow child as not started. Compared shortcuts where applicable.
+The advertised five actions, empty default, both catalog examples, digest
+default and explicit false, required handles and lengths 4, 5, 160 and 161
+matched the decoder. List ignored unknown fields. Other actions rejected
+them. Inapplicable tab inputs were dropped. Only wait accepted false for
+digest. The default true remained lenient. CLI rejected inapplicable flags.
+Timeout inputs 99, 100, 30000 and 30001 normalized to the advertised
+range. Unfulfilled direct waits expired. A child wait inherited its flow's
+deadline, including a 200 ms parent with 30000 ms child, per
+[ADR-0202 D10](../../adr/0202-what-a-request-carries.md). No browser
+effects. See also [installed comparisons](LINUX.md#installed-tabs-checks-on-2026-12-28),
+the catalog authority dispatch fixtures and the omitted-arm experiment.
+P13 assembly, concurrent publication, reconnect and final writer fixtures
+plus the installed L3 controls meet its checklist. The live dispatch race
+remains a P12 integration check.
+
+2026-12-28. L5, 4b8fc093. [Installed WebKit retest](LINUX.md#omarchy-renderer-retest-on-2026-12-28)
+passed renderer cleanup and three bursts. Recorded the initial focus
+failure separately. The GTK comparison found no repeatable difference.
+
 ## Finding review
 
 These rows describe the evidence of this run. Each package retains its full
@@ -362,7 +387,7 @@ acceptance checklist. An unchecked combined criterion still lacks some proof.
 | GI-16, P12 | Generated approval choices, strict TypeScript frame checks and serialized Rust, worker and relay-opening tests passed. [Mixed peer results](PAIRS.md) cover the published worker and candidate archive. | L1 through L7 and L8a passed installed recovery with the published 3.0.0 worker and dev service. L3 passed negotiated explicit reload. Reverse pairing and actual update remain open. |
 | GI-17, P6 | A blocked line no longer starves a healthy one. Tests cover publication retry, generation replacement, stale prompts, failed save and lost replies. A send alone cannot report success. | L1 through L5, L7 and L8a published popups missed the visible workbench prompt. L3 negotiated popup displayed and confirmed single decisions before and after reconnect. Installed failed save and concurrent choice remain open. |
 | GI-18, P4 | Key sequences settle each stroke and recheck the binding. Prefix tests cover a middle navigation, interlock and an uncertain last receipt. Counts and repeat safety survive failure. | Target document replacement, denied landing and cancellation after two strokes passed. L3 stopped at a real second-stroke navigation. Real cancellation remains open. |
-| GI-19, P13 | Service assembly owns the observer. The concurrent Hold and End test, no-op intents, late attach, reconnect and writer veto passed with existing wire names. | L2, L4, L5, L7 and L8a verified desktop Pause and Resume and popup End and Start against a live browser. L3 development popup passed all four controls after reload. The final dispatch race remains open. |
+| GI-19, P13 | Service assembly owns the observer. The concurrent Hold and End test, no-op intents, late attach, reconnect and writer veto passed with existing wire names. | L2, L4, L5, L7 and L8a verified desktop Pause and Resume and popup End and Start against a live browser. L3 development popup passed all four controls after reload. The final live dispatch race belongs to GI-11. |
 
 Windows fmt, clippy, workspace tests, JS syntax, page-runtime, workbench, launcher,
 budget, connector and freeze checks passed. The extension suite passed 541 cases

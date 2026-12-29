@@ -1052,10 +1052,38 @@ staging directories and verified the 44 unpacked files before cleanup.
 This was an explicit reload. Automatic Store migration, a published
 service with a new worker and detached release update remain unverified.
 
+### Omarchy renderer retest on 2026-12-28
+
+Installed the [same GNU shell as L3](#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28)
+from 4b8fc093 via development preview and install. Verified all hashes.
+The existing Chrome 159 process reconnected to the Store worker. Doctor
+reported Ready and four current registrations. Hyprland reported unlocked
+with one focused awake display.
+
+- First Open mapped a visible workbench showing Ready but keyboard
+  focus stayed on Chrome. The focus test failed. No event trace was
+  available for this attempt. The earlier lock explanation does not
+  explain this case.
+- Traced the active window on three further runs. Open, reopen and
+  eight simultaneous Opens all passed each time. Runs included an
+  existing window, tray start and fresh desktop process. Hyprland
+  transferred focus to Ghostlight and it stayed there. Each final
+  window rendered Ready. The earlier Starting symptom did not recur.
+- WebKit briefly had multiple renderer children during the burst.
+  Each run settled at one network child and one renderer. Closing
+  the window left one network child and no renderer.
+- Alternated five plain GTK 3 windows with five installed workbench
+  windows, each starting from Chrome with a stationary pointer. All
+  ten windows had focus in ten consecutive samples each. No compositor
+  settings changed. The first miss remains unexplained. Capture focus
+  events from before the next installation if it recurs.
+
+Left one service, the tray shell and one browser. Removed staging.
+
 ### Outstanding evidence
 
-Resume A on signed-in and awake desktops. Check L5 rendering and session
-exit. Retest WebKit lifetime on L4, L5, L7 and L8a after deploying the
+Resume A on signed-in and awake desktops. Check the intermittent first L5 focus
+miss and session exit. Retest WebKit lifetime on L4, L7 and L8a after deploying the
 shell change there. Isolate browser and compositor behavior before
 assigning the L7 tray list or L8a startup, frame, settlement and Swaybar
 observations to Ghostlight. L2 used automated decisions. Confirm a connected browser
