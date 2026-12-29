@@ -43,7 +43,7 @@ use std::time::{Duration, Instant};
 
 use ghostlight_relay::os::session::SessionListener;
 use ghostlight_relay::protocol::StartReason;
-use ghostlight_relay::{home, os, spawn};
+use ghostlight_relay::{home, spawn};
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
 
@@ -336,7 +336,7 @@ impl Outside for ThisWorld {
     fn relaunch_updating(&mut self) -> std::io::Result<()> {
         // The path comes from the Ghostlight home, never from this process's own image: this image
         // may be the one the deploy moved aside.
-        os::spawn_detached(
+        crate::desktop_launch::start(
             &home::bin()?.join(SHELL_EXECUTABLE_NAME),
             &[OsStr::new(UPDATING_ARGUMENT)],
             &home::home()?,
@@ -923,9 +923,19 @@ pub fn run(launch: Launch) -> ExitCode {
         }
     });
     // Read once, before anything can replace the file: a deploy moves the running image aside.
-    let image = std::env::current_exe()
-        .ok()
-        .and_then(|path| Image::of(&path));
+    let image = std::env::current_exe().ok().and_then(|path| {
+        // With an explicit ELF interpreter /proc/self/exe names the loader.
+        // Compare the installed shell on update, never the loader's image.
+        #[cfg(target_os = "linux")]
+        if let Ok(bin) = home::bin() {
+            let shell = bin.join(SHELL_EXECUTABLE_NAME);
+            let command = crate::desktop_launch::command(&shell);
+            if command.len() > 1 && command[0].canonicalize().ok().as_ref() == Some(&path) {
+                return Image::of(&shell);
+            }
+        }
+        Image::of(&path)
+    });
     let alarm_proxy = proxy.clone();
     let alarm = Alarm::start(move || post(&alarm_proxy, ShellEvent::Wake))
         .inspect_err(|error| eprintln!("ghostlight-desktop: {error}"))

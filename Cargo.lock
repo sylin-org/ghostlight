@@ -897,7 +897,7 @@ dependencies = [
 
 [[package]]
 name = "ghostlight-desktop"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "dbus",
  "embed-resource",
@@ -928,7 +928,7 @@ dependencies = [
 
 [[package]]
 name = "ghostlight-service"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -958,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "ghostlight-win-peer"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "ghostlight-relay",
 ]

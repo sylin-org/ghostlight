@@ -468,7 +468,7 @@ pub fn start_shell(layout: &Layout, tray: bool) -> Result<(), LaunchRefusal> {
     } else {
         &[]
     };
-    os::spawn_detached(&shell, arguments, layout.home())
+    crate::desktop_launch::start(&shell, arguments, layout.home())
         .map(|_| ())
         .map_err(|_| LaunchRefusal::Failed)
 }

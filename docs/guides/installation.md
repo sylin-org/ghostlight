@@ -70,8 +70,14 @@ to upgrade older Linux installations. The old updater expects filenames with a C
 suffix. Linux now has one set per CPU (x86_64 or i686). The command and service are static.
 The desktop needs a compatible glibc loader, WebKitGTK 4.1 and an indicator library.
 On Alpine install `gcompat libgcc webkit2gtk-4.1 libayatana-appindicator`.
-On Guix the service and extension connected, but the stock desktop could not start
-without a conventional loader. Every Linux
+On Guix without a conventional loader, release 3.0.2 can use a private desktop
+runtime. Keep the WebKitGTK for GTK3 and libappindicator store packages rooted.
+Run `sh scripts/prepare-guix-desktop.sh WEBKITGTK_ROOT APPINDICATOR_ROOT` from the
+matching release with the two package directories, then run the installer. This
+links their existing libraries into `~/.ghostlight/desktop-runtime/lib`. The
+window, Applications entry and update relaunch use that profile. The service and
+browser connection work without it. To replace the profile, move the old directory
+aside first. No system-wide loader or patched executable is needed. Every Linux
 system needs a native Chrome, Edge, Brave, or Chromium package; on Alpine, `chromium`. Snap and
 Flatpak browsers cannot start Ghostlight's browser relay through native messaging. Install and doctor identify those package forms and name the native-package remedy. Use
 `--all-browsers` only when deliberately preparing registrations before browser installation.

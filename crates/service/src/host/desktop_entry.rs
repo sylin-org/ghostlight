@@ -228,8 +228,17 @@ fn apply_uninstall(
 }
 
 fn render_desktop_entry(executable: &Path) -> String {
+    render_command(&crate::desktop_launch::command(executable))
+}
+
+fn render_command(command: &[PathBuf]) -> String {
+    let exec = command
+        .iter()
+        .map(|part| quote_exec(part))
+        .collect::<Vec<_>>()
+        .join(" ");
     DESKTOP_TEMPLATE
-        .replace("{{exec}}", &quote_exec(executable))
+        .replace("{{exec}}", &exec)
         .replace("{{icon}}", APPLICATION_ID)
         .replace("{{wm_class}}", APPLICATION_ID)
         .replace("{{name}}", "Ghostlight")
@@ -460,6 +469,17 @@ mod tests {
             assert!(rendered.contains("Exec=\"/home/p/.ghostlight/bin/ghostlight-desktop\"\n"));
             assert!(rendered.contains("StartupWMClass=org.sylin.ghostlight\n"));
             assert!(!rendered.contains(" open"));
+            #[cfg(all(target_os = "linux", any(target_arch = "x86", target_arch = "x86_64")))]
+            {
+                let command = crate::desktop_launch::with_loader(
+                    Path::new("/home/a b/bin/ghostlight-desktop"),
+                    Path::new("/runtime/lib/ld.so"),
+                    Path::new("/runtime/lib"),
+                );
+                assert!(render_command(&command).contains(
+                    r#"Exec="/runtime/lib/ld.so" "--library-path" "/runtime/lib" "/home/a b/bin/ghostlight-desktop""#
+                ));
+            }
         }
         {
             let (_root, context) = context("older-entry");

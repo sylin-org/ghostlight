@@ -34,6 +34,8 @@
 use std::ffi::OsString;
 
 pub mod app;
+#[path = "../../desktop_launch.rs"]
+mod desktop_launch;
 pub mod link;
 pub mod machine;
 pub mod native;

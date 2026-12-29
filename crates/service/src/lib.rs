@@ -38,6 +38,8 @@ pub mod audit;
 pub mod authority;
 pub mod chromium;
 pub mod cli;
+#[path = "../../desktop_launch.rs"]
+mod desktop_launch;
 pub mod events;
 pub mod host;
 pub mod intake;
