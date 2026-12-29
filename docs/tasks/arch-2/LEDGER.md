@@ -388,6 +388,13 @@ passed all seven KWin checks, four recovery phases, live and settlement.
 Repeated the development install with Chromium connected. Verified
 explicit Quit, cold launch and normal logout without respawn.
 
+2026-12-28. P10, GI-13 on 7fb3510a. The roster accepted a misspelled
+optional icon field. Closed the manifest, harness, app location and
+inline program field sets. Mutations now fail with a field name and
+location, including a lookup field on the wrong variant. The 23 shipped
+rows pass the Windows roster test. No catalog or writer output change.
+Native client discovery and reload remain separate checks.
+
 ## Finding review
 
 These rows describe the evidence of this run. Each package retains its full

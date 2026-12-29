@@ -3,7 +3,7 @@
 
 use std::sync::OnceLock;
 
-use toml_edit::{InlineTable, Value as TomlValue};
+use toml_edit::{InlineTable, TableLike, Value as TomlValue};
 
 use super::*;
 
@@ -484,6 +484,14 @@ fn leak_slice<T: 'static>(values: Vec<T>) -> &'static [T] {
     Box::leak(values.into_boxed_slice())
 }
 
+/// Reject typos even on optional fields and fields meant for another lookup strategy.
+fn check_fields(table: &dyn TableLike, context: &str, keys: &[&str]) -> Result<(), String> {
+    if let Some((key, _)) = table.iter().find(|(key, _)| !keys.contains(key)) {
+        return Err(format!("{context}: field '{key}' does not apply here"));
+    }
+    Ok(())
+}
+
 fn required_str(table: &Table, key: &str, context: &str) -> Result<String, String> {
     table
         .get(key)
@@ -662,12 +670,14 @@ fn parse_program_place(value: &TomlValue, context: &str) -> Result<ProgramPlace,
     let kind = inline_required_str(table, "kind", context)?;
     match kind.as_str() {
         "below" => {
+            check_fields(table, context, &["kind", "folder", "path"])?;
             let folder =
                 parse_known_folder(&inline_required_str(table, "folder", context)?, context)?;
             let path = leak_str(inline_required_str(table, "path", context)?);
             Ok(ProgramPlace::Below(folder, path))
         }
         "on_path" => {
+            check_fields(table, context, &["kind", "name"])?;
             let name = leak_str(inline_required_str(table, "name", context)?);
             Ok(ProgramPlace::OnPath(name))
         }
@@ -688,10 +698,12 @@ fn parse_app_places(table: &Table, context: &str) -> Result<&'static [AppPlace],
         let kind = required_str(entry, "kind", &entry_ctx)?;
         let place = match kind.as_str() {
             "windows_package" => {
+                check_fields(entry, &entry_ctx, &["kind", "package"])?;
                 let package = leak_str(required_str(entry, "package", &entry_ctx)?);
                 AppPlace::WindowsPackage(package)
             }
             "windows_exe" => {
+                check_fields(entry, &entry_ctx, &["kind", "programs"])?;
                 let programs = entry
                     .get("programs")
                     .and_then(Item::as_array)
@@ -706,6 +718,7 @@ fn parse_app_places(table: &Table, context: &str) -> Result<&'static [AppPlace],
                 AppPlace::WindowsExe(leak_slice(parsed))
             }
             "linux_desktop" => {
+                check_fields(entry, &entry_ctx, &["kind", "names"])?;
                 let names = leak_str_slice(string_array(entry, "names", &entry_ctx)?);
                 AppPlace::LinuxDesktop(names)
             }
@@ -720,6 +733,7 @@ fn parse_agents_manifest(source: &str) -> Result<Vec<HarnessRow>, String> {
     let document: DocumentMut = source
         .parse()
         .map_err(|error| format!("agents.toml parse error: {error}"))?;
+    check_fields(document.as_table(), "agents.toml", &["harness"])?;
     let harnesses = document
         .get("harness")
         .and_then(Item::as_array_of_tables)
@@ -728,13 +742,33 @@ fn parse_agents_manifest(source: &str) -> Result<Vec<HarnessRow>, String> {
     for (index, table) in harnesses.iter().enumerate() {
         let context = format!("harness[{index}]");
         let id = required_str(table, "id", &context)?;
+        check_fields(
+            table,
+            &context,
+            &[
+                "id",
+                "agent_id",
+                "product_id",
+                "name",
+                "aliases",
+                "target",
+                "download_url",
+                "dialect",
+                "candidates",
+                "executables",
+                "runs_inside",
+                "monogram",
+                "config_path",
+                "own_package",
+                "icon_family",
+                "app_places",
+            ],
+        )?;
         let monogram_table = table
             .get("monogram")
             .and_then(Item::as_table)
             .ok_or_else(|| format!("{context} ({id}): missing [harness.monogram] table"))?;
-        if let Some((key, _)) = monogram_table.iter().find(|(key, _)| *key != "tile") {
-            return Err(format!("{context} ({id}): unknown monogram field '{key}'"));
-        }
+        check_fields(monogram_table, &format!("{context}.monogram"), &["tile"])?;
         let tile = required_str(monogram_table, "tile", &context)?;
         let monogram =
             monogram_for_tile(&tile).map_err(|error| format!("{context} ({id}): {error}"))?;
@@ -779,7 +813,9 @@ mod tests {
         let base = Path::new("fixture");
         let mut context = super::super::isolated_context(base, base, base);
         let example = AGENTS_MANIFEST.split("[[harness]]").nth(1).unwrap();
-        let fixture = format!("[[harness]]{example}").replace("id = \"codex\"", "id = \"example\"");
+        let fixture = format!("[[harness]]{example}")
+            .replace("\r\n", "\n")
+            .replace("id = \"codex\"", "id = \"example\"");
         let path = |source: &str, context: &super::HarnessContext| {
             parse_agents_manifest(source).unwrap()[0].resolve_path(context)
         };
@@ -819,6 +855,11 @@ mod tests {
             base.join("override/config.toml")
         );
         for (from, to, expected) in [
+            ("[[harness]]", "[[harness]]\nicon_famliy = 'example'", "icon_famliy"),
+            ("[[harness]]", "overrides = []\n[[harness]]", "overrides"),
+            ("[[harness.app_places]]", "[[harness.app_places]]\nnames = ['unused']", "names"),
+            ("kind = \"windows_package\"\npackage = \"OpenAI.Codex\"",
+             "kind = 'windows_exe'\nprograms = [{kind='on_path',name='example',folder='program_files'}]", "folder"),
             ("codex.svg", "missing.svg", "monogram tile"),
             (
                 "[harness.monogram]",
@@ -841,6 +882,7 @@ mod tests {
             ),
             ("env_dir_file", "env_file", "does not apply"),
         ] {
+            assert!(fixture.contains(from), "missing mutation input: {from}");
             let Err(error) = parse_agents_manifest(&fixture.replace(from, to)) else {
                 panic!("accepted invalid {to}");
             };
