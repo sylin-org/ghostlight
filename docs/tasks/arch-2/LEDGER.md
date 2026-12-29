@@ -2,89 +2,34 @@
 
 ## RESUME HERE
 
-Started 2026-12-28 at 1b8f249a under accepted ADR-0211. Read [BOOTSTRAP](BOOTSTRAP.md) and
-[ADR-0211](../../adr/0211-generic-invokers-specific-implementors.md) before starting.
+Closed 2026-12-28 with owner-approved deferrals. Implementation is complete for all
+19 findings, including optional P13. Acceptance is qualified. No arch-2 task remains
+active. See [integration and close](#integration-and-close) and the
+[finding review](#finding-review). Continue in the appropriate follow-up ledger.
 
-The source changes for all 19 findings are in place. Acceptance is open. See
-[the finding review](#finding-review) for the checks behind each row and
-[the current fleet rollout](LINUX.md#fleet-rollout-of-e1d585b6-on-2026-12-28) for installed
-service hashes. All eight Linux desktops now use development builds. Staging
-directories are gone. Copy the current test helpers again before use.
-
-[Bluefin handoff and approval](LINUX.md#bluefin-handoff-and-approval-retest-on-2026-12-28)
-exercised the [local fixes](#local-acceptance-on-2026-12-28) on L3.
-All eight installations now include the roster, handoff and End session fixes.
-[L3 End session and final checks](LINUX.md#bluefin-end-session-regression-on-2026-12-28)
-passed with the updated service. The Store extension is restored. No
-further unlock is needed for this rollout. Use the development popup
-from f78cafea for negotiated choices. Keep the published service
-pairing and a release-channel upgrade separate.
-
-Continue one desktop at a time. [L1](LINUX.md#cachyos-store-acceptance-on-2026-12-28),
-[L3](LINUX.md#bluefin-store-acceptance-on-2026-12-28),
-[L4](LINUX.md#void-xfce-store-acceptance-on-2026-12-28),
-[L5](LINUX.md#omarchy-unlocked-retest-on-2026-12-28) and
-[L7](LINUX.md#pop_os-cosmic-store-acceptance-on-2026-12-28) reproduced the
-published popup's missing credential prompt. Each workbench accepted
-the owner's one-time decision. Use the workbench on this pairing.
-The Linux profile check found no active older Store worker to migrate.
-Check the enabled Store version before live tests. The update handler is
-in dev only. To test the idle reload, the outgoing worker must have the handler.
-The published Chrome Web Store adapter on L2 passed installed recovery,
-settlement, all 23 live tools and [toolbar handoff](LINUX.md#alpine-toolbar-handoff-on-2026-12-28)
-through CLI and MCP. [Alpine follow-up](LINUX.md#alpine-store-follow-up-and-webkit-lifetime-on-2026-12-28)
-passed multi-tab and automated desktop approvals. The Store popup missed
-the prompt. [Bluefin development checks](LINUX.md#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28)
-passed negotiated popup decisions, explicit reload, recovery, live and
-settlement. Restored the Store worker without restarting Chromium.
-The shared WebKit profile and Wry 0.57.0 are installed on all eight.
-L1 through L5, L7 and L8a released the renderer after close.
-[L1](LINUX.md#cachyos-plasma-webkit-retest-on-2026-12-28) passed KWin,
-recovery, live, settlement, explicit Quit and normal Plasma logout.
-[L5](LINUX.md#omarchy-renderer-retest-on-2026-12-28) rendered Ready but
-missed first focus once while unlocked. Three full repeats passed.
-On e1d585b6 the first Open missed again. Hyprland reported a mapped
-window but no Ghostlight activation. Both follow-up sequences passed.
-The cause remains open. [L4](LINUX.md#void-x11-webkit-retest-on-2026-12-28) passed
-native X11 focus, tray, WebKit lifetime and installed recovery.
-[L7](LINUX.md#pop_os-cosmic-webkit-retest-on-2026-12-28) passed WebKit
-lifetime, focus and recovery. The owner
-accepted L6 as working after recurring freezes. Leave it out of further
-testing. Its temporary helper directory was removed during the rollout.
-[L8a](LINUX.md#guix-sway-store-acceptance-on-2026-12-28) passed Sway
-focus and Store recovery with Chromium on XWayland. [WebKit retest](LINUX.md#guix-sway-webkit-retest-on-2026-12-28)
-passed. Swaybar lacks working menu clicks. Investigate repeated
-cross-origin navigation, settlement and native Wayland startup separately.
-The popup missed the prompt. The desktop one-time decision was automated.
-Continue A through E with signed-in desktops and normally launched browsers.
-Status must show an actual browser connection before recovery. B and C
-require a human lending a test tab and an attended credential decision.
-Use a separate designated release installation for E.
-Windows installation and physical Mac evidence remain separate.
-Do not count process fixtures as installed journeys or release this build from here.
+- [Desktop compatibility](../desktop-compatibility/LEDGER.md#resume-here) owns DC1 to DC6.
+- [Release readiness](../release-readiness/LEDGER.md#resume-here) owns RR1 to RR7.
 
 ## Package dependencies
 
-Ready means no predecessor for the first slice. Waiting means a listed contract is
-outstanding. Use active, blocked, verifying, done or deferred as work proceeds. Record
-partial dependencies and decision gates below. A row reaches done when its linked
-checklist and relevant checks have evidence. Record evidence by finding even when
-two findings share a package.
+The dependency and owner columns record the implementation run. Done denotes a
+completed original checklist. For implemented rows the listed tasks own outstanding
+proof. Combined criteria remain unchecked where evidence is partial.
 
 | Package | Work | Findings | Requires | State | Owner |
 | --- | --- | --- | --- | --- | --- |
 | [P1](P1.md) | Share one approval broker | GI-02 | - | Done | Approval |
-| [P2](P2.md) | Require assent for the live credential subject | GI-01 | P1 | Verifying | Approval |
-| [P3](P3.md) | Reserve permanent decisions once | GI-03 | P1 | Verifying | Approval |
-| [P4](P4.md) | Preserve progress in close and key sequences | GI-07 GI-18 | - | Verifying | Integration |
-| [P5](P5.md) | Own tab selection and wakeups in session | GI-05 GI-06 | - | Verifying | Integration |
-| [P6](P6.md) | Confirm handoff and popup outcomes | GI-04 GI-17 | P3 P5 P12 | Verifying | Transport |
-| [P7](P7.md) | Keep typed results through rendering | GI-08 GI-09 | - | Verifying | Integration |
+| [P2](P2.md) | Require assent for the live credential subject | GI-01 | P1 | Implemented. Deferred to DC3 | Approval |
+| [P3](P3.md) | Reserve permanent decisions once | GI-03 | P1 | Implemented. Deferred to DC3 | Approval |
+| [P4](P4.md) | Preserve progress in close and key sequences | GI-07 GI-18 | - | Implemented. Deferred to DC5 | Integration |
+| [P5](P5.md) | Own tab selection and wakeups in session | GI-05 GI-06 | - | Implemented. Deferred to DC4 | Integration |
+| [P6](P6.md) | Confirm handoff and popup outcomes | GI-04 GI-17 | P3 P5 P12 | Implemented. Deferred to DC3, DC4, RR4, RR6 | Transport |
+| [P7](P7.md) | Keep typed results through rendering | GI-08 GI-09 | - | Implemented. Deferred to RR3 | Integration |
 | [P8](P8.md) | Pilot common tabs input constraints | GI-10 | - | Done | Transport |
-| [P9](P9.md) | Reconcile registration resources by intent | GI-12 | - | Verifying | Host |
-| [P10](P10.md) | Make roster data effective | GI-13 | P9 | Verifying | Host |
-| [P11](P11.md) | Protect detached update attempts | GI-14 | - | Verifying | Host |
-| [P12](P12.md) | Prove target, writer and wire contracts | GI-11 GI-15 GI-16 | - | Verifying | Transport and integration |
+| [P9](P9.md) | Reconcile registration resources by intent | GI-12 | - | Implemented. Deferred to RR2 | Host |
+| [P10](P10.md) | Make roster data effective | GI-13 | P9 | Implemented. Deferred to RR2 | Host |
+| [P11](P11.md) | Protect detached update attempts | GI-14 | - | Implemented. Deferred to RR5 | Host |
+| [P12](P12.md) | Prove target, writer and wire contracts | GI-11 GI-15 GI-16 | - | Implemented. Deferred to DC3, RR1, RR4, RR6 | Transport and integration |
 | [P13](P13.md) | Bind control observation in assembly | GI-19 | - | Done | Integration |
 
 ## Decision checkpoints
@@ -99,9 +44,9 @@ two findings share a package.
 
 ## Linux run board
 
-See [journeys A through F](LINUX.md#journeys-and-pass-conditions). Inventory is not
-execution. Append a dated run for each revision and environment. Keep failures visible
-when superseding a result. Track individual journeys within a row.
+Historical results for [journeys A through F](LINUX.md#journeys-and-pass-conditions).
+Read each row with the [final rollout](#fleet-rollout-on-2026-12-28). Earlier runs
+retain their own artifact identities.
 
 | ID | Planned coverage | Required evidence | State |
 | --- | --- | --- | --- |
@@ -119,9 +64,8 @@ when superseding a result. Track individual journeys within a row.
 
 ## Execution log
 
-Append date, owner, package, GI, baseline and slice reference, criteria exercised,
-commands and result, evidence location, cleanup, blockers and next action. Include the
-[environment fields](LINUX.md#evidence-and-recovery) for lab runs. Keep raw logs out of Git.
+The following entries describe each run at the time it was made. Later results
+and the [closing disposition](#integration-and-close) supersede resume instructions.
 
 2026-12-28. P1, GI-02. The executor and workbench now borrow the workspace store's
 broker. The assembled workbench decision populated the executor grant. A held lease
@@ -532,6 +476,8 @@ acceptance checklist. An unchecked combined criterion still lacks some proof.
 | GI-18, P4 | Key sequences settle each stroke and recheck the binding. Prefix tests cover a middle navigation, interlock and an uncertain last receipt. Counts and repeat safety survive failure. | Target document replacement, denied landing and cancellation after two strokes passed. L3 stopped at a real second-stroke navigation. MCP cancellation after two live keys left six unsent and zero uncertain. |
 | GI-19, P13 | Service assembly owns the observer. The concurrent Hold and End test, no-op intents, late attach, reconnect and writer veto passed with existing wire names. | L2, L4, L5, L7 and L8a verified desktop Pause and Resume and popup End and Start against a live browser. L3 development popup passed all four controls after reload. L3 also verified the live GI-11 interruption and retirement of pending decisions on End. |
 
+### Earlier integration run
+
 Windows fmt, clippy, workspace tests, JS syntax, page-runtime, workbench, launcher,
 budget, connector and freeze checks passed. The extension suite passed 541 cases
 after the browser build and TypeScript check. GNU release service tests passed
@@ -548,14 +494,35 @@ installations remain in place.
 
 ## Integration and close
 
-- [ ] Reconcile every linked GI checklist with implementation and evidence. List any
-  deferrals separately, including P13 if skipped. Remove displaced paths.
-- [x] Record integrated revision, target hashes, cross-OS checks and golden review.
-- [ ] Verify P2 with P3 and P6 on both approval surfaces. Verify P4 with P5 and P6
-  through scoped waits, flow selection and partial close. Verify P7 and P8 parity.
-- [ ] Exercise the P12 pair matrix with P6 candidate bytes, reload and update in place.
-  Confirm release-block behavior and legacy relay openings.
-- [ ] Verify P9, P10 and P11 on installed Windows and Linux. Record Mac evidence or its
-  absence separately. Complete the required Linux comparison and log all coverage gaps.
-- [ ] Review active contracts, support wording, residual risk and recovery. Update
-  STATUS and this resume block. No release action implied.
+On 2026-12-28 the owner accepted closure with the deferrals below. The
+[assessment](../../research/generic-invokers-specific-implementors.md) began at
+`1b8f249a` under [ADR-0211](../../adr/0211-generic-invokers-specific-implementors.md).
+All 13 packages landed on dev. See [local checks](#local-acceptance-on-2026-12-28),
+[Bluefin](#bluefin-live-acceptance-on-2026-12-28), [package hashes and mixed peers](PAIRS.md)
+and the [fleet rollout](LINUX.md#fleet-rollout-of-e1d585b6-on-2026-12-28) recorded
+in `2b5d803e` for the integrated service at `e1d585b6`. Eight standard MCP edges
+returned the 23-tool catalog. Seven browsers were connected. The owner accepted
+L6 after repeated freezes. Its browser stayed closed and interrupted checks remain
+unverified. No additional L6 testing is planned.
+
+The [finding review](#finding-review) records the evidence for every GI item.
+GI-02, GI-09, GI-10 and GI-19 have no independent open check. The table assigns
+remaining checks, including cross-package criteria. The original package checklists
+remain the acceptance standard. A deferred check has no new pass result.
+
+| Evidence still needed | Findings or matrix | Follow-up |
+| --- | --- | --- |
+| First-open activation on Omarchy, Guix frame and settlement failures, native startup and tray comparison | A, C on L5 and L8a | [DC1](../desktop-compatibility/LEDGER.md#dc1), [DC2](../desktop-compatibility/LEDGER.md#dc2) |
+| Credentials, reservation races, popup outcomes and final dispatch on both surfaces | GI-01, GI-03, GI-11, GI-17 | [DC3](../desktop-compatibility/LEDGER.md#dc3) |
+| Physical placement, exact selection, scoped waits and receipt boundaries for close and keys | GI-04, GI-05, GI-06, GI-07, GI-18 | [DC4](../desktop-compatibility/LEDGER.md#dc4), [DC5](../desktop-compatibility/LEDGER.md#dc5) |
+| Final physical matrix, session exit and installed recovery | A to C and recovery, L6 exception above | [DC6](../desktop-compatibility/LEDGER.md#dc6) |
+| Release runners, native registration, repair, removal, client discovery and reload | GI-12, GI-13, GI-15, D and F | [RR1](../release-readiness/LEDGER.md#rr1), [RR2](../release-readiness/LEDGER.md#rr2) |
+| Text-only client display, omissions and parity | GI-08 | [RR3](../release-readiness/LEDGER.md#rr3) |
+| Reverse installed pairing, release block, legacy openings and genuine Store update | GI-04, GI-16, GI-17 | [RR4](../release-readiness/LEDGER.md#rr4), [RR6](../release-readiness/LEDGER.md#rr6) |
+| Controlled detached upgrade and connected recovery on Windows, GNU and musl | GI-14, E | [RR5](../release-readiness/LEDGER.md#rr5) |
+
+The published popup missed credential prompts. Use the workbench on that pairing.
+Bluefin verified negotiated choices and explicit unpacked reload, then restored the
+Store worker. The outgoing 3.0.0 worker lacks the new idle update handler. Keep
+physical Mac proof separate. [RR7](../release-readiness/LEDGER.md#rr7) owns the
+support and recovery review. This closure changes no support or release claim.

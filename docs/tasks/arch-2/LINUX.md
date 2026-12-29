@@ -1,5 +1,8 @@
 # Linux desktop acceptance
 
+The [arch-2 closeout](LEDGER.md#integration-and-close) preserves these runs as
+evidence. See [outstanding evidence](#outstanding-evidence) for the follow-up work.
+
 Use this with the [ledger](LEDGER.md) and [Linux test instructions](../../../tests/linux/README.md).
 P12 owns inventory and artifact selection. Each package owns the behavior it changes.
 Run the combined matrix again on the integrated candidate before claiming desktop coverage.
@@ -1410,12 +1413,14 @@ installer, native host and CLI as the other systems.
 
 ### Outstanding evidence
 
-Resume A on signed-in and awake desktops. Check the intermittent first L5 focus
-miss and session exit on desktops still missing those observations.
-Investigate the L8a managed frame and settlement failures separately from
-native Wayland Chromium startup. Keep Swaybar menu limitations visible. L2 used automated decisions. Confirm a connected browser
-before recovery, lending or inert credential decisions. B and C remain
-open. D needs live discovery, client removal and the remaining desktop
-checks. E requires a separate controlled release installation, exact
-replacement and reconnection. These development deployments do not test
-the detached release updater.
+At closure on 2026-12-28, [desktop compatibility](../desktop-compatibility/LEDGER.md)
+took A through C and installed recovery. DC1 tracks intermittent first focus on L5.
+DC2 separates L8a managed frames and settlement from Wayland startup and tray support.
+DC3 through DC6 track attended checks, mixed closes, session exit and final coverage.
+Keep automated decisions separate from attended assent. The owner accepted L6 after
+recurring freezes and excluded further runs. Interrupted checks remain unverified.
+
+[Release readiness](../release-readiness/LEDGER.md) owns D, detached replacement in
+E and target evidence including F. It also tracks real client display, installed
+peer pairings and Store migration. A development deployment cannot prove an installed
+release upgrade.

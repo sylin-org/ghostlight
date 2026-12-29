@@ -1,6 +1,9 @@
 # arch-2 implementation bootstrap
 
-Read [RESUME HERE](LEDGER.md#resume-here) first. This batch turns the
+Closed 2026-12-28. See the [disposition and follow-ups](LEDGER.md#integration-and-close).
+The original execution instructions below are historical.
+
+This batch turns the
 [assessment](../../research/generic-invokers-specific-implementors.md) into 13 packages
 under [ADR-0211](../../adr/0211-generic-invokers-specific-implementors.md).
 The [ledger](LEDGER.md) owns dependencies, claims, progress and evidence. Package files

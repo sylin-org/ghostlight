@@ -4,20 +4,26 @@ This page is the current state and nothing else. Every earlier dated section, fr
 through 2026-10-16, moved verbatim to [history/status-through-2026-10-16.md](history/status-through-2026-10-16.md).
 Decisions live in [adr/](adr/README.md), standing preferences in [MEMORY.md](MEMORY.md).
 
-## In progress
+## Development
 
-The [architecture assessment](research/generic-invokers-specific-implementors.md) of
-`1b8f249a` informs accepted [ADR-0211](adr/0211-generic-invokers-specific-implementors.md).
-The [arch-2 batch](tasks/arch-2/BOOTSTRAP.md) covers all 19 findings in 13 packages and
-includes [Linux desktop acceptance](tasks/arch-2/LINUX.md). Resume in the
-[ledger](tasks/arch-2/LEDGER.md). P1 and P12 started in parallel. All 19 findings
-have source changes. The scope now includes removing obsolete installations and
-deploying development builds to all eight desktop-enabled Linux systems in the lab.
-The [fleet checks](tasks/arch-2/LINUX.md#fleet-deployment-on-2026-12-28) also exposed a
-pending Store update. The [worker fix](tasks/arch-2/LINUX.md#bluefin-update-check-on-2026-12-28)
-is in dev and still needs a live Store upgrade. Hyprland
-focus, signed-in desktop comparisons, attended browser journeys and native install
-and update checks remain open.
+Closed [arch-2](tasks/arch-2/LEDGER.md#integration-and-close) on 2026-12-28 with
+owner-approved deferrals. All 19 [assessment](research/generic-invokers-specific-implementors.md)
+findings under accepted [ADR-0211](adr/0211-generic-invokers-specific-implementors.md)
+are implemented in 13 packages. Acceptance is qualified. The
+[e1d585b6 rollout](tasks/arch-2/LINUX.md#fleet-rollout-of-e1d585b6-on-2026-12-28)
+reached eight Linux desktops through the standard adapters. All eight answered MCP.
+Seven had connected browsers. FoundryOS stayed out of further browser testing after
+repeated freezes, as agreed with the owner.
+
+Two follow-up batches are planned. Neither changes the published 3.0.0 release.
+
+- [Desktop compatibility](tasks/desktop-compatibility/LEDGER.md#resume-here) starts
+  with Omarchy first-open focus and Guix browser comparisons. It owns the remaining
+  physical desktop, approval, handoff, partial action and recovery checks.
+- [Release readiness](tasks/release-readiness/LEDGER.md#resume-here) starts with
+  candidate and carrier identification. It owns native installation, actual client
+  display, mixed peers, detached replacement and genuine Store migration. The
+  [Bluefin reload](tasks/arch-2/PAIRS.md) used an unpacked extension.
 
 ## Published
 
