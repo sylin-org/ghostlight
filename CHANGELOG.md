@@ -5,6 +5,16 @@ All notable changes to Ghostlight are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.1] - 2026-12-29
+
+- Linux now ships one set of binaries per CPU and adds i686. Use the new Linux installer
+  to move from the older filenames. The command and service are static.
+- Desktop windows share a WebKit context and release closed renderers.
+- The popup confirms handoffs when both peers support confirmation. Closing a session
+  retires pending approvals and temporary grants.
+- Updated signature verification and JSON dependencies.
+- [Delivery and compatibility evidence](docs/testing/release-3.0.1-2026-12-29.md).
+
 ## [3.0.0] - 2026-11-28
 
 Ghostlight 3.0.0 turns Ghostlight into a full human-in-the-loop co-pilot across MCP agents and

@@ -1,4 +1,4 @@
-# STATUS -- Ghostlight 3.0.0 published
+# STATUS -- Ghostlight 3.0.1 on GitHub and the Chrome Web Store
 
 This page is the current state and nothing else. Every earlier dated section, from the 1.0 rebuild
 through 2026-10-16, moved verbatim to [history/status-through-2026-10-16.md](history/status-through-2026-10-16.md).
@@ -15,7 +15,7 @@ reached eight Linux desktops through the standard adapters. All eight answered M
 Seven had connected browsers. FoundryOS stayed out of further browser testing after
 repeated freezes, as agreed with the owner.
 
-Two follow-up batches are planned. Neither changes the published 3.0.0 release.
+Two follow-up batches are planned.
 
 - [Desktop compatibility](tasks/desktop-compatibility/LEDGER.md#resume-here) starts
   with Omarchy first-open focus and Guix browser comparisons. It owns the remaining
@@ -27,23 +27,18 @@ Two follow-up batches are planned. Neither changes the published 3.0.0 release.
 
 ## Published
 
-- Release 3.0.0 is the latest public release, published on 2026-11-28: the GitHub release
-  `v3.0.0`, npm `ghostlight@3.0.0`, the Chrome Web Store extension 3.0.0 and the MCP Registry
-  record `org.sylin/ghostlight 3.0.0` (`docs/public-status.json`, `server.json`,
-  `compatibility.json`, and the custody record
-  [testing/release-3.0.0-2026-11-28.md](testing/release-3.0.0-2026-11-28.md)). WinGet serves 2.0.3
-  while [microsoft/winget-pkgs#492118](https://github.com/microsoft/winget-pkgs/pull/492118) awaits
-  Microsoft's review.
+- [3.0.1 delivery record](testing/release-3.0.1-2026-12-29.md) covers GitHub, the
+  Chrome Web Store and nine Linux desktops. npm, WinGet and the MCP Registry still
+  serve 3.0.0. The coordinated version in `docs/public-status.json` remains 3.0.0
+  until downstream reconciliation. The GitHub version is recorded separately.
 - 2.0.3 closed the 2.0 patch line on 2026-11-14 ([testing/release-2.0.3-2026-11-14.md](testing/release-2.0.3-2026-11-14.md));
   2.0.0 launched the 2.0 line on 2026-10-19 ([testing/release-2.0.0-2026-10-19.md](testing/release-2.0.0-2026-10-19.md));
   1.3.15 was never released (withdrawn on 2026-10-16; the `v1.3.15` tag stays as history).
 
 ## Branches
 
-Only `main` and `dev`, locally and on the remote (AGENTS.md, Branches). `main` holds the published
-3.0.0 product and its public state. `dev` builds on the published 3.0.0 state
-(`rebuild-3.0`, `deep-3.0`, and `co-pilot-3.1` shipped). Older branch heads are kept as `archive/`
-tags.
+Only `main` and `dev`, locally and on the remote (AGENTS.md, Branches). The release tag
+`v3.0.1` identifies the published binaries. Development continues on `dev`.
 
 ## Released in 3.0.0 (2026-11-28)
 

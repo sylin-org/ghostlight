@@ -35,10 +35,7 @@ agent**.
    attestation checks.
 
    On Windows you can also deliver the binaries via `winget install Sylin.Ghostlight` (then run
-   `ghostlight install` once) or via the Claude Desktop `.mcpb` bundle. WinGet currently serves
-   2.0.3 until [`microsoft/winget-pkgs#492118`](https://github.com/microsoft/winget-pkgs/pull/492118)
-   merges; the one-line installer and npm serve
-   3.0.0.
+   `ghostlight install` once) or via the Claude Desktop `.mcpb` bundle. WinGet and npm currently serve 3.0.0. Use the GitHub release for 3.0.1.
 
 2. **Add `Ghostlight in Browser`** from the setup window. Click **Add** beside your browser to open
    the Chrome Web Store listing in that browser (Edge installs from the same listing), or **Open**
@@ -68,12 +65,13 @@ Applications or `ghostlight open` shows the window.
 Ghostlight supports the stable channel of each browser it lists. Beta, Dev and Canary channels
 install separately with their own profiles, and Ghostlight does not support them.
 
-Linux binaries support x86_64 desktops with either C library: glibc, which most distributions use,
-and, from 2.0.1, musl, which Alpine uses. The installer and the npm launcher pick the images for
-the system's C library. The musl edge and service are static and run on any musl system. The musl
-window is built on Alpine and needs its WebKitGTK 4.1, and the tray needs AppIndicator: on Alpine,
-`doas apk add webkit2gtk-4.1 libayatana-appindicator`. Without them the service, the browser
-connection and the agents still work, and `get.sh` says what the window needs. Every Linux
+Use the [3.0.1 installer](https://github.com/sylin-org/ghostlight/blob/v3.0.1/scripts/get.sh)
+to upgrade older Linux installations. The old updater expects filenames with a C library
+suffix. Linux now has one set per CPU (x86_64 or i686). The command and service are static.
+The desktop needs a compatible glibc loader, WebKitGTK 4.1 and an indicator library.
+On Alpine install `gcompat libgcc webkit2gtk-4.1 libayatana-appindicator`.
+On Guix the service and extension connected, but the stock desktop could not start
+without a conventional loader. Every Linux
 system needs a native Chrome, Edge, Brave, or Chromium package; on Alpine, `chromium`. Snap and
 Flatpak browsers cannot start Ghostlight's browser relay through native messaging. Install and doctor identify those package forms and name the native-package remedy. Use
 `--all-browsers` only when deliberately preparing registrations before browser installation.

@@ -6,7 +6,8 @@ browser action behind the user's back. Policy denials, Step-Up approval prompts,
 **Preserve controlled tabs** setting are intentional user boundaries -- explain them plainly instead
 of trying to route around them.
 
-The latest published release is listed in [`README.md`](README.md#release-status).
+The [release status](README.md#release-status) lists each channel. Use the Linux installer for
+3.0.1 and i686 support. npm currently delivers 3.0.0.
 
 ## 1. Complete the user-visible installation
 

@@ -50,7 +50,7 @@ only needed if you choose `npx`; the one-line installers fetch the native Rust b
    irm https://sylin.org/ghostlight/get.ps1 | iex
    ```
 
-   POSIX shell on Linux:
+   POSIX shell on Linux for 3.0.1 (npm currently installs 3.0.0):
 
    ```sh
    curl -fsSL https://sylin.org/ghostlight/get.sh | sh
@@ -150,19 +150,19 @@ window is attached.
 
 ## Release status
 
-The latest published release is **3.0.0**: GitHub release
-[`v3.0.0`](https://github.com/sylin-org/ghostlight/releases/tag/v3.0.0), npm `ghostlight@3.0.0`,
-and MCP Registry `org.sylin/ghostlight 3.0.0`, paired with Chrome Web Store adapter v3.0.0
-([`docs/public-status.json`](docs/public-status.json),
-[release custody record](docs/testing/release-3.0.0-2026-11-28.md)). WinGet currently serves 2.0.3
-until the 3.0.0 manifest ([`microsoft/winget-pkgs#492118`](https://github.com/microsoft/winget-pkgs/pull/492118)) merges; the one-line installer and npm serve 3.0.0
-([`CHANGELOG.md`](CHANGELOG.md), [`docs/STATUS.md`](docs/STATUS.md)).
+[GitHub release 3.0.1](https://github.com/sylin-org/ghostlight/releases/tag/v3.0.1)
+and Chrome Web Store adapter v3.0.1 are public. For the new Linux packages use the
+[3.0.1 installer](https://github.com/sylin-org/ghostlight/blob/v3.0.1/scripts/get.sh).
+The 3.0.0 Linux updater expects older filenames. npm `ghostlight@3.0.0`, WinGet and the
+MCP Registry still deliver 3.0.0. Both 3.0 adapters work with either service.
+See the [release record](docs/testing/release-3.0.1-2026-12-29.md) and
+[public status](docs/public-status.json).
 
 <details>
 <summary><strong>Platform and adapter compatibility</strong></summary>
 
-- **Supported platforms (published 3.0.0):** Windows x64 and Linux x86_64 (glibc and musl,
-  including Alpine) on Chrome, Edge, Brave, or Chromium 125+ (native packages on Linux; Snap and
+- **Release 3.0.1** supports Windows x64 and Linux x86_64 and i686
+  [with the required runtime](docs/guides/installation.md) on Chrome, Edge, Brave, or Chromium 125+ (native packages on Linux; Snap and
   Flatpak sandboxes block native messaging). macOS source support is on `dev` awaiting physical
   Apple Silicon desktop/notarization validation; no macOS release binary is published yet.
 - **Independent updates:** The service delivers the isolated-world page runtime to the extension at
