@@ -476,7 +476,7 @@ mod tests {
                     Path::new("/runtime/lib/ld.so"),
                     Path::new("/runtime/lib"),
                 );
-                assert!(render_command(&command).contains(
+                assert!(super::render_command(&command).contains(
                     r#"Exec="/runtime/lib/ld.so" "--library-path" "/runtime/lib" "/home/a b/bin/ghostlight-desktop""#
                 ));
             }
