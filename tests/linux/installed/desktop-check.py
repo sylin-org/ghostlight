@@ -2,8 +2,8 @@
 
 Drives the installed `ghostlight` and reads the compositor's own list of windows through KWin
 scripting. Open and restore from minimize must show one active window. Closing it keeps
-the service alive. Eight concurrent Opens must leave one window and one WebKit network
-process. A service lost with the window closed must recover without opening it.
+the service alive. Eight concurrent Opens must leave one window, one WebKit network
+process and one renderer. A service lost with the window closed must recover without opening it.
 Requires KDE KWin, qdbus6, a user journal or KWin session log and a running installation.
 The default run closes and reopens the window and stops the real service once.
 
@@ -105,12 +105,12 @@ def processes(image):
     return found
 
 
-def network_processes(shell):
-    """Count only this shell's WebKit network children, independent of other GTK apps."""
+def webkit_children(shell, prefix):
+    """Count only this shell's WebKit children, independent of other GTK apps."""
     found = []
     for entry in pathlib.Path("/proc").glob("[0-9]*"):
         try:
-            if not (entry / "comm").read_bytes().startswith(b"WebKitNetwork"):
+            if not (entry / "comm").read_bytes().startswith(prefix):
                 continue
             status = (entry / "status").read_bytes().splitlines()
             if any(line.split() == [b"PPid:", str(shell).encode()] for line in status):
@@ -182,12 +182,24 @@ for _ in range(10):
     samples.append(shown)
 checks.append({"phase": "eight-concurrent-opens-give-one-window", "samples": samples})
 assert first["pid"] == settled["pid"], "the shell restarted during the window checks"
-network = network_processes(settled["pid"])
+network = webkit_children(settled["pid"], b"WebKitNetwork")
 assert len(network) == 1, f"expected one WebKit network process after reopens, found {network}"
 checks.append({"phase": "reopens-share-one-webkit-network-process", "network": network})
 
+
+def single_renderer():
+    renderers = webkit_children(settled["pid"], b"WebKitWeb")
+    return renderers if len(renderers) == 1 else None
+
+
+renderer = until(single_renderer, "one WebKit renderer after reopens", stable=1)
+checks.append({"phase": "reopens-leave-one-renderer", "renderer": renderer})
+
 act("w.closeWindow();")
 until(closed, "final close to tray", stable=1)
+until(lambda: not webkit_children(settled["pid"], b"WebKitWeb"), "closed renderer to exit", stable=1)
+assert processes(SHELL) == [settled["pid"]], "the shell exited with the renderer"
+checks.append({"phase": "close-releases-the-renderer"})
 if not window_only:
     [lost] = processes(SERVICE)
     require_idle()

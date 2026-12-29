@@ -984,6 +984,74 @@ no renderer. The original Chromium process remained connected. Removed
 the test helpers. The window check skipped service loss with a connected
 browser. See the separate [installed recovery](#alpine-toolbar-handoff-on-2026-12-28).
 
+### Bluefin development extension and renderer lifetime on 2026-12-28
+
+L3 GNOME 51, Wayland, Chromium 159. Disabled the Store copy temporarily.
+Loaded the keyed development ZIP from 3d4f1fb1 unpacked. Its SHA-256 was
+`b1780f8058b896b34d188093ffb7761b73bf43c30edde994c40e2a77d2036c39`.
+The extension source did not change at c44c20c0. Checked all 44 files,
+the development origin of the native relay and exactly one browser.
+The same Chromium process ran throughout. Desktop automation operated
+the popup, including the decisions below.
+
+- A toolbar lend showed Tab shared and the tab group appeared. The
+  truncated digest had 15 distinct control handles. An implicit read
+  reached control 19. A second wait expired.
+  Two workspaces stayed isolated. Flow selection and ambiguous selection
+  outside a flow behaved as expected. A script result reached both text
+  and structured facts.
+- Both surfaces showed the same loopback credential request. Missing
+  acknowledgement, cancellation, expiry and popup Deny left both fields
+  untouched. Deny and Allow once each displayed Decision recorded.
+  The one-time fill produced the expected values with 17 and 15 input
+  events and no submission. The popup dropped the exited test client.
+- Lent a tab to a named CLI workspace. Reloaded the unpacked extension
+  through Chromium. The native relay changed, the browser did not.
+  The same tab remained readable, grouped and shared. Popup Pause blocked
+  the read with `runtime_hold`. Resume restored it. End returned
+  `session_ended`. Starting a new session restored Ready.
+- Passed all four installed recovery phases, 88 live calls across all 23
+  tools and 44 settlement records. The second key navigated. Partial
+  effect, unsafe retry, no key on the landing document. Close all kept
+  both controlled tabs.
+
+At c44c20c0 the network count stayed at one but six WebKit renderers
+survived close. In a standalone GTK 3 control on this same host, four
+views released all renderers. Capturing the view in its message handler
+retained four. Disconnecting that handler released all four. Changing
+the cache model or requesting close did not help. This matches
+[Wry issue 1871](https://github.com/tauri-apps/wry/issues/1871).
+The pinned 0.55.1 installed the handler unconditionally. Ghostlight
+uses no IPC handler. Wry 0.57.0 skips it in this case and retains the
+existing WebKitGTK binding and workspace Rust baseline. No compositor,
+Chromium or WebKitGTK workaround was needed.
+
+Rebuilt the desktop with Wry 0.57.0. Previewed and applied development
+installs. The service and edge still match the fleet hashes. Both
+browsers reconnected. Doctor reported Ready and four current registrations.
+
+| Desktop | Installed shell SHA-256 |
+| --- | --- |
+| L2 musl | 1302634741d53f485c47d4bbdcb3027208fc3bf36ebb2a90fdfcb1262ecc3823 |
+| L3 GNU | 8dc210bffc3e14b2eab3e94e7903477c44c9330d358b82cc7d94b1fcd0b95e87 |
+
+L2 passed all seven KWin window-only phases with the extended renderer
+check. KWin reported focus with the monitor switched away. L3 passed
+four separate Opens and eight concurrent Opens. After a transient
+Reconnecting the window showed Ready. One network process and one
+renderer while shown. Both desktops returned to one network process and
+zero renderers after close under the same shell.
+
+On L3 the reconnected development popup and workbench again showed
+the same prompt. Automated popup Allow once repeated the exact result.
+No dummy markers in the 12 audit and diagnostic files. Removed the
+unpacked copy and re-enabled the Store copy. Verified its native origin,
+one connected browser under the original PID and start time, and a
+second successful key interruption and kept-tab check. Removed both
+staging directories and verified the 44 unpacked files before cleanup.
+This was an explicit reload. Automatic Store migration, a published
+service with a new worker and detached release update remain unverified.
+
 ### Outstanding evidence
 
 Resume A on signed-in and awake desktops. Check L5 rendering and session

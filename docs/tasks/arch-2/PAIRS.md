@@ -51,5 +51,8 @@ The new worker displayed the canonical prompt and declined sharing without an
 echo. With the echo it waited for reservation and acceptance. The production
 reader and generation replacement tests also passed. The [Alpine Store rerun](LINUX.md#alpine-toolbar-handoff-on-2026-12-28)
 verified the published adapter with a development service, including
-reconnect and live tool use. Installed reload, the reverse pairing and
-negotiated popup checks remain in the [ledger](LEDGER.md).
+reconnect and live tool use. The [Bluefin development run](LINUX.md#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28)
+verified negotiated popup lending, decisions, explicit unpacked reload
+and reconnection with the candidate service. The same Chromium process
+then reconnected to the restored Store copy. A published service with
+the candidate worker and a real in-place Store update remain open.

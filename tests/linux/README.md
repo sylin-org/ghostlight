@@ -24,6 +24,8 @@ Reports and generated state stay under the ignored `.tmp/`.
 
 ## Running
 
+The KWin check also waits for a single WebKit renderer after the burst
+and for that renderer to exit when the window closes to the tray.
 For a connected browser, `--window-only` runs the KWin window checks and
 writes `desktop-window.json`. It skips service loss and recovery. Use the
 default run below for the full desktop check.
