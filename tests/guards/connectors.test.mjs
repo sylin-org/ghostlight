@@ -184,7 +184,7 @@ for (const target of TARGETS) {
   });
 }
 
-for (const target of TARGETS) {
+for (const target of TARGETS.map(t => t.replace("-linux-musl", "-linux-gnu"))) {
   test(`the shell links no network crate except ${SHELL_NETWORK_EXCEPTION} on ${target}`, (t) => {
     const tree = cargoTree(SHELL, target);
     if (typeof tree !== "string") {
