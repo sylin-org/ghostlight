@@ -1356,6 +1356,58 @@ workbench on that pairing. Session retirement during physical placement,
 a mixed physical close with tab preservation disabled, a real Store
 upgrade and the reverse service pairing remain separate evidence.
 
+### Fleet rollout of e1d585b6 on 2026-12-28
+
+L3 already ran the corrected service. Installed e1d585b6 on the other
+seven desktop systems. The GNU service rebuilt locally from the commit
+matched the running L3 image byte for byte. Built the static musl service
+for Alpine. Applied the installed interpreter and runpath from L8a to
+the GNU service locally. The Guix service uses the same development
+installer, native host and CLI as the other systems.
+
+| Desktop | Installed service SHA-256 | Browser check |
+| --- | --- | --- |
+| L1, L3 through L7 | 1f0dff813fad8eb00c421a8fc6240e481c7f3259a0e271b4952b670fb33cd034 | L3 already verified. L5 and L7 reconnected. Launched L1 and L4. L6 left closed. |
+| L2 | 6736588e7f23cdce2da539c1a43b134cc485144c7df4b5edb004729a9aa4f4be | Store reconnected in the original Chromium process. |
+| L8a | 77bb86ff89283b209642a9219bf36ac12b128b9234d7cf06de55445650c93de3 | Store reconnected in the original Chromium process. |
+
+- Checked the actual runtime, prior images, channel and connections
+  before each change. Previewed and applied
+  `ghostlight-service deployment install --development`. All seven
+  kept their installed edge. L6 also received the verified L3 WebKit
+  desktop image. The other six already had the corrected desktop.
+  Verified all installed image hashes, service process bytes and four
+  current browser registrations per host. The four open browsers
+  kept their PID, start time, executable and Store origin. No extension
+  change. The development popup fix still requires the candidate extension.
+- Fresh MCP sessions through the installed edges returned identical
+  23-tool catalogs and successful empty workspace lists. L1 through L5,
+  L7 and L8a each reported one connected browser. L6 had no browser
+  running. The owner accepted the earlier L6 results after recurring
+  freezes. Limited L6 to installation and health verification. Recovered
+  the prior live and settlement pass counts and removed the remaining
+  temporary test directory. L8b still had no active display manager or
+  desktop session packages. Server and i686 targets stayed out of scope.
+- L5 had an awake display, an unlocked compositor and Chrome on the
+  active workspace. The first Open after install mapped a visible
+  workbench but missed focus. The Hyprland event trace showed no
+  Ghostlight activation before Chrome was active about 0.4 seconds later.
+  A full repeat passed Open, reopen and eight concurrent Opens. All
+  four recovery phases passed, including exactly one interrupted POST.
+  The full focus sequence passed again from the tray after recovery.
+  Close released the renderer. The trace confirms a first-open miss
+  without establishing which component caused it. No compositor rule
+  or forced focus workaround was added.
+- L1 was at the greeter during deployment. After Plasma sign-in,
+  launched Chromium from its desktop entry. The original service
+  accepted Open from the graphical session. All seven KWin window
+  checks and four installed recovery phases passed. The interrupted
+  POST arrived once. L4 reconnected after launching system Chromium
+  in the existing Xfce session. No new X11 focus pass is claimed.
+- Removed all seven transfer directories after verification. This is
+  development installation evidence. It does not establish a Store
+  upgrade or a release-channel replacement.
+
 ### Outstanding evidence
 
 Resume A on signed-in and awake desktops. Check the intermittent first L5 focus

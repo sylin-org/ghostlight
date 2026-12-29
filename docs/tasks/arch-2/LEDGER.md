@@ -7,19 +7,18 @@ Started 2026-12-28 at 1b8f249a under accepted ADR-0211. Read [BOOTSTRAP](BOOTSTR
 
 The source changes for all 19 findings are in place. Acceptance is open. See
 [the finding review](#finding-review) for the checks behind each row and
-[the fleet deployment](LINUX.md#fleet-deployment-on-2026-12-28) for installed
-hashes. All eight Linux desktops now use development builds. Staging
+[the current fleet rollout](LINUX.md#fleet-rollout-of-e1d585b6-on-2026-12-28) for installed
+service hashes. All eight Linux desktops now use development builds. Staging
 directories are gone. Copy the current test helpers again before use.
 
 [Bluefin handoff and approval](LINUX.md#bluefin-handoff-and-approval-retest-on-2026-12-28)
 exercised the [local fixes](#local-acceptance-on-2026-12-28) on L3.
-Other installations predate the 4a2ce3e2 roster and dfdbffb0 handoff fixes.
+All eight installations now include the roster, handoff and End session fixes.
 [L3 End session and final checks](LINUX.md#bluefin-end-session-regression-on-2026-12-28)
 passed with the updated service. The Store extension is restored. No
-further Bluefin unlock is needed for this run. Carry the service changes
-to the remaining eligible desktops on their next scheduled pass. Use
-the development popup from f78cafea for negotiated choices. Keep the
-published service pairing and a release-channel upgrade separate.
+further unlock is needed for this rollout. Use the development popup
+from f78cafea for negotiated choices. Keep the published service
+pairing and a release-channel upgrade separate.
 
 Continue one desktop at a time. [L1](LINUX.md#cachyos-store-acceptance-on-2026-12-28),
 [L3](LINUX.md#bluefin-store-acceptance-on-2026-12-28),
@@ -38,18 +37,20 @@ passed multi-tab and automated desktop approvals. The Store popup missed
 the prompt. [Bluefin development checks](LINUX.md#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28)
 passed negotiated popup decisions, explicit reload, recovery, live and
 settlement. Restored the Store worker without restarting Chromium.
-The shared WebKit profile and Wry 0.57.0 are installed on L1 through L5,
-L7 and L8a. All seven released the renderer after close.
+The shared WebKit profile and Wry 0.57.0 are installed on all eight.
+L1 through L5, L7 and L8a released the renderer after close.
 [L1](LINUX.md#cachyos-plasma-webkit-retest-on-2026-12-28) passed KWin,
 recovery, live, settlement, explicit Quit and normal Plasma logout.
 [L5](LINUX.md#omarchy-renderer-retest-on-2026-12-28) rendered Ready but
 missed first focus once while unlocked. Three full repeats passed.
-Capture first activation events on the next deployment. [L4](LINUX.md#void-x11-webkit-retest-on-2026-12-28) passed
+On e1d585b6 the first Open missed again. Hyprland reported a mapped
+window but no Ghostlight activation. Both follow-up sequences passed.
+The cause remains open. [L4](LINUX.md#void-x11-webkit-retest-on-2026-12-28) passed
 native X11 focus, tray, WebKit lifetime and installed recovery.
 [L7](LINUX.md#pop_os-cosmic-webkit-retest-on-2026-12-28) passed WebKit
 lifetime, focus and recovery. The owner
 accepted L6 as working after recurring freezes. Leave it out of further
-testing. Its temporary helper directory still needs cleanup when stable.
+testing. Its temporary helper directory was removed during the rollout.
 [L8a](LINUX.md#guix-sway-store-acceptance-on-2026-12-28) passed Sway
 focus and Store recovery with Chromium on XWayland. [WebKit retest](LINUX.md#guix-sway-webkit-retest-on-2026-12-28)
 passed. Swaybar lacks working menu clicks. Investigate repeated
@@ -493,6 +494,16 @@ Clippy, GNU service Clippy, 403 Windows and 402 GNU service tests passed.
 Each suite ignores two helper processes run by their parent tests.
 The new service passed installed recovery with both workers. The keyed
 development extension passed live tools and settlement. Store restored.
+
+### Fleet rollout on 2026-12-28
+
+Installed e1d585b6 on the seven other desktop targets. L3 already
+matched. [Current hashes and verification](LINUX.md#fleet-rollout-of-e1d585b6-on-2026-12-28)
+include the L6 desktop replacement and cleanup. All eight answered
+through the standard MCP edge. Seven showed a connected browser.
+The L6 browser stayed closed. L1 passed KWin and recovery. L5 passed
+recovery and two focus sequences after one recorded first-open miss.
+No Store, release-channel or compositor changes.
 
 ## Finding review
 
