@@ -1080,13 +1080,85 @@ with one focused awake display.
 
 Left one service, the tray shell and one browser. Removed staging.
 
+### Void X11 WebKit retest on 2026-12-28
+
+L4 had rebooted. Xfce 4.20.4 with Xfwm4 on native Xorg, one active
+1920 by 1080 monitor, glibc 2.41 and WebKitGTK 2.50.4. Launched
+Chromium 159 from its Applications entry. The Store 3.0.0 worker
+connected to the existing development installation.
+
+Verified the GNU shell from 4b8fc093 against the [Bluefin hash](#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28).
+The edge and service matched the fleet hashes. Previewed and applied
+`deployment install --development`. Verified all three installed and
+running images. No registration rewrites or unsolicited window. Doctor
+reported Ready and four current registrations. Chromium reconnected
+without a manual toggle. The browser PID and start time stayed unchanged
+through deployment, recovery, Quit and subsequent Open.
+
+- Applications launched the installed workbench. Checked the X11 client
+  list, active window, process owner, map state, WM_CLASS and 32 by 32
+  icon. Minimize set Hidden. CLI Open restored focus. Close kept the
+  service and tray. Reopen and eight simultaneous Opens left a single
+  focused window for eight samples. The workbench rendered Ready and
+  responded to Status. Service, browser, rules and history all passed.
+- Selected Open Ghostlight on the Xfce panel and verified focus and
+  rendered content again. Four more open and close cycles on the same
+  shell each left one network process and one renderer while shown,
+  then one network process and zero renderers in the tray. The previous
+  build had retained eleven network processes.
+- The installed recovery journey from b6ca3d09 passed registration
+  restoration, native relay loss, service loss under an initialized MCP
+  stream and no replay of an interrupted POST. Recovery kept the shell
+  in the tray. Panel Quit removed the item, stopped the service, shell
+  and WebKit children, and held the quit latch. CLI Open cleared the
+  latch and restored a focused, responsive window with one browser.
+- Normal Xfce logout returned to LightDM. Chromium, the native relay,
+  the shell and its WebKit children exited. The service started from
+  SSH belonged to a different session. The same process reported no
+  display and zero streams. With no further status requests it exited
+  at the ten-minute idle timeout. No replacement was seen, including
+  after a new Xfce session started during observation. This tests the
+  idle path separately from SIGTERM or SIGHUP delivery to a service
+  in the desktop session.
+
+Removed the temporary Node executable, test scripts, images and reports.
+
+### Pop!_OS COSMIC WebKit retest on 2026-12-28
+
+L7, Pop!_OS 24.04, COSMIC on Wayland with WebKitGTK 2.52.6 and
+Chromium 159. Previewed and applied the standard development install.
+The [GNU shell hash](#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28)
+and fleet service and edge matched on disk and in use. Store 3.0.0
+reconnected without a toggle. No registration changes or surprise window.
+
+- Queried COSMIC toplevel state for the Ghostlight app ID and checked
+  rendered screenshots. Applications, minimize, CLI Open, close and
+  reopen passed. Eight simultaneous Opens settled on one focused window
+  showing Ready. A second renderer was briefly visible in the process
+  list during replacement. Four more cycles each reached one renderer
+  while shown and zero after close. One network child throughout.
+- Invoked Open through the exported tray menu. Starting advanced to
+  Ready. The installed recovery journey at b6ca3d09 passed all four
+  phases with the window closed. No replay of the interrupted POST.
+- After reconnect the menu IDs had changed. The old Quit ID was
+  rejected. Reading the current menu and invoking Quit by its current
+  ID stopped the service, desktop and WebKit children. The watcher
+  listed one item before Quit, zero after, then one under the new
+  owner after CLI Open. The earlier stale list did not recur. No
+  panel or compositor settings changed. This run exercised exported
+  menu actions, not panel clicks.
+- The browser PID and start time matched after every reconnect. Doctor showed Ready with four registrations.
+  Close left the shell in the tray with one network child and no
+  renderer. Preserved the browser session. Removed staging, captures
+  and temporary tools.
+
 ### Outstanding evidence
 
 Resume A on signed-in and awake desktops. Check the intermittent first L5 focus
-miss and session exit. Retest WebKit lifetime on L4, L7 and L8a after deploying the
+miss and session exit. Retest WebKit lifetime on L8a after deploying the
 shell change there. Isolate browser and compositor behavior before
-assigning the L7 tray list or L8a startup, frame, settlement and Swaybar
-observations to Ghostlight. L2 used automated decisions. Confirm a connected browser
+assigning the L8a startup, frame, settlement and Swaybar observations
+to Ghostlight. L2 used automated decisions. Confirm a connected browser
 before recovery, lending or inert credential decisions. B and C remain
 open. D needs live discovery, client removal and the remaining desktop
 checks. E requires a separate controlled release installation, exact

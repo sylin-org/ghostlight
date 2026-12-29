@@ -28,12 +28,14 @@ passed multi-tab and automated desktop approvals. The Store popup missed
 the prompt. [Bluefin development checks](LINUX.md#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28)
 passed negotiated popup decisions, explicit reload, recovery, live and
 settlement. Restored the Store worker without restarting Chromium.
-The shared WebKit profile and Wry 0.57.0 are installed on L2, L3 and L5.
+The shared WebKit profile and Wry 0.57.0 are installed on L2, L3, L4, L5 and L7.
 All released the renderer after close.
 [L5](LINUX.md#omarchy-renderer-retest-on-2026-12-28) rendered Ready but
 missed first focus once while unlocked. Three full repeats passed.
-Capture first activation events on the next deployment. L4 passed native
-X11 focus and tray checks. Retest the shell change on L4, L7 and L8a. The owner
+Capture first activation events on the next deployment. [L4](LINUX.md#void-x11-webkit-retest-on-2026-12-28) passed
+native X11 focus, tray, WebKit lifetime and installed recovery.
+[L7](LINUX.md#pop_os-cosmic-webkit-retest-on-2026-12-28) passed WebKit
+lifetime, focus and recovery. Retest the shell change on L8a. The owner
 accepted L6 as working after recurring freezes. Leave it out of further
 testing. Its temporary helper directory still needs cleanup when stable.
 [L8a](LINUX.md#guix-sway-store-acceptance-on-2026-12-28) passed Sway
@@ -92,10 +94,10 @@ when superseding a result. Track individual journeys within a row.
 | L1 | CachyOS Plasma 6.8 | A B C D E | KWin and Codex passed. [Store 3.0.0 on Chromium 159](LINUX.md#cachyos-store-acceptance-on-2026-12-28) passed recovery, all tools, handoff and desktop assent. WebKit upgrade required shell restart. Popup missed the prompt. B and C partial. |
 | L2 | Alpine Plasma 6.6 | A B C D E, musl | [KWin, tray and Applications passed](LINUX.md#alpine-plasma-retest-on-2026-12-28). Store 3.0.0 on Chromium 158. [Recovery and live tools passed](LINUX.md#alpine-store-version-check-on-2026-12-28). CLI and MCP handoff, isolation, partial keys, runtime controls and automated approval passed. Store popup missed the prompt. KWin process regression passed. |
 | L3 | Bluefin GNOME 51 | A B C D E, host deployment | D repair, Codex, GNOME focus and [packaged update tests](LINUX.md#bluefin-update-check-on-2026-12-28) passed. [Store 3.0.0 on Chromium 159](LINUX.md#bluefin-store-acceptance-on-2026-12-28) passed recovery, all tools, handoff and workbench assent. Published popup missed the prompt. [Development popup, reload and renderer checks passed](LINUX.md#bluefin-development-extension-and-renderer-lifetime-on-2026-12-28). B and C partial. |
-| L4 | Void Xfce 4.20 | A B C D E, X11 | [Xorg and Store 3.0.0 on Chromium 159](LINUX.md#void-xfce-store-acceptance-on-2026-12-28) passed focus, icon, tray, recovery, all tools, settlement, handoff and desktop assent. Popup missed the prompt. B and C partial. |
+| L4 | Void Xfce 4.20 | A B C D E, X11 | [Xorg and Store 3.0.0 on Chromium 159](LINUX.md#void-xfce-store-acceptance-on-2026-12-28) passed focus, icon, tray, recovery, all tools, settlement, handoff and desktop assent. [WebKit retest](LINUX.md#void-x11-webkit-retest-on-2026-12-28) passed. Popup missed the prompt. B and C partial. |
 | L5 | Omarchy Hyprland | A B C, recovery | [Unlocked retest with Store 3.0.0 on Chrome 159](LINUX.md#omarchy-unlocked-retest-on-2026-12-28) passed focus, launcher, recovery, all tools, handoff and desktop assent. Popup missed the prompt. [Rendering and WebKit lifetime passed](LINUX.md#omarchy-renderer-retest-on-2026-12-28). One new unlocked focus miss, three passes. B and C partial. |
 | L6 | Debian labwc | A B C, recovery | Owner accepted as working. [Store 3.0.0 on Chromium 156](LINUX.md#debian-labwc-store-acceptance-on-2026-12-28) passed recovery, rapid reopen with visible content, all tools, settlement and toolbar handoffs. B and C partial. |
-| L7 | Pop!_OS COSMIC | Prerequisites and available journeys | [COSMIC and Store 3.0.0 on Chromium 159](LINUX.md#pop_os-cosmic-store-acceptance-on-2026-12-28) passed focus, tray, recovery, all tools, settlement, handoffs and desktop assent. Popup missed the prompt. B and C partial. |
+| L7 | Pop!_OS COSMIC | Prerequisites and available journeys | [COSMIC and Store 3.0.0 on Chromium 159](LINUX.md#pop_os-cosmic-store-acceptance-on-2026-12-28) passed focus, tray, recovery, all tools, settlement, handoffs and desktop assent. [WebKit and tray retest passed](LINUX.md#pop_os-cosmic-webkit-retest-on-2026-12-28). Popup missed the prompt. B and C partial. |
 | L8a | Guix System Sway 1.11 | Loader and native registration, applicable journeys | [Store 3.0.0 on Guix Chromium 140](LINUX.md#guix-sway-store-acceptance-on-2026-12-28) passed recovery, handoffs, focus and automated desktop approval. Full live, settlement and tray checks remain open. |
 | L8b | NixOS | Loader and native registration, applicable journeys | GNU loader stub refused. No desktop installed. |
 | L9 | Ubuntu and Debian | F, separate no-display records | F passed on both host and integrated builds. |
@@ -361,6 +363,16 @@ remains a P12 integration check.
 2026-12-28. L5, 4b8fc093. [Installed WebKit retest](LINUX.md#omarchy-renderer-retest-on-2026-12-28)
 passed renderer cleanup and three bursts. Recorded the initial focus
 failure separately. The GTK comparison found no repeatable difference.
+
+2026-12-28. L4, b6ca3d09. [Void X11 retest](LINUX.md#void-x11-webkit-retest-on-2026-12-28)
+verified the installed GNU shell, foreground activation, minimize and
+reopen, eight concurrent Opens, tray, renderer cleanup, four recovery
+phases and explicit Quit. Normal logout returned to the greeter.
+The SSH service exited at the idle timeout without respawn.
+
+2026-12-28. L7, b6ca3d09. [Pop!_OS WebKit retest](LINUX.md#pop_os-cosmic-webkit-retest-on-2026-12-28)
+passed activation, minimize, burst, renderer cleanup, four recovery
+phases and exported tray Open and Quit. No stale tray entries observed.
 
 ## Finding review
 
